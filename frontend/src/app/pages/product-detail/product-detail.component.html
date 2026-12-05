@@ -148,7 +148,7 @@
         <div class="write">
           <h3>Share your thoughts</h3>
           @if (!auth.user()) {
-            <p class="muted">Bought this? <a routerLink="/login" [queryParams]="{ returnUrl: '/products/' + p.id }">Sign in</a> to leave a review.</p>
+            <p class="muted">Bought this? <a routerLink="/login" [queryParams]="{ returnUrl: '/products/' + p.slug }">Sign in</a> to leave a review.</p>
           } @else if (alreadyReviewed()) {
             <p class="muted">Thanks — you’ve already reviewed this product.</p>
           } @else {
@@ -187,7 +187,7 @@
       <div class="section-heading"><div><span class="eyebrow">You might also like</span><h2>More from {{ p.categoryName || 'the collection' }}</h2></div>
         <a routerLink="/products" [queryParams]="{ category: p.categoryId }" class="text-link">View all →</a></div>
       <div class="rail">@for (r of related(); track r.id) {
-        <a [routerLink]="['/products', r.id]" class="product-card"><div class="product-image-wrap">@if (r.discountPrice && r.discountPrice < r.price) { <span class="product-badge">Sale</span> }<img [src]="r.primaryImageUrl || fallback" [alt]="r.name" class="product-image" loading="lazy" /></div>
+        <a [routerLink]="['/products', r.slug]" class="product-card"><div class="product-image-wrap">@if (r.discountPrice && r.discountPrice < r.price) { <span class="product-badge">Sale</span> }<img [src]="r.primaryImageUrl || fallback" [alt]="r.name" class="product-image" loading="lazy" /></div>
           <div class="product-title">{{ r.name }}</div><div class="product-price">{{ r.effectivePrice | currency }}@if (r.discountPrice && r.discountPrice < r.price) { <span class="product-price-old">{{ r.price | currency }}</span> }</div></a>
       }</div>
     </section>
@@ -197,7 +197,7 @@
       <div class="section-heading"><div><span class="eyebrow">Picking up where you left off</span><h2>Recently viewed</h2></div>
         <button type="button" class="text-link plain" (click)="clearRecent()">Clear</button></div>
       <div class="rail small">@for (r of recent(); track r.id) {
-        <a [routerLink]="['/products', r.id]" class="product-card"><div class="product-image-wrap"><img [src]="r.image || fallback" [alt]="r.name" class="product-image" loading="lazy" /></div>
+        <a [routerLink]="['/products', r.slug]" class="product-card"><div class="product-image-wrap"><img [src]="r.image || fallback" [alt]="r.name" class="product-image" loading="lazy" /></div>
           <div class="product-title">{{ r.name }}</div><div class="product-price">{{ r.price | currency }}@if (r.oldPrice) { <span class="product-price-old">{{ r.oldPrice | currency }}</span> }</div></a>
       }</div>
     </section>

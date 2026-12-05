@@ -52,8 +52,8 @@ const FLOW = [0, 1, 2, 3, 4];
           <ul class="line-items" style="margin-top:var(--s-gap-list)">
             @for (i of o.items; track i.id) {
               <li>
-                <a class="thumb" [routerLink]="['/products', i.productId]">@if (i.productImage) { <img [src]="i.productImage" [alt]="i.productName" /> } @else { <s-icon name="image" /> }</a>
-                <span class="line-main"><a [routerLink]="['/products', i.productId]"><strong>{{ i.productName }}</strong></a><span class="sub">{{ i.unitPrice | currency }} × {{ i.quantity }}</span></span>
+                <a class="thumb" [routerLink]="i.productSlug ? ['/products', i.productSlug] : null">@if (i.productImage) { <img [src]="i.productImage" [alt]="i.productName" /> } @else { <s-icon name="image" /> }</a>
+                <span class="line-main"><a [routerLink]="i.productSlug ? ['/products', i.productSlug] : null"><strong>{{ i.productName }}</strong></a><span class="sub">{{ i.unitPrice | currency }} × {{ i.quantity }}</span></span>
                 <strong>{{ i.total | currency }}</strong>
               </li>
             }

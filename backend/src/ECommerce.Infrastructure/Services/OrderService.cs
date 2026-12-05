@@ -62,7 +62,7 @@ public class OrderService : IOrderService
         ShippingAddress = o.ShippingAddress == null ? null : MapAddress(o.ShippingAddress),
         Notes = o.Notes,
         CouponCode = o.CouponCode,
-        Items = o.Items.Select(i => new OrderItemDto { Id = i.Id, ProductId = i.ProductId, ProductName = i.ProductName, ProductImage = i.ProductImage, UnitPrice = i.UnitPrice, Quantity = i.Quantity, Total = i.Total }).ToList(),
+        Items = o.Items.Select(i => new OrderItemDto { Id = i.Id, ProductId = i.ProductId, ProductName = i.ProductName, ProductSlug = i.Product != null ? i.Product.Slug : null, ProductImage = i.ProductImage, UnitPrice = i.UnitPrice, Quantity = i.Quantity, Total = i.Total }).ToList(),
         CreatedAt = o.CreatedAt
     };
 
@@ -201,7 +201,7 @@ public class OrderService : IOrderService
     }
 
     private Task<Order?> LoadAsync(Guid id, CancellationToken ct)
-        => _orders.Query().Include(x => x.Items).Include(x => x.ShippingAddress).FirstOrDefaultAsync(x => x.Id == id, ct);
+        => _orders.Query().Include(x => x.Items).ThenInclude(i => i.Product).Include(x => x.ShippingAddress).FirstOrDefaultAsync(x => x.Id == id, ct);
 
     public async Task<PagedResult<OrderDto>> GetMyOrdersAsync(string userId, int page, int pageSize, CancellationToken ct = default)
     {
@@ -225,7 +225,7 @@ public class OrderService : IOrderService
 
     public async Task<PagedResult<OrderDto>> GetAllAsync(int page, int pageSize, OrderStatus? status = null, string? search = null, CancellationToken ct = default)
     {
-        var q = _db.Orders.AsNoTracking().Include(o => o.Items).Include(o => o.ShippingAddress).Where(o => !o.IsDeleted);
+        var q = _db.Orders.AsNoTracking().Include(o => o.Items).ThenInclude(i => i.Product).Include(o => o.ShippingAddress).Where(o => !o.IsDeleted);
         if (status.HasValue) q = q.Where(o => o.Status == status.Value);
         if (!string.IsNullOrWhiteSpace(search))
         {

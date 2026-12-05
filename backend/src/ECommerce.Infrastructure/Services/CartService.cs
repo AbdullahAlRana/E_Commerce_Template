@@ -38,6 +38,7 @@ public class CartService : ICartService
             Id = i.Id,
             ProductId = i.ProductId,
             ProductName = i.Product.Name,
+            ProductSlug = i.Product.Slug,
             ProductImage = i.Product.Images.FirstOrDefault(x => x.IsPrimary)?.Url ?? i.Product.Images.FirstOrDefault()?.Url,
             UnitPrice = i.Product.DiscountPrice ?? i.Product.Price, // current price; checkout charges this
             Quantity = i.Quantity,

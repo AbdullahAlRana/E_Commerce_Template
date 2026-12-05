@@ -88,7 +88,7 @@ public class OrderRepository : GenericRepository<Order>, IOrderRepository
 
     public async Task<(IReadOnlyList<Order> Items, int Total)> GetByUserAsync(string userId, int page, int pageSize, CancellationToken ct = default)
     {
-        var q = _db.Orders.Include(o => o.Items).Include(o => o.ShippingAddress).Where(o => o.UserId == userId && !o.IsDeleted);
+        var q = _db.Orders.Include(o => o.Items).ThenInclude(i => i.Product).Include(o => o.ShippingAddress).Where(o => o.UserId == userId && !o.IsDeleted);
         var total = await q.CountAsync(ct);
         var items = await q.OrderByDescending(o => o.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return (items, total);

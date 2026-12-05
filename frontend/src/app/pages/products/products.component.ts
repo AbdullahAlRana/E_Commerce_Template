@@ -78,7 +78,7 @@ const SORTS = [
       } @else if (result()?.items?.length) {
         <div class="product-grid">
           @for (p of result()!.items; track p.id) {
-            <a [routerLink]="['/products', p.id]" class="product-card">
+            <a [routerLink]="['/products', p.slug]" class="product-card">
               <div class="product-image-wrap">
                 @if (p.stockQuantity <= 0) { <span class="product-badge muted-badge">Sold out</span> }
                 @else if (p.discountPrice && p.discountPrice < p.price) { <span class="product-badge sale-badge">−{{ off(p) }}%</span> }

@@ -5,6 +5,8 @@ namespace ECommerce.Domain.Entities;
 public class Product : BaseEntity
 {
     public string Name { get; set; } = string.Empty;
+    /// <summary>URL name, e.g. "linen-throw-blanket". Unique across all products.</summary>
+    public string Slug { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string SKU { get; set; } = string.Empty;
     public decimal Price { get; set; }

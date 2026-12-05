@@ -64,6 +64,7 @@ public interface IProductService
 {
     Task<PagedResult<ProductDto>> GetAllAsync(int page, int pageSize, string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default);
     Task<ProductDto?> GetByIdAsync(Guid id, bool includeInactive = false, CancellationToken ct = default);
+    Task<ProductDto?> GetBySlugAsync(string slug, bool includeInactive = false, CancellationToken ct = default);
     Task<IReadOnlyList<ProductDto>> GetRelatedAsync(Guid id, int take, CancellationToken ct = default);
     Task<ProductDto> CreateAsync(CreateProductRequest request, CancellationToken ct = default);
     Task<ProductDto?> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default);

@@ -27,6 +27,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     {
         base.OnModelCreating(builder);
 
+        builder.Entity<Product>().Property(p => p.Slug).HasMaxLength(120);
+        builder.Entity<Product>().HasIndex(p => p.Slug).IsUnique();
         builder.Entity<Product>()
             .HasOne(p => p.Category).WithMany(c => c.Products).HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<Product>()

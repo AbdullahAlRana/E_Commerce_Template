@@ -5,7 +5,7 @@ import { HomeComponent } from './pages/home/home.component';
 export const routes: Routes = [
   { path: '', title: 'Everyday — Considered essentials for everyday living', component: HomeComponent },
   { path: 'products', title: 'Shop · Everyday', loadComponent: () => import('./pages/products/products.component').then(m => m.ProductsComponent) },
-  { path: 'products/:id', title: 'Everyday', loadComponent: () => import('./pages/product-detail/product-detail.component').then(m => m.ProductDetailComponent) },
+  { path: 'products/:slug', title: 'Everyday', loadComponent: () => import('./pages/product-detail/product-detail.component').then(m => m.ProductDetailComponent) },
   { path: 'cart', title: 'Your bag · Everyday', loadComponent: () => import('./pages/cart/cart.component').then(m => m.CartComponent) },
   { path: 'checkout', title: 'Checkout · Everyday', loadComponent: () => import('./pages/checkout/checkout.component').then(m => m.CheckoutComponent), canActivate: [authGuard] },
   { path: 'orders', redirectTo: 'account/orders', pathMatch: 'full' },

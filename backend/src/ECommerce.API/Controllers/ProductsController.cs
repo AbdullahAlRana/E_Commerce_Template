@@ -25,6 +25,14 @@ public class ProductsController : ControllerBase
         return r == null ? NotFound() : Ok(r);
     }
 
+    /// <summary>Product page lookup by its URL name, e.g. /api/products/by-slug/linen-throw.</summary>
+    [HttpGet("by-slug/{slug}")]
+    public async Task<IActionResult> GetBySlug(string slug, CancellationToken ct = default)
+    {
+        var r = await _svc.GetBySlugAsync(slug, User.IsInRole("Admin"), ct);
+        return r == null ? NotFound() : Ok(r);
+    }
+
     [HttpGet("{id:guid}/related")]
     public async Task<IActionResult> Related(Guid id, [FromQuery] int take = 8, CancellationToken ct = default)
         => Ok(await _svc.GetRelatedAsync(id, take, ct));

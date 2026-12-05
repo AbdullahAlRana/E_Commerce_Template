@@ -29,14 +29,14 @@ import { AccountState } from './account-state';
       <div class="wish-grid">
         @for (p of items(); track p.id) {
           <article class="wish-card">
-            <a class="wish-media" [routerLink]="['/products', p.id]">
+            <a class="wish-media" [routerLink]="['/products', p.slug]">
               <img [src]="p.primaryImageUrl || fallback" [alt]="p.name" loading="lazy" />
               @if (p.stockQuantity <= 0) { <span class="badge badge-neutral wish-flag">Sold out</span> }
               @else if (p.discountPrice && p.discountPrice < p.price) { <span class="badge badge-danger wish-flag">Sale</span> }
             </a>
             <button type="button" class="wish-remove" [attr.aria-label]="'Remove ' + p.name" title="Remove" (click)="remove(p)"><s-icon name="close" [size]="15" /></button>
             <div class="wish-body">
-              <a [routerLink]="['/products', p.id]"><strong>{{ p.name }}</strong></a>
+              <a [routerLink]="['/products', p.slug]"><strong>{{ p.name }}</strong></a>
               @if (p.categoryName) { <span class="sub">{{ p.categoryName }}</span> }
               <div class="wish-price">{{ p.effectivePrice | currency }}@if (p.discountPrice && p.discountPrice < p.price) { <span class="sub strike">{{ p.price | currency }}</span> }</div>
               <button type="button" class="btn btn-primary btn-sm" [disabled]="p.stockQuantity <= 0 || busy() === p.id" (click)="addToBag(p)">

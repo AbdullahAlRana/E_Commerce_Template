@@ -222,7 +222,7 @@ export class AdminProductsComponent implements OnInit {
   makePrimary(i: number) { const imgs = [...this.form().images]; const [img] = imgs.splice(i, 1); this.patch({ images: [img, ...imgs] }); }
   removeImage(i: number) { this.patch({ images: this.form().images.filter((_, k) => k !== i) }); }
 
-  storeLink(p: Product) { return `/products/${p.id}`; }
+  storeLink(p: Product) { return `/products/${p.slug}`; }
 
   private payload(p: Product, change: Partial<{ isActive: boolean; isFeatured: boolean }>) {
     return { name: p.name, sku: p.sku, description: p.description ?? null, price: p.price, discountPrice: p.discountPrice ?? null, stockQuantity: p.stockQuantity,

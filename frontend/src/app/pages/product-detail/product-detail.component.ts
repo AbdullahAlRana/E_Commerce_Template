@@ -112,18 +112,21 @@ export class ProductDetailComponent implements OnInit {
   }
 
   ngOnInit() {
-    this.route.paramMap.subscribe(params => this.load(params.get('id')!));
+    this.route.paramMap.subscribe(params => this.load(params.get('slug')!));
     this.cart.cart$.subscribe(c => this.cartTotal.set(c?.subTotal ?? 0));
     this.destroyRef.onDestroy(() => { this.observer?.disconnect(); this.doc.getElementById('ld-product')?.remove(); this.doc.body.style.overflow = ''; });
   }
 
-  private load(id: string) {
+  private load(slug: string) {
     this.loading.set(true); this.notFound.set(false); this.product.set(null); this.related.set([]); this.reviews.set([]);
     this.active.set(0); this.qty.set(1); this.added.set(false); this.message.set(null); this.tab.set('description');
     this.newRating.set(0); this.newComment.set(''); this.reviewMessage.set(null);
-    this.recent.set(this.recentlyViewed.others(id).slice(0, 8));
-    this.ps.get(id).subscribe({
+    this.recent.set(this.recentlyViewed.othersThan(slug).slice(0, 8));
+    this.ps.getBySlug(slug).subscribe({
       next: p => {
+        this.recent.set(this.recentlyViewed.others(p.id).slice(0, 8));
+        this.rs.byProduct(p.id).subscribe({ next: r => { this.reviews.set(r); this.structuredData(p); }, error: () => this.reviews.set([]) });
+        if (this.auth.isLoggedIn) this.ws.get().subscribe({ next: ids => this.saved.set(ids.includes(p.id)), error: () => undefined });
         this.product.set(p); this.loading.set(false);
         this.crumbs.set([{ label: 'Shop', link: '/products' }, ...(p.categoryPath ?? []).map(c => ({ label: c.name, link: '/products', queryParams: { category: c.id } })), { label: p.name }]);
         this.seo.set({ title: p.name, description: excerpt(p.description) || `${p.name} from Everyday${p.categoryName ? ' · ' + p.categoryName : ''}.`, image: p.primaryImageUrl });
@@ -133,9 +136,7 @@ export class ProductDetailComponent implements OnInit {
       },
       error: () => { this.loading.set(false); this.notFound.set(true); this.seo.set({ title: 'Product not found' }); }
     });
-    this.rs.byProduct(id).subscribe({ next: r => { this.reviews.set(r); const p = this.product(); if (p) this.structuredData(p); }, error: () => this.reviews.set([]) });
     this.saved.set(false);
-    if (this.auth.isLoggedIn) this.ws.get().subscribe({ next: ids => this.saved.set(ids.includes(id)), error: () => undefined });
   }
 
   // ---- gallery

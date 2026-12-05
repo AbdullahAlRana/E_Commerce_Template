@@ -103,6 +103,7 @@ export class CartService {
         id: product.id,
         productId: product.id,
         productName: product.name,
+        productSlug: product.slug,
         productImage: product.primaryImageUrl || product.images.find(image => image.isPrimary)?.url || product.images[0]?.url,
         unitPrice: product.effectivePrice,
         quantity: Math.min(line.quantity, product.stockQuantity),

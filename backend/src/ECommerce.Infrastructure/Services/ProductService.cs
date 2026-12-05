@@ -24,6 +24,7 @@ public class ProductService : IProductService
     {
         Id = p.Id,
         Name = p.Name,
+        Slug = p.Slug,
         Description = p.Description,
         SKU = p.SKU,
         Price = p.Price,
@@ -48,10 +49,19 @@ public class ProductService : IProductService
         return new PagedResult<ProductDto> { Items = items.Select(Map).ToList(), Page = page, PageSize = pageSize, TotalCount = total };
     }
 
-    public async Task<ProductDto?> GetByIdAsync(Guid id, bool includeInactive = false, CancellationToken ct = default)
+    public Task<ProductDto?> GetByIdAsync(Guid id, bool includeInactive = false, CancellationToken ct = default)
+        => GetOneAsync(p => p.Id == id, includeInactive, ct);
+
+    public Task<ProductDto?> GetBySlugAsync(string slug, bool includeInactive = false, CancellationToken ct = default)
+    {
+        var normalized = (slug ?? string.Empty).Trim().ToLowerInvariant();
+        return GetOneAsync(p => p.Slug == normalized, includeInactive, ct);
+    }
+
+    private async Task<ProductDto?> GetOneAsync(System.Linq.Expressions.Expression<Func<Product, bool>> match, bool includeInactive, CancellationToken ct)
     {
         var p = await _repo.Query().Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images)
-            .FirstOrDefaultAsync(p => p.Id == id && (includeInactive || p.IsActive), ct);
+            .Where(match).FirstOrDefaultAsync(p => includeInactive || p.IsActive, ct);
         if (p == null) return null;
         var dto = Map(p);
         dto.CategoryPath = (await _categoryTree.GetByIdAsync(p.CategoryId, ct))?.Path ?? new();
@@ -78,6 +88,7 @@ public class ProductService : IProductService
         var p = new Product
         {
             Name = request.Name,
+            Slug = await UniqueSlugAsync(request.Name, null, ct),
             Description = RichTextSanitizer.Clean(request.Description),
             SKU = request.SKU,
             Price = request.Price,
@@ -102,6 +113,9 @@ public class ProductService : IProductService
     {
         var tracked = await _repo.Query().Include(x => x.Images).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (tracked == null) return null;
+        // The URL follows the name: renaming a product gives it a new address.
+        if (!string.Equals(tracked.Name, request.Name, StringComparison.Ordinal) || string.IsNullOrEmpty(tracked.Slug))
+            tracked.Slug = await UniqueSlugAsync(request.Name, tracked.Id, ct);
         tracked.Name = request.Name;
         tracked.Description = RichTextSanitizer.Clean(request.Description);
         tracked.SKU = request.SKU;
@@ -124,6 +138,33 @@ public class ProductService : IProductService
         }
         await _uow.SaveChangesAsync(ct);
         return await GetByIdAsync(id, true, ct);
+    }
+
+    /// <summary>"Linen Throw — Large!" → "linen-throw-large"; adds -2, -3… when another product already uses it.</summary>
+    private async Task<string> UniqueSlugAsync(string name, Guid? exceptId, CancellationToken ct)
+    {
+        var baseSlug = Slugify(name);
+        if (baseSlug.Length == 0) baseSlug = "product";
+        var taken = await _db.Products.AsNoTracking()
+            .Where(p => (p.Slug == baseSlug || p.Slug.StartsWith(baseSlug + "-")) && (exceptId == null || p.Id != exceptId))
+            .Select(p => p.Slug).ToListAsync(ct);
+        if (!taken.Contains(baseSlug)) return baseSlug;
+        for (var n = 2; ; n++) { var candidate = $"{baseSlug}-{n}"; if (!taken.Contains(candidate)) return candidate; }
+    }
+
+    public static string Slugify(string value)
+    {
+        var normalized = (value ?? string.Empty).Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder();
+        foreach (var ch in normalized)
+        {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.NonSpacingMark) continue; // é → e
+            var c = char.ToLowerInvariant(ch);
+            if (c is >= 'a' and <= 'z' or >= '0' and <= '9') sb.Append(c);
+            else if (sb.Length > 0 && sb[^1] != '-') sb.Append('-');
+        }
+        var slug = sb.ToString().Trim('-');
+        return slug.Length > 100 ? slug[..100].TrimEnd('-') : slug;
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
