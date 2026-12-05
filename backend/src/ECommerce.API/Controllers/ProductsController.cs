@@ -25,6 +25,10 @@ public class ProductsController : ControllerBase
         return r == null ? NotFound() : Ok(r);
     }
 
+    [HttpGet("{id:guid}/related")]
+    public async Task<IActionResult> Related(Guid id, [FromQuery] int take = 8, CancellationToken ct = default)
+        => Ok(await _svc.GetRelatedAsync(id, take, ct));
+
     [Authorize(Roles = "Admin")]
     [HttpPost]
     public async Task<IActionResult> Create(CreateProductRequest request, CancellationToken ct = default)

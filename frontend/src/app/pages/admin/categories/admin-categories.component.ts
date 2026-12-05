@@ -3,13 +3,14 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CategoryService } from '../../../core/services/category.service';
 import { UploadService } from '../../../core/services/upload.service';
-import { Category } from '../../../core/models';
+import { CategoryNode, MAX_CATEGORY_DEPTH } from '../../../core/models';
 import { IconComponent } from '../ui/icon.component';
 import { DrawerComponent } from '../ui/drawer.component';
 import { ConfirmService, ToastService } from '../ui/feedback';
 
 interface CategoryForm { name: string; description: string; imageUrl: string; parentCategoryId: string; isActive: boolean; }
-const empty = (): CategoryForm => ({ name: '', description: '', imageUrl: '', parentCategoryId: '', isActive: true });
+interface Row { node: CategoryNode; path: string[]; height: number; descendants: Set<string>; }
+const empty = (parent = ''): CategoryForm => ({ name: '', description: '', imageUrl: '', parentCategoryId: parent, isActive: true });
 
 @Component({
   selector: 'app-admin-categories',
@@ -25,25 +26,78 @@ export class AdminCategoriesComponent implements OnInit {
   private confirm = inject(ConfirmService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  readonly maxDepth = MAX_CATEGORY_DEPTH;
+  readonly levels = Array.from({ length: MAX_CATEGORY_DEPTH }, (_, i) => i + 1);
 
-  items = signal<Category[]>([]);
+  tree = signal<CategoryNode[]>([]);
   loading = signal(true);
   search = signal('');
-  view = signal<'grid' | 'list'>((localStorage.getItem('studio.categories.view') as 'grid' | 'list') || 'grid');
-  filtered = computed(() => {
+  expanded = signal<Set<string>>(new Set());
+
+  /** Every category with its ancestry, subtree height and descendants, in tree order. */
+  rows = computed(() => {
+    const out: Row[] = [];
+    const walk = (list: CategoryNode[], path: string[]): { height: number; ids: string[] } => {
+      let maxH = 0; const ids: string[] = [];
+      for (const n of list) {
+        const row: Row = { node: n, path: [...path, n.name], height: 1, descendants: new Set() };
+        out.push(row);
+        const sub = walk(n.children, row.path);
+        row.height = 1 + sub.height; sub.ids.forEach(id => row.descendants.add(id));
+        maxH = Math.max(maxH, row.height); ids.push(n.id, ...sub.ids);
+      }
+      return { height: maxH, ids };
+    };
+    walk(this.tree(), []);
+    return out;
+  });
+  byId = computed(() => new Map(this.rows().map(r => [r.node.id, r])));
+  stats = computed(() => {
+    const r = this.rows();
+    return { total: r.length, top: this.tree().length, deepest: r.reduce((m, x) => Math.max(m, x.node.depth), 0), hidden: r.filter(x => !x.node.isActive).length };
+  });
+  /** With a search, show matches plus the path to them; otherwise respect expand/collapse. */
+  visible = computed(() => {
     const q = this.search().trim().toLowerCase();
-    return q ? this.items().filter(c => c.name.toLowerCase().includes(q) || (c.description ?? '').toLowerCase().includes(q)) : this.items();
+    const rows = this.rows();
+    if (q) {
+      const keep = new Set<string>();
+      rows.filter(r => r.node.name.toLowerCase().includes(q)).forEach(r => {
+        keep.add(r.node.id);
+        for (let p = r.node.parentCategoryId; p; p = this.byId().get(p)?.node.parentCategoryId) keep.add(p);
+      });
+      return rows.filter(r => keep.has(r.node.id));
+    }
+    const open = this.expanded();
+    return rows.filter(r => { for (let p = r.node.parentCategoryId; p; p = this.byId().get(p)?.node.parentCategoryId) if (!open.has(p)) return false; return true; });
   });
 
+  // editor / move
   drawerOpen = signal(false);
-  editing = signal<Category | null>(null);
+  mode = signal<'edit' | 'move'>('edit');
+  editing = signal<CategoryNode | null>(null);
   form = signal<CategoryForm>(empty());
   private snapshot = '';
   submitted = signal(false);
   saving = signal(false);
   uploading = signal(false);
-  nameError = computed(() => !this.form().name.trim() ? 'Give the category a name.' : this.items().some(c => c.name.trim().toLowerCase() === this.form().name.trim().toLowerCase() && c.id !== this.editing()?.id) ? 'Another category already uses this name.' : '');
-  parentOptions = computed(() => this.items().filter(c => c.id !== this.editing()?.id));
+  nameError = computed(() => {
+    const name = this.form().name.trim().toLowerCase(); const parent = this.form().parentCategoryId || undefined;
+    if (!name) return 'Give the category a name.';
+    const siblings = this.rows().filter(r => (r.node.parentCategoryId ?? undefined) === parent && r.node.id !== this.editing()?.id);
+    return siblings.some(r => r.node.name.trim().toLowerCase() === name) ? 'There’s already a category with this name at this level.' : '';
+  });
+  /** Parent choices: never itself or anything inside it, and never deeper than the limit allows. */
+  parentOptions = computed(() => {
+    const me = this.editing() ? this.byId().get(this.editing()!.id) : undefined;
+    const height = me?.height ?? 1;
+    return this.rows().map(r => ({
+      id: r.node.id, label: r.path.join(' › '), depth: r.node.depth,
+      disabled: !!me && (r.node.id === me.node.id || me.descendants.has(r.node.id)) || r.node.depth + height > MAX_CATEGORY_DEPTH
+    }));
+  });
+  targetLevel = computed(() => { const p = this.form().parentCategoryId; return (p ? this.byId().get(p)?.node.depth ?? 0 : 0) + 1; });
+  previewPath = computed(() => { const p = this.form().parentCategoryId; return [...(p ? this.byId().get(p)?.path ?? [] : []), this.form().name.trim() || 'New category']; });
 
   ngOnInit() {
     this.load();
@@ -51,20 +105,35 @@ export class AdminCategoriesComponent implements OnInit {
   }
   load() {
     this.loading.set(true);
-    this.svc.getAll({ pageSize: 100 }).subscribe({
-      next: r => { this.items.set(r.items); this.loading.set(false); },
+    this.svc.tree(true).subscribe({
+      next: t => {
+        const first = !this.tree().length;
+        this.tree.set(t); this.loading.set(false);
+        if (first) this.expanded.set(new Set(t.map(n => n.id))); // open the top level on first load
+      },
       error: err => { this.loading.set(false); this.toast.error(err, 'Categories could not be loaded.'); }
     });
   }
-  setView(v: 'grid' | 'list') { this.view.set(v); localStorage.setItem('studio.categories.view', v); }
-  parentName(id?: string) { return id ? this.items().find(c => c.id === id)?.name : undefined; }
 
-  openCreate() { this.editing.set(null); this.setForm(empty()); this.drawerOpen.set(true); }
-  openEdit(c: Category) {
-    this.editing.set(c);
-    this.setForm({ name: c.name, description: c.description ?? '', imageUrl: c.imageUrl ?? '', parentCategoryId: c.parentCategoryId ?? '', isActive: c.isActive });
+  isOpen(id: string) { return this.expanded().has(id); }
+  toggle(id: string) { const s = new Set(this.expanded()); s.has(id) ? s.delete(id) : s.add(id); this.expanded.set(s); }
+  expandAll() { this.expanded.set(new Set(this.rows().filter(r => r.node.children.length).map(r => r.node.id))); }
+  collapseAll() { this.expanded.set(new Set()); }
+  /** Em-space indent for native <option>s, which can't be styled. */
+  pad(depth: number) { return ' '.repeat(Math.max(0, depth - 1)); }
+  indent(r: Row) { return (r.node.depth - 1) * 26; }
+
+  openCreate(parent?: CategoryNode) {
+    if (parent && parent.depth >= MAX_CATEGORY_DEPTH) { this.toast.show(`Categories can go ${MAX_CATEGORY_DEPTH} levels deep.`, 'error'); return; }
+    this.mode.set('edit'); this.editing.set(null); this.setForm(empty(parent?.id ?? '')); this.drawerOpen.set(true);
+    if (parent) { const s = new Set(this.expanded()); s.add(parent.id); this.expanded.set(s); }
+  }
+  openEdit(n: CategoryNode) {
+    this.mode.set('edit'); this.editing.set(n);
+    this.setForm({ name: n.name, description: n.description ?? '', imageUrl: n.imageUrl ?? '', parentCategoryId: n.parentCategoryId ?? '', isActive: n.isActive });
     this.drawerOpen.set(true);
   }
+  openMove(n: CategoryNode) { this.openEdit(n); this.mode.set('move'); }
   private setForm(f: CategoryForm) { this.form.set(f); this.snapshot = JSON.stringify(f); this.submitted.set(false); }
   patch(change: Partial<CategoryForm>) { this.form.update(f => ({ ...f, ...change })); }
   async closeDrawer() {
@@ -78,25 +147,30 @@ export class AdminCategoriesComponent implements OnInit {
     const f = this.form(), edit = this.editing();
     const body = { name: f.name.trim(), description: f.description.trim() || null, imageUrl: f.imageUrl.trim() || null, parentCategoryId: f.parentCategoryId || null, isActive: f.isActive };
     this.saving.set(true);
-    (edit ? this.svc.update(edit.id, body) : this.svc.create(body)).subscribe({
-      next: c => { this.saving.set(false); this.snapshot = JSON.stringify(this.form()); this.drawerOpen.set(false); this.toast.success(`${c.name} ${edit ? 'saved' : 'created'}.`); this.load(); },
+    const call = edit && this.mode() === 'move' ? this.svc.move(edit.id, body.parentCategoryId) : edit ? this.svc.update(edit.id, body) : this.svc.create(body);
+    call.subscribe({
+      next: c => {
+        this.saving.set(false); this.snapshot = JSON.stringify(this.form()); this.drawerOpen.set(false);
+        this.toast.success(this.mode() === 'move' ? `${c.name} moved to ${c.path.length > 1 ? c.path[c.path.length - 2].name : 'the top level'}.` : `${c.name} ${edit ? 'saved' : 'created'}.`);
+        if (body.parentCategoryId) { const s = new Set(this.expanded()); s.add(body.parentCategoryId); this.expanded.set(s); }
+        this.load();
+      },
       error: err => { this.saving.set(false); this.toast.error(err, 'The category could not be saved.'); }
     });
   }
 
-  toggleActive(c: Category) {
-    this.svc.update(c.id, { name: c.name, description: c.description ?? null, imageUrl: c.imageUrl ?? null, parentCategoryId: c.parentCategoryId ?? null, isActive: !c.isActive }).subscribe({
-      next: () => { this.items.update(list => list.map(x => x.id === c.id ? { ...x, isActive: !c.isActive } : x)); this.toast.success(`${c.name} is now ${!c.isActive ? 'visible' : 'hidden'}.`); },
+  toggleActive(n: CategoryNode) {
+    this.svc.update(n.id, { name: n.name, description: n.description ?? null, imageUrl: n.imageUrl ?? null, parentCategoryId: n.parentCategoryId ?? null, isActive: !n.isActive }).subscribe({
+      next: () => { this.toast.success(`${n.name} is now ${!n.isActive ? 'visible' : 'hidden'}${n.children.length && n.isActive ? ', along with everything inside it' : ''}.`); this.load(); },
       error: err => this.toast.error(err)
     });
   }
 
-  async remove(c: Category) {
-    const message = c.productCount
-      ? `${c.productCount} product${c.productCount > 1 ? 's are' : ' is'} still in this category. Move them first, or they’ll stay linked to a deleted category.`
-      : 'This can’t be undone from the Studio.';
-    if (!await this.confirm.ask({ title: `Delete “${c.name}”?`, message, confirmLabel: 'Delete category', danger: true })) return;
-    this.svc.delete(c.id).subscribe({ next: () => { this.toast.success(`${c.name} deleted.`); this.load(); }, error: err => this.toast.error(err, 'The category could not be deleted.') });
+  async remove(n: CategoryNode) {
+    if (n.children.length) { this.toast.show(`Move or delete the ${n.children.length} subcategor${n.children.length === 1 ? 'y' : 'ies'} inside “${n.name}” first.`, 'error'); return; }
+    if (n.productCount) { this.toast.show(`Move the ${n.productCount} product${n.productCount === 1 ? '' : 's'} in “${n.name}” to another category first.`, 'error', { label: 'View products', run: () => this.router.navigate(['/admin/products'], { queryParams: { category: n.id } }) }); return; }
+    if (!await this.confirm.ask({ title: `Delete “${n.name}”?`, message: 'It’s empty, so nothing else is affected.', confirmLabel: 'Delete category', danger: true })) return;
+    this.svc.delete(n.id).subscribe({ next: () => { this.toast.success(`${n.name} deleted.`); this.load(); }, error: err => this.toast.error(err, 'The category could not be deleted.') });
   }
 
   onFile(input: HTMLInputElement) {

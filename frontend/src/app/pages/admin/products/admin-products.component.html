@@ -13,7 +13,7 @@
     </label>
     <select class="input" [ngModel]="categoryId()" (ngModelChange)="setFilter(() => categoryId.set($event))" aria-label="Category">
       <option value="">All categories</option>
-      @for (c of categories(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+      @for (c of categories(); track c.id) { <option [value]="c.id">{{ pad(c.depth) }}{{ c.name }}</option> }
     </select>
     <select class="input" [ngModel]="status()" (ngModelChange)="setFilter(() => status.set($event))" aria-label="Visibility">
       <option value="">Any visibility</option><option value="true">Live</option><option value="false">Hidden</option>
@@ -192,7 +192,7 @@
           <label for="p-cat">Category</label>
           <select id="p-cat" class="input" name="categoryId" [ngModel]="form().categoryId" (ngModelChange)="patch({ categoryId: $event })">
             <option value="" disabled>Choose a category</option>
-            @for (c of categories(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+            @for (c of categories(); track c.id) { <option [value]="c.id">{{ pad(c.depth) }}{{ c.name }}</option> }
           </select>
           @if (submitted() && errors()['categoryId']) { <span class="field-error">{{ errors()['categoryId'] }}</span> }
         </div>

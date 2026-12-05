@@ -42,6 +42,11 @@
     <header class="topbar">
       <button type="button" class="icon-btn topbar-menu" aria-label="Open menu" (click)="mobileNav.set(true)"><s-icon name="menu" /></button>
       <div class="topbar-title">
+        <nav class="topbar-crumbs" aria-label="Breadcrumb"><ol>
+          @for (c of crumbs(); track $index; let last = $last) {
+            <li>@if (c.link && !last) { <a [routerLink]="c.link">{{ c.label }}</a> } @else { <span [attr.aria-current]="last ? 'page' : null">{{ c.label }}</span> }</li>
+          }
+        </ol></nav>
         <h1>{{ pageTitle() }}</h1>
         @if (pageSubtitle()) { <p>{{ pageSubtitle() }}</p> }
       </div>

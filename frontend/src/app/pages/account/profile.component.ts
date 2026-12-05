@@ -30,7 +30,7 @@ const E164 = /^\+[1-9]\d{7,14}$/;
             <div class="field"><label for="pf-last">Last name</label>
               <input id="pf-last" class="input" name="last" autocomplete="family-name" maxlength="60" [ngModel]="last()" (ngModelChange)="last.set($event)" /></div>
           </div>
-          <div class="panel-actions" style="margin-top:14px">
+          <div class="panel-actions" style="margin-top:var(--s-gap-list)">
             @if (nameDirty()) { <button type="button" class="btn btn-ghost" (click)="resetName()">Cancel</button> }
             <button type="submit" class="btn btn-primary" [disabled]="!nameDirty() || savingName()">@if (savingName()) { <span class="spinner"></span> }Save name</button>
           </div>
@@ -49,7 +49,7 @@ const E164 = /^\+[1-9]\d{7,14}$/;
           @if (phoneTouched() && phoneError()) { <span class="field-error">{{ phoneError() }}</span> }
         </div>
         @if (p.phone && !phoneDirty()) {
-          <div class="row-split" style="margin-top:12px">
+          <div class="row-split" style="margin-top:var(--s-gap-list)">
             <span><strong>{{ p.phone }}</strong>
               @if (p.phoneNumberConfirmed) { <span class="badge badge-success"><s-icon name="check" [size]="12" />Verified</span> }
               @else { <span class="badge badge-warning">Not verified</span> }</span>
@@ -79,7 +79,7 @@ const E164 = /^\+[1-9]\d{7,14}$/;
           </span>
         </div>
         @if (changingEmail()) {
-          <form class="form panel" (ngSubmit)="changeEmail(p.hasPassword)" novalidate style="margin:12px 0 0">
+          <form class="form panel" (ngSubmit)="changeEmail(p.hasPassword)" novalidate style="margin:var(--s-gap-list) 0 0">
             <div class="field-row">
               <div class="field"><label for="pf-email">New email</label>
                 <input id="pf-email" class="input" type="email" name="newEmail" autocomplete="email" [ngModel]="newEmail()" (ngModelChange)="newEmail.set($event)" /></div>
@@ -95,10 +95,10 @@ const E164 = /^\+[1-9]\d{7,14}$/;
             </div>
           </form>
         }
-        @if (emailNotice()) { <div class="notice notice-info" style="margin-top:12px"><s-icon name="info" [size]="17" />{{ emailNotice() }}</div> }
+        @if (emailNotice()) { <div class="notice notice-info" style="margin-top:var(--s-gap-list)"><s-icon name="info" [size]="17" />{{ emailNotice() }}</div> }
       </section>
     } @else {
-      <div class="card"><div class="skeleton sk-line w40"></div><div class="skeleton sk-row" style="margin-top:12px"></div></div>
+      <div class="card"><div class="skeleton sk-line w40"></div><div class="skeleton sk-row" style="margin-top:var(--s-gap-list)"></div></div>
     }
   `
 })

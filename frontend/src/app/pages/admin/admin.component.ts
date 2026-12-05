@@ -37,6 +37,8 @@ export class AdminComponent implements OnInit {
   userMenu = signal(false);
   pageTitle = signal('Dashboard');
   pageSubtitle = signal('');
+  /** Studio › Section group › Page, shown above the page title. */
+  crumbs = signal<{ label: string; link?: string }[]>([]);
   pendingOrders = signal(0);
 
   paletteOpen = signal(false);
@@ -94,6 +96,9 @@ export class AdminComponent implements OnInit {
     const data = r.snapshot.data;
     this.pageTitle.set(data['title'] ?? 'Studio');
     this.pageSubtitle.set(data['subtitle'] ?? '');
+    const url = this.router.url.split('?')[0];
+    const group = this.groups.find(g => g.items.some(i => i.link === url));
+    this.crumbs.set(url === '/admin' ? [{ label: 'Studio' }] : [{ label: 'Studio', link: '/admin' }, ...(group ? [{ label: group.title }] : []), { label: this.pageTitle() }]);
     document.title = `${this.pageTitle()} · Studio`;
   }
 

@@ -20,6 +20,8 @@ public class ProductDto
     public int StockQuantity { get; set; }
     public Guid CategoryId { get; set; }
     public string? CategoryName { get; set; }
+    /// <summary>Category ancestry for breadcrumbs (filled on the product detail endpoint).</summary>
+    public List<ECommerce.Application.DTOs.Categories.CategoryCrumb> CategoryPath { get; set; } = new();
     public Guid? BrandId { get; set; }
     public string? BrandName { get; set; }
     public bool IsActive { get; set; }

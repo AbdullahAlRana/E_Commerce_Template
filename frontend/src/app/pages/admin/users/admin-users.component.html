@@ -93,14 +93,14 @@
     </div>
 
     <section class="panel">
-      <div class="card-head" style="margin-bottom:10px"><h3 style="margin:0">Details</h3>
+      <div class="card-head" style="margin-bottom:var(--s-gap-list)"><h3 style="margin:0">Details</h3>
         @if (!editing()) { <button type="button" class="btn btn-ghost btn-sm" (click)="startEdit()"><s-icon name="edit" [size]="14" />Edit</button> }</div>
       @if (editing()) {
         <div class="field-row">
           <div class="field"><label for="cu-first">First name</label><input id="cu-first" class="input" [ngModel]="edit().firstName" (ngModelChange)="edit.set({ ...edit(), firstName: $event })" /></div>
           <div class="field"><label for="cu-last">Last name</label><input id="cu-last" class="input" [ngModel]="edit().lastName" (ngModelChange)="edit.set({ ...edit(), lastName: $event })" /></div>
         </div>
-        <div class="field" style="margin-top:12px"><label for="cu-phone">Phone <span class="optional">With country code</span></label>
+        <div class="field" style="margin-top:var(--s-gap-list)"><label for="cu-phone">Phone <span class="optional">With country code</span></label>
           <input id="cu-phone" class="input" type="tel" placeholder="+14155552671" [ngModel]="edit().phone" (ngModelChange)="edit.set({ ...edit(), phone: $event })" />
           <span class="field-hint">Changing the number means the customer has to verify it again.</span></div>
         <div class="panel-actions">
@@ -134,7 +134,7 @@
     </section>
 
     <section class="panel">
-      <div class="card-head" style="margin-bottom:10px"><h3 style="margin:0">Recent orders</h3></div>
+      <div class="card-head" style="margin-bottom:var(--s-gap-list)"><h3 style="margin:0">Recent orders</h3></div>
       <ul class="line-items">
         @for (o of d.recentOrders; track o.id) {
           <li>
@@ -149,11 +149,11 @@
     <section class="panel">
       <h3>Saved addresses</h3>
       @for (a of d.addresses; track a.id) {
-        <address class="address" style="margin-bottom:10px"><strong>{{ a.fullName }}</strong>@if (a.isDefault) { <span class="badge badge-brand" style="margin-left:6px">Default</span> }<br />{{ a.street }}, {{ a.city }}, {{ a.state }} {{ a.zipCode }}, {{ a.country }}<br /><span class="sub">{{ a.phone }}</span></address>
+        <address class="address" style="margin-bottom:var(--s-gap-list)"><strong>{{ a.fullName }}</strong>@if (a.isDefault) { <span class="badge badge-brand" style="margin-left:6px">Default</span> }<br />{{ a.street }}, {{ a.city }}, {{ a.state }} {{ a.zipCode }}, {{ a.country }}<br /><span class="sub">{{ a.phone }}</span></address>
       } @empty { <p class="muted">No saved addresses.</p> }
     </section>
   } @else {
-    <div class="skeleton sk-row"></div><div class="skeleton sk-chart" style="margin-top:12px"></div>
+    <div class="skeleton sk-row"></div><div class="skeleton sk-chart" style="margin-top:var(--s-gap-list)"></div>
   }
   <div drawer-footer class="drawer-actions">
     <button type="button" class="btn btn-ghost" (click)="close()">Close</button>

@@ -15,9 +15,10 @@ public class ProductService : IProductService
     private readonly IBrandRepository _brands;
     private readonly IUnitOfWork _uow;
     private readonly AppDbContext _db;
+    private readonly ICategoryService _categoryTree;
 
-    public ProductService(IProductRepository repo, ICategoryRepository categories, IBrandRepository brands, IUnitOfWork uow, AppDbContext db)
-    { _repo = repo; _categories = categories; _brands = brands; _uow = uow; _db = db; }
+    public ProductService(IProductRepository repo, ICategoryRepository categories, IBrandRepository brands, IUnitOfWork uow, AppDbContext db, ICategoryService categoryTree)
+    { _repo = repo; _categories = categories; _brands = brands; _uow = uow; _db = db; _categoryTree = categoryTree; }
 
     private static ProductDto Map(Product p) => new()
     {
@@ -52,7 +53,24 @@ public class ProductService : IProductService
         var p = await _repo.Query().Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images)
             .FirstOrDefaultAsync(p => p.Id == id && (includeInactive || p.IsActive), ct);
         if (p == null) return null;
-        return Map(p);
+        var dto = Map(p);
+        dto.CategoryPath = (await _categoryTree.GetByIdAsync(p.CategoryId, ct))?.Path ?? new();
+        return dto;
+    }
+
+    /// <summary>Other live products from the same category, then from its parent's branch; in-stock first.</summary>
+    public async Task<IReadOnlyList<ProductDto>> GetRelatedAsync(Guid id, int take, CancellationToken ct = default)
+    {
+        var p = await _db.Products.AsNoTracking().Where(x => x.Id == id && !x.IsDeleted).Select(x => new { x.CategoryId }).FirstOrDefaultAsync(ct);
+        if (p == null) return Array.Empty<ProductDto>();
+        take = Math.Clamp(take, 1, 24);
+        var category = await _categoryTree.GetByIdAsync(p.CategoryId, ct);
+        var scope = await _categoryTree.GetWithDescendantsAsync(category?.ParentCategoryId ?? p.CategoryId, ct);
+        var items = await _repo.Query().Include(x => x.Category).Include(x => x.Brand).Include(x => x.Images)
+            .Where(x => x.Id != id && x.IsActive && scope.Contains(x.CategoryId))
+            .OrderByDescending(x => x.CategoryId == p.CategoryId).ThenByDescending(x => x.StockQuantity > 0).ThenByDescending(x => x.IsFeatured).ThenByDescending(x => x.CreatedAt)
+            .Take(take).ToListAsync(ct);
+        return items.Select(Map).ToList();
     }
 
     public async Task<ProductDto> CreateAsync(CreateProductRequest request, CancellationToken ct = default)

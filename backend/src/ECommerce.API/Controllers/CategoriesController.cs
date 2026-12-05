@@ -16,6 +16,19 @@ public class CategoriesController : ControllerBase
     public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? search = null, CancellationToken ct = default)
         => Ok(await _svc.GetAllAsync(page, pageSize, search, ct));
 
+    /// <summary>The whole hierarchy as a nested tree. Shoppers see active categories; admins can ask for all.</summary>
+    [HttpGet("tree")]
+    public async Task<IActionResult> Tree([FromQuery] bool includeInactive = false, CancellationToken ct = default)
+        => Ok(await _svc.GetTreeAsync(includeInactive && User.IsInRole("Admin"), ct));
+
+    [Authorize(Roles = "Admin")]
+    [HttpPut("{id:guid}/move")]
+    public async Task<IActionResult> Move(Guid id, MoveCategoryRequest request, CancellationToken ct = default)
+    {
+        var r = await _svc.MoveAsync(id, request.ParentCategoryId, ct);
+        return r == null ? NotFound() : Ok(r);
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct = default)
     {

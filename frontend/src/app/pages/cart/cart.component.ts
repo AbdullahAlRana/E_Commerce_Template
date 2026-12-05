@@ -1,10 +1,12 @@
+import { BreadcrumbsComponent } from '../../shared/breadcrumbs.component';
 import { Component, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CartService } from '../../core/services';
 import { Cart } from '../../core/models';
 import { CurrencyPipe, NgFor, NgIf } from '@angular/common';
 
-@Component({ selector: 'app-cart', standalone: true, imports: [RouterLink, CurrencyPipe, NgFor, NgIf], template: `
+@Component({ selector: 'app-cart', standalone: true, imports: [RouterLink, CurrencyPipe, NgFor, NgIf, BreadcrumbsComponent], template: `
+  <app-breadcrumbs [items]="[{ label: 'Shop', link: '/products' }, { label: 'Bag' }]" />
   <div class="cart-heading"><div><span class="eyebrow">Your good finds</span><h1>Shopping bag</h1><p *ngIf="cart?.items?.length">{{cart?.totalItems}} {{cart?.totalItems === 1 ? 'piece' : 'pieces'}} in your bag</p></div><a routerLink="/products" class="continue-link">← Keep exploring</a></div>
   <div *ngIf="loading" class="loading-panel">Opening your bag…</div>
   <div *ngIf="error" class="error-message">{{error}}</div>

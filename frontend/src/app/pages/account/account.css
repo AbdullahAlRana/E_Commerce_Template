@@ -2,7 +2,9 @@
    embedded inside the storefront page: no app grid, transparent background. */
 .studio.studio-embedded { display: block; min-height: 0; background: transparent; --s-bg: #fbfaf7; }
 .studio .acct { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 28px; align-items: start; }
-.studio .acct-side { position: sticky; top: 104px; display: flex; flex-direction: column; gap: 14px; }
+/* Routed account pages share the Studio's page rhythm. */
+.studio .acct-main > :not(router-outlet) { display: flex; flex-direction: column; gap: var(--s-gap); min-width: 0; }
+.studio .acct-side { position: sticky; top: 104px; display: flex; flex-direction: column; gap: var(--s-gap-panel); }
 .studio .acct-id { display: flex; align-items: center; gap: 12px; padding: 16px; }
 .studio .acct-id .avatar { width: 48px; height: 48px; font-size: 16px; }
 .studio .acct-id strong { display: block; font-size: 15px; line-height: 1.3; }
@@ -16,12 +18,12 @@
 .studio .acct-nav .nav-dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--s-warning); }
 .studio .acct-nav button.danger { color: var(--s-danger); }
 .studio .acct-nav button.danger:hover { background: var(--s-danger-soft); }
-.studio .acct-main { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.studio .acct-main { min-width: 0; }
 .studio .acct-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .studio .acct-head h1 { font-size: 26px; letter-spacing: -.035em; }
 .studio .acct-head p { margin-top: 4px; color: var(--s-muted); }
 .studio .section-card h2 { font-size: 16px; }
-.studio .section-card .section-lead { margin: 4px 0 18px; color: var(--s-muted); font-size: 13px; }
+.studio .section-card .section-lead { margin: 4px 0 var(--s-gap-panel); color: var(--s-muted); font-size: 13px; }
 .studio .row-split { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--s-border); flex-wrap: wrap; }
 .studio .row-split:first-of-type { border-top: 0; padding-top: 0; }
 .studio .row-split strong { display: block; font-size: 13.5px; font-weight: 600; }
@@ -43,14 +45,14 @@
 .studio .order-thumbs .more { width: 40px; height: 40px; display: grid; place-items: center; margin-left: 12px; border-radius: 50%; background: var(--s-neutral-soft); font-size: 11.5px; font-weight: 700; color: var(--s-text-2); }
 .studio .order-card-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .studio .order-card-side strong { font-size: 16px; }
-.studio .address-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+.studio .address-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--s-gap); }
 .studio .address-card { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 16px; border: 1px solid var(--s-border); border-radius: 12px; background: var(--s-surface); }
 .studio .address-card.is-default { border-color: var(--s-brand); box-shadow: 0 0 0 3px var(--s-brand-soft); }
 .studio .address-card .address { flex: 1; }
 .studio .address-card-foot { display: flex; align-items: center; gap: 4px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--s-border); }
 .studio .address-add { min-height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 1.5px dashed var(--s-border-strong); border-radius: 12px; background: transparent; color: var(--s-text-2); font-weight: 600; }
 .studio .address-add:hover { border-color: var(--s-brand); background: var(--s-brand-soft); color: var(--s-brand-strong); }
-.studio .wish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.studio .wish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s-gap); }
 .studio .wish-card { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--s-border); border-radius: 12px; background: var(--s-surface); }
 .studio .wish-media { position: relative; display: block; aspect-ratio: 1 / 1.05; background: var(--s-surface-2); overflow: hidden; }
 .studio .wish-media img { width: 100%; height: 100%; object-fit: cover; transition: transform .35s; }
@@ -82,7 +84,7 @@
 .studio .notice-success { background: var(--s-success-soft); color: var(--s-success); }
 .studio .notice { margin-bottom: 0; }
 .studio .notice .btn { margin-left: auto; }
-.studio .quick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.studio .quick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s-gap-list); }
 .studio .quick { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--s-border); border-radius: 12px; background: var(--s-surface); transition: border-color .15s, transform .15s, box-shadow .15s; }
 .studio .quick:hover { border-color: var(--s-brand); transform: translateY(-1px); box-shadow: var(--s-shadow); }
 .studio .quick .kpi-icon { margin-bottom: 6px; }
@@ -91,7 +93,7 @@
 .studio .kpi-grid.compact .kpi { padding: 14px 16px; }
 .studio .kpi-grid.compact .kpi-value { font-size: 23px; margin: 8px 0 2px; }
 @media (max-width: 900px) {
-  .studio .acct { grid-template-columns: 1fr; gap: 16px; }
+  .studio .acct { grid-template-columns: 1fr; gap: var(--s-gap-panel); }
   .studio .acct-side { position: static; }
   .studio .acct-nav { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
   .studio .acct-nav-title, .studio .acct-id { display: none; }
@@ -102,4 +104,12 @@
   .studio .order-card { grid-template-columns: 1fr; }
   .studio .order-card-side { flex-direction: row; align-items: center; justify-content: space-between; }
   .studio .rules { grid-template-columns: 1fr; }
+}
+
+/* Printable receipt: only the order itself. */
+@media print {
+  .announcement, .site-header, .site-footer, .bag-trigger, .acct-side, .no-print, app-breadcrumbs { display: none !important; }
+  .studio .acct { display: block; }
+  .studio .card { box-shadow: none; break-inside: avoid; }
+  .page-main { padding: 0 !important; }
 }

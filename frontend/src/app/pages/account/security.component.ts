@@ -36,7 +36,7 @@ const RULES = [
                 <button type="button" class="icon-btn" (click)="show.set(!show())" [attr.aria-label]="show() ? 'Hide passwords' : 'Show passwords'"><s-icon [name]="show() ? 'ban' : 'eye'" [size]="16" /></button></div>
             </div>
           }
-          <div class="field-row" style="margin-top:14px">
+          <div class="field-row" style="margin-top:var(--s-gap-list)">
             <div class="field">
               <label for="sc-new">New password</label>
               <div class="pw-field"><input id="sc-new" class="input" [type]="show() ? 'text' : 'password'" name="new" autocomplete="new-password" [ngModel]="next()" (ngModelChange)="next.set($event)" />

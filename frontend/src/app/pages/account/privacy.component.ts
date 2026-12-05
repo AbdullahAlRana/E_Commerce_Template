@@ -40,7 +40,7 @@ import { AccountState } from './account-state';
             <div class="field"><label for="pv-pw">Current password</label>
               <input id="pv-pw" class="input" type="password" name="pw" autocomplete="current-password" [ngModel]="password()" (ngModelChange)="password.set($event)" /></div>
           }
-          <div class="field" style="margin-top:12px"><label for="pv-confirm">Type <span class="mono">DELETE</span> to confirm</label>
+          <div class="field" style="margin-top:var(--s-gap-list)"><label for="pv-confirm">Type <span class="mono">DELETE</span> to confirm</label>
             <input id="pv-confirm" class="input mono" name="confirm" autocomplete="off" [ngModel]="typed()" (ngModelChange)="typed.set($event)" /></div>
           <div class="panel-actions">
             <button type="button" class="btn btn-ghost" (click)="cancel()">Keep my account</button>

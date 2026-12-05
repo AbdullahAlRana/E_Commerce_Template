@@ -1,9 +1,13 @@
 export interface UserInfo { id: string; email: string; firstName: string; lastName: string; phone?: string; phoneNumberConfirmed: boolean; roles: string[]; }
 export interface AuthResponse { accessToken: string; refreshToken: string; expiresAt: string; user: UserInfo; }
-export interface Category { id: string; name: string; description?: string; imageUrl?: string; parentCategoryId?: string; isActive: boolean; productCount: number; }
+export interface CategoryCrumb { id: string; name: string; }
+export interface Category { id: string; name: string; description?: string; imageUrl?: string; parentCategoryId?: string; parentCategoryName?: string; isActive: boolean; productCount: number; totalProductCount: number; depth: number; childCount: number; path: CategoryCrumb[]; }
+/** Categories nest up to five levels deep. */
+export const MAX_CATEGORY_DEPTH = 5;
+export interface CategoryNode { id: string; name: string; description?: string; imageUrl?: string; parentCategoryId?: string; isActive: boolean; productCount: number; totalProductCount: number; depth: number; children: CategoryNode[]; }
 export interface Brand { id: string; name: string; description?: string; logoUrl?: string; isActive: boolean; }
 export interface ProductImage { id: string; url: string; isPrimary: boolean; sortOrder: number; }
-export interface Product { id: string; name: string; description?: string; sku: string; price: number; discountPrice?: number; effectivePrice: number; stockQuantity: number; categoryId: string; categoryName?: string; brandId?: string; brandName?: string; isActive: boolean; isFeatured: boolean; averageRating: number; reviewCount: number; images: ProductImage[]; primaryImageUrl?: string; createdAt: string; }
+export interface Product { id: string; name: string; description?: string; sku: string; price: number; discountPrice?: number; effectivePrice: number; stockQuantity: number; categoryId: string; categoryName?: string; categoryPath?: CategoryCrumb[]; brandId?: string; brandName?: string; isActive: boolean; isFeatured: boolean; averageRating: number; reviewCount: number; images: ProductImage[]; primaryImageUrl?: string; createdAt: string; }
 export interface PagedResult<T> { items: T[]; page: number; pageSize: number; totalCount: number; totalPages: number; }
 export interface CartItem { id: string; productId: string; productName: string; productImage?: string; unitPrice: number; quantity: number; total: number; stockQuantity: number; }
 export interface Cart { id: string; items: CartItem[]; subTotal: number; totalItems: number; }

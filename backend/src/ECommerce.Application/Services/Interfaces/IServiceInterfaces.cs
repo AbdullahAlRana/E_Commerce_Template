@@ -43,6 +43,9 @@ public interface ICategoryService
 {
     Task<PagedResult<CategoryDto>> GetAllAsync(int page, int pageSize, string? search, CancellationToken ct = default);
     Task<CategoryDto?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<IReadOnlyList<CategoryTreeNode>> GetTreeAsync(bool includeInactive, CancellationToken ct = default);
+    Task<IReadOnlyList<Guid>> GetWithDescendantsAsync(Guid id, CancellationToken ct = default);
+    Task<CategoryDto?> MoveAsync(Guid id, Guid? parentId, CancellationToken ct = default);
     Task<CategoryDto> CreateAsync(CreateCategoryRequest request, CancellationToken ct = default);
     Task<CategoryDto?> UpdateAsync(Guid id, UpdateCategoryRequest request, CancellationToken ct = default);
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
@@ -61,6 +64,7 @@ public interface IProductService
 {
     Task<PagedResult<ProductDto>> GetAllAsync(int page, int pageSize, string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default);
     Task<ProductDto?> GetByIdAsync(Guid id, bool includeInactive = false, CancellationToken ct = default);
+    Task<IReadOnlyList<ProductDto>> GetRelatedAsync(Guid id, int take, CancellationToken ct = default);
     Task<ProductDto> CreateAsync(CreateProductRequest request, CancellationToken ct = default);
     Task<ProductDto?> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default);
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);

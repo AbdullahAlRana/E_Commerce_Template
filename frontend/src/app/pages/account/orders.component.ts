@@ -21,7 +21,7 @@ const OPEN = [0, 1, 2, 3];
   template: `
     <header class="acct-head"><div><h1>Orders</h1><p>Track deliveries, view receipts and buy favourites again.</p></div></header>
 
-    <div class="toolbar toolbar-bare" style="margin-bottom:0">
+    <div class="toolbar toolbar-bare">
       <div class="segmented" role="group" aria-label="Filter orders">
         @for (f of filters; track f.key) {
           <button type="button" [class.active]="filter() === f.key" (click)="filter.set(f.key)">{{ f.label }}<span class="muted">{{ countFor(f.key) }}</span></button>
@@ -32,13 +32,14 @@ const OPEN = [0, 1, 2, 3];
     </div>
 
     @if (loading() && !orders().length) {
-      @for (i of [1,2,3]; track i) { <div class="skeleton" style="height:96px"></div> }
+      <div class="list">@for (i of [1,2,3]; track i) { <div class="skeleton" style="height:96px"></div> }</div>
     } @else {
+      <div class="list">
       @for (o of visible(); track o.id) {
         <article class="order-card">
           <div>
             <div class="order-card-top">
-              <a class="mono link" [routerLink]="['/orders', o.id]" style="font-size:14px">{{ o.orderNumber }}</a>
+              <a class="mono link" [routerLink]="['/account/orders', o.id]" style="font-size:14px">{{ o.orderNumber }}</a>
               <span class="badge badge-dot" [class]="'badge badge-dot badge-' + status(o.status).tone">{{ status(o.status).label }}</span>
               <span class="sub" style="display:inline">Placed {{ o.createdAt | date:'MMM d, y' }}</span>
             </div>
@@ -48,7 +49,7 @@ const OPEN = [0, 1, 2, 3];
               }
               @if (o.items.length > 4) { <span class="more">+{{ o.items.length - 4 }}</span> }
             </div>
-            <span class="sub" style="margin-top:8px">{{ names(o) }}</span>
+            <span class="sub">{{ names(o) }}</span>
           </div>
           <div class="order-card-side">
             <strong>{{ o.total | currency }}</strong>
@@ -56,7 +57,7 @@ const OPEN = [0, 1, 2, 3];
               @if (o.status === 4 || o.status === 5 || o.status === 6) {
                 <button type="button" class="btn btn-sm btn-ghost" (click)="buyAgain(o)" [disabled]="busy() === o.id"><s-icon name="refresh" [size]="14" />Buy again</button>
               }
-              <a class="btn btn-sm btn-primary" [routerLink]="['/orders', o.id]">{{ isOpen(o) ? 'Track order' : 'View order' }}</a>
+              <a class="btn btn-sm btn-primary" [routerLink]="['/account/orders', o.id]">{{ isOpen(o) ? 'Track order' : 'View order' }}</a>
             </div>
           </div>
         </article>
@@ -67,6 +68,7 @@ const OPEN = [0, 1, 2, 3];
           @else { <h3>No orders yet</h3><p>When you check out, your orders and their status appear here.</p><a routerLink="/products" class="btn btn-primary">Browse the collection</a> }
         </div>
       }
+      </div>
       @if (hasMore()) { <button type="button" class="btn btn-ghost" style="align-self:center" (click)="loadMore()" [disabled]="loading()">Show older orders</button> }
     }
   `

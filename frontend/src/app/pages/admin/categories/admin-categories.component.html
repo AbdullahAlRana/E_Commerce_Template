@@ -1,121 +1,119 @@
 <section class="page-head">
-  <div class="page-head-meta"><span class="count-pill">{{ items().length }} {{ items().length === 1 ? 'category' : 'categories' }}</span></div>
+  <div class="stat-strip">
+    <div><span>Categories</span><strong>{{ stats().total }}</strong></div>
+    <div><span>Top level</span><strong>{{ stats().top }}</strong></div>
+    <div><span>Deepest level</span><strong>{{ stats().deepest }} <small class="muted">/ {{ maxDepth }}</small></strong></div>
+    <div><span>Hidden</span><strong>{{ stats().hidden }}</strong></div>
+  </div>
   <div class="page-actions">
-    <button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Add category</button>
+    <button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Add top-level category</button>
   </div>
 </section>
 
-<div class="toolbar toolbar-bare">
-  <label class="search-field">
-    <s-icon name="search" [size]="16" />
-    <input type="search" placeholder="Search categories" [ngModel]="search()" (ngModelChange)="search.set($event)" aria-label="Search categories" />
-  </label>
-  <div class="segmented" role="group" aria-label="Layout">
-    <button type="button" [class.active]="view() === 'grid'" (click)="setView('grid')" aria-label="Grid view"><s-icon name="dashboard" [size]="16" /></button>
-    <button type="button" [class.active]="view() === 'list'" (click)="setView('list')" aria-label="List view"><s-icon name="menu" [size]="16" /></button>
+<div class="card card-flush">
+  <div class="toolbar">
+    <label class="search-field">
+      <s-icon name="search" [size]="16" />
+      <input type="search" placeholder="Find a category at any level" [ngModel]="search()" (ngModelChange)="search.set($event)" aria-label="Search categories" />
+    </label>
+    <button type="button" class="btn btn-ghost btn-sm" (click)="expandAll()" [disabled]="!!search()">Expand all</button>
+    <button type="button" class="btn btn-ghost btn-sm" (click)="collapseAll()" [disabled]="!!search()">Collapse all</button>
   </div>
-</div>
 
-@if (loading() && !items().length) {
-  <div class="tile-grid">@for (i of [1,2,3,4]; track i) { <div class="card tile"><div class="skeleton sk-tile"></div></div> }</div>
-} @else if (!filtered().length) {
-  <div class="card empty">
-    <div class="empty-icon"><s-icon name="folder" [size]="22" /></div>
-    @if (search()) { <h3>No categories match “{{ search() }}”</h3><p>Try a different word.</p> }
-    @else { <h3>Create your first category</h3><p>Categories help shoppers browse and filter the store.</p><button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Add category</button> }
-  </div>
-} @else if (view() === 'grid') {
-  <div class="tile-grid">
-    @for (c of filtered(); track c.id) {
-      <article class="card tile" [class.is-dim]="!c.isActive">
-        <button type="button" class="tile-media" (click)="openEdit(c)" [attr.aria-label]="'Edit ' + c.name">
-          @if (c.imageUrl) { <img [src]="c.imageUrl" alt="" loading="lazy" /> } @else { <span class="tile-initial">{{ c.name[0] }}</span> }
-          @if (!c.isActive) { <span class="badge badge-neutral tile-flag">Hidden</span> }
-        </button>
-        <div class="tile-body">
-          <div class="tile-title"><strong>{{ c.name }}</strong>
+  @if (loading() && !tree().length) {
+    <div class="ctree-body">@for (i of [1,2,3,4]; track i) { <div class="skeleton sk-row" style="margin-bottom:var(--s-gap-list)"></div> }</div>
+  } @else if (!visible().length) {
+    <div class="empty">
+      <div class="empty-icon"><s-icon name="folder" [size]="22" /></div>
+      @if (search()) { <h3>No category called “{{ search() }}”</h3><p>Try a shorter word.</p> }
+      @else { <h3>Create your first category</h3><p>Group products into up to {{ maxDepth }} levels, like Home › Kitchen › Cookware › Pans › Skillets.</p>
+        <button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Add category</button> }
+    </div>
+  } @else {
+    <ul class="ctree-body" role="tree" aria-label="Category tree">
+      @for (r of visible(); track r.node.id) {
+        <li class="ctree-row" role="treeitem" [attr.aria-level]="r.node.depth" [attr.aria-expanded]="r.node.children.length ? (search() ? true : isOpen(r.node.id)) : null" [class.is-dim]="!r.node.isActive">
+          <div class="ctree-line" [style.padding-left.px]="indent(r)">
+            @for (l of levels.slice(0, r.node.depth - 1); track l) { <span class="ctree-guide" [style.left.px]="(l - 1) * 26 + 27"></span> }
+            @if (r.node.children.length && !search()) {
+              <button type="button" class="icon-btn ctree-caret" [class.open]="isOpen(r.node.id)" (click)="toggle(r.node.id)" [attr.aria-label]="(isOpen(r.node.id) ? 'Collapse ' : 'Expand ') + r.node.name"><s-icon name="chevronRight" [size]="15" /></button>
+            } @else { <span class="ctree-caret-space"></span> }
+            <span class="thumb thumb-sm">@if (r.node.imageUrl) { <img [src]="r.node.imageUrl" alt="" /> } @else { <span class="tile-initial sm">{{ r.node.name[0] }}</span> }</span>
+            <button type="button" class="ctree-name" (click)="openEdit(r.node)">
+              <strong>{{ r.node.name }}</strong>
+              <span class="sub">@if (r.node.children.length) { {{ r.node.children.length }} sub · } {{ r.node.productCount }} here · {{ r.node.totalProductCount }} total</span>
+            </button>
+            <span class="badge badge-neutral ctree-level" [title]="'Level ' + r.node.depth + ' of ' + maxDepth">L{{ r.node.depth }}</span>
+            @if (!r.node.isActive) { <span class="badge badge-warning">Hidden</span> }
+            <button type="button" class="switch switch-sm" role="switch" [attr.aria-checked]="r.node.isActive" (click)="toggleActive(r.node)" [attr.aria-label]="(r.node.isActive ? 'Hide ' : 'Show ') + r.node.name"><span class="switch-knob"></span></button>
             <div class="row-actions">
-              <button type="button" class="icon-btn" aria-label="Edit" (click)="openEdit(c)"><s-icon name="edit" [size]="15" /></button>
-              <button type="button" class="icon-btn danger" aria-label="Delete" (click)="remove(c)"><s-icon name="trash" [size]="15" /></button>
+              <button type="button" class="icon-btn" [disabled]="r.node.depth >= maxDepth" [title]="r.node.depth >= maxDepth ? 'Level ' + maxDepth + ' is the deepest' : 'Add subcategory'" aria-label="Add subcategory" (click)="openCreate(r.node)"><s-icon name="plus" [size]="16" /></button>
+              <button type="button" class="icon-btn" title="Move" aria-label="Move" (click)="openMove(r.node)"><s-icon name="arrowUp" [size]="16" /></button>
+              <a class="icon-btn" title="View products" aria-label="View products" routerLink="/admin/products" [queryParams]="{ category: r.node.id }"><s-icon name="box" [size]="16" /></a>
+              <button type="button" class="icon-btn" title="Edit" aria-label="Edit" (click)="openEdit(r.node)"><s-icon name="edit" [size]="16" /></button>
+              <button type="button" class="icon-btn danger" title="Delete" aria-label="Delete" (click)="remove(r.node)"><s-icon name="trash" [size]="16" /></button>
             </div>
           </div>
-          @if (parentName(c.parentCategoryId); as parent) { <span class="sub">in {{ parent }}</span> }
-          <p class="tile-desc">{{ c.description || 'No description yet.' }}</p>
-          <div class="tile-foot">
-            <a class="link" routerLink="/admin/products" [queryParams]="{ category: c.id }">{{ c.productCount }} {{ c.productCount === 1 ? 'product' : 'products' }}</a>
-            <button type="button" class="switch switch-sm" role="switch" [attr.aria-checked]="c.isActive" (click)="toggleActive(c)" [attr.aria-label]="(c.isActive ? 'Hide ' : 'Show ') + c.name"><span class="switch-knob"></span></button>
-          </div>
-        </div>
-      </article>
-    }
-  </div>
-} @else {
-  <div class="card card-flush">
-    <div class="table-wrap">
-      <table class="table">
-        <thead><tr><th>Category</th><th>Parent</th><th class="num">Products</th><th>Visible</th><th class="col-actions"></th></tr></thead>
-        <tbody>
-          @for (c of filtered(); track c.id) {
-            <tr [class.is-dim]="!c.isActive">
-              <td><button type="button" class="cell-product" (click)="openEdit(c)">
-                <span class="thumb">@if (c.imageUrl) { <img [src]="c.imageUrl" alt="" /> } @else { <span class="tile-initial sm">{{ c.name[0] }}</span> }</span>
-                <span><strong>{{ c.name }}</strong><span class="sub ellipsis">{{ c.description }}</span></span></button></td>
-              <td>{{ parentName(c.parentCategoryId) || '—' }}</td>
-              <td class="num">{{ c.productCount }}</td>
-              <td><button type="button" class="switch" role="switch" [attr.aria-checked]="c.isActive" (click)="toggleActive(c)" [attr.aria-label]="(c.isActive ? 'Hide ' : 'Show ') + c.name"><span class="switch-knob"></span></button></td>
-              <td class="col-actions"><div class="row-actions">
-                <button type="button" class="icon-btn" aria-label="Edit" (click)="openEdit(c)"><s-icon name="edit" [size]="16" /></button>
-                <button type="button" class="icon-btn danger" aria-label="Delete" (click)="remove(c)"><s-icon name="trash" [size]="16" /></button></div></td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  </div>
-}
+        </li>
+      }
+    </ul>
+  }
+</div>
 
-<studio-drawer [open]="drawerOpen()" [eyebrow]="editing() ? 'Edit category' : 'New category'" [title]="form().name || 'Untitled category'" (closed)="closeDrawer()">
+<studio-drawer [open]="drawerOpen()" [eyebrow]="mode() === 'move' ? 'Move category' : editing() ? 'Edit category' : 'New category'" [title]="form().name || 'Untitled category'" (closed)="closeDrawer()">
   <form class="form" (ngSubmit)="save()" novalidate>
+    <div class="preview-card"><s-icon name="folder" [size]="18" /><span>{{ previewPath().join(' › ') }}</span><span class="badge badge-brand" style="margin-left:auto">Level {{ targetLevel() }} of {{ maxDepth }}</span></div>
+
+    @if (mode() === 'edit') {
+      <section class="form-section">
+        <div class="field" [class.invalid]="submitted() && nameError()">
+          <label for="c-name">Name</label>
+          <input id="c-name" class="input" name="name" [ngModel]="form().name" (ngModelChange)="patch({ name: $event })" placeholder="e.g. Cookware" maxlength="100" />
+          @if (submitted() && nameError()) { <span class="field-error">{{ nameError() }}</span> }
+        </div>
+        <div class="field">
+          <label for="c-desc">Description <span class="optional">Shown at the top of the category page</span></label>
+          <textarea id="c-desc" class="input" rows="3" name="description" [ngModel]="form().description" (ngModelChange)="patch({ description: $event })" placeholder="A short line for shoppers"></textarea>
+        </div>
+      </section>
+    }
+
     <section class="form-section">
-      <div class="field" [class.invalid]="submitted() && nameError()">
-        <label for="c-name">Name</label>
-        <input id="c-name" class="input" name="name" [ngModel]="form().name" (ngModelChange)="patch({ name: $event })" placeholder="e.g. Kitchen" maxlength="100" />
-        @if (submitted() && nameError()) { <span class="field-error">{{ nameError() }}</span> }
-      </div>
+      <h3>Where it sits</h3>
       <div class="field">
-        <label for="c-desc">Description <span class="optional">Optional</span></label>
-        <textarea id="c-desc" class="input" rows="3" name="description" [ngModel]="form().description" (ngModelChange)="patch({ description: $event })" placeholder="A short line shown to shoppers"></textarea>
-      </div>
-      <div class="field">
-        <label for="c-parent">Parent category <span class="optional">Optional</span></label>
+        <label for="c-parent">Parent category</label>
         <select id="c-parent" class="input" name="parent" [ngModel]="form().parentCategoryId" (ngModelChange)="patch({ parentCategoryId: $event })">
           <option value="">None — top level</option>
-          @for (p of parentOptions(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+          @for (p of parentOptions(); track p.id) { <option [value]="p.id" [disabled]="p.disabled">{{ pad(p.depth) }}{{ p.label.split(' › ').pop() }}{{ p.disabled ? ' (not allowed here)' : '' }}</option> }
         </select>
+        <span class="field-hint">Up to {{ maxDepth }} levels. Options that would put it inside itself or too deep are disabled. Everything inside it moves along.</span>
       </div>
     </section>
-    <section class="form-section">
-      <h3>Cover image</h3>
-      <div class="cover-picker">
-        <div class="cover-preview">@if (form().imageUrl) { <img [src]="form().imageUrl" alt="" /> } @else { <s-icon name="image" [size]="22" /> }</div>
-        <div class="cover-controls">
-          <label class="btn btn-ghost btn-file" [class.busy]="uploading()"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" (change)="onFile($any($event.target))" />
-            <s-icon name="upload" [size]="15" />{{ uploading() ? 'Uploading…' : 'Upload image' }}</label>
-          <input class="input" name="imageUrl" [ngModel]="form().imageUrl" (ngModelChange)="patch({ imageUrl: $event })" placeholder="…or paste an image URL" />
-          @if (form().imageUrl) { <button type="button" class="link danger" (click)="patch({ imageUrl: '' })">Remove image</button> }
+
+    @if (mode() === 'edit') {
+      <section class="form-section">
+        <h3>Cover image</h3>
+        <div class="cover-picker">
+          <div class="cover-preview">@if (form().imageUrl) { <img [src]="form().imageUrl" alt="" /> } @else { <s-icon name="image" [size]="22" /> }</div>
+          <div class="cover-controls">
+            <label class="btn btn-ghost btn-file" [class.busy]="uploading()"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" (change)="onFile($any($event.target))" />
+              <s-icon name="upload" [size]="15" />{{ uploading() ? 'Uploading…' : 'Upload image' }}</label>
+            <input class="input" name="imageUrl" [ngModel]="form().imageUrl" (ngModelChange)="patch({ imageUrl: $event })" placeholder="…or paste an image URL" />
+            @if (form().imageUrl) { <button type="button" class="link danger" (click)="patch({ imageUrl: '' })">Remove image</button> }
+          </div>
         </div>
-      </div>
-    </section>
-    <section class="form-section">
-      <label class="toggle-row">
-        <span><strong>Visible in the store</strong><small>Hidden categories don’t appear in store navigation.</small></span>
-        <button type="button" class="switch" role="switch" [attr.aria-checked]="form().isActive" (click)="patch({ isActive: !form().isActive })"><span class="switch-knob"></span></button>
-      </label>
-    </section>
+      </section>
+      <section class="form-section">
+        <label class="toggle-row">
+          <span><strong>Visible in the store</strong><small>Hiding a category also hides everything inside it.</small></span>
+          <button type="button" class="switch" role="switch" [attr.aria-checked]="form().isActive" (click)="patch({ isActive: !form().isActive })"><span class="switch-knob"></span></button>
+        </label>
+      </section>
+    }
   </form>
   <div drawer-footer class="drawer-actions">
     <button type="button" class="btn btn-ghost" (click)="closeDrawer()">Cancel</button>
     <span class="spacer"></span>
-    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving()">@if (saving()) { <span class="spinner"></span>Saving… } @else { {{ editing() ? 'Save changes' : 'Create category' }} }</button>
+    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving()">@if (saving()) { <span class="spinner"></span>Saving… } @else { {{ mode() === 'move' ? 'Move here' : editing() ? 'Save changes' : 'Create category' }} }</button>
   </div>
 </studio-drawer>

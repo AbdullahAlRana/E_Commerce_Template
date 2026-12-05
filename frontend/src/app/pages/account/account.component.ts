@@ -1,6 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnInit, ViewEncapsulation, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, ViewEncapsulation, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { filter } from 'rxjs';
 import { DatePipe } from '@angular/common';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { BreadcrumbsComponent } from '../../shared/breadcrumbs.component';
+import { Crumb } from '../../shared/seo.service';
 import { AuthService } from '../../core/services/auth.service';
 import { IconComponent } from '../admin/ui/icon.component';
 import { ConfirmDialogComponent, ConfirmService, ToastsComponent } from '../admin/ui/feedback';
@@ -10,13 +14,14 @@ import { AccountState } from './account-state';
 @Component({
   selector: 'app-account',
   standalone: true,
-  imports: [DatePipe, RouterLink, RouterLinkActive, RouterOutlet, IconComponent, ToastsComponent, ConfirmDialogComponent],
+  imports: [DatePipe, RouterLink, RouterLinkActive, RouterOutlet, IconComponent, ToastsComponent, ConfirmDialogComponent, BreadcrumbsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Same design system as the Studio, embedded in the storefront page.
   styleUrls: ['../admin/studio.css', './account.css'],
   encapsulation: ViewEncapsulation.None,
   template: `
     <div class="studio studio-embedded" data-theme="light">
+      <app-breadcrumbs [items]="crumbs()" />
       <div class="acct">
         <aside class="acct-side">
           <div class="card acct-id">
@@ -61,7 +66,21 @@ export class AccountComponent implements OnInit {
   initials = initials;
   openTodos = () => this.state.todo().filter(t => !t.done).length;
 
-  ngOnInit() { this.state.refresh(); }
+  private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  private destroyRef = inject(DestroyRef);
+  crumbs = signal<Crumb[]>([]);
+
+  ngOnInit() {
+    this.state.refresh();
+    this.setCrumbs();
+    this.router.events.pipe(filter(e => e instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.setCrumbs());
+  }
+  private setCrumbs() {
+    let r = this.route; while (r.firstChild) r = r.firstChild;
+    const extra = (r.snapshot.data['crumbs'] as Crumb[] | undefined) ?? [];
+    this.crumbs.set(extra.length ? [{ label: 'Account', link: '/account' }, ...extra] : [{ label: 'Account' }]);
+  }
 
   async signOut() {
     if (!await this.confirm.ask({ title: 'Sign out?', message: 'You’ll need to sign in again to see your orders and saved details.', confirmLabel: 'Sign out' })) return;

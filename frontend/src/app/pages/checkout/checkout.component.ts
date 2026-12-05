@@ -1,3 +1,4 @@
+import { BreadcrumbsComponent } from '../../shared/breadcrumbs.component';
 import { Component, OnInit } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AddressService, CartService, OrderService, CouponService } from '../../core/services';
@@ -5,7 +6,8 @@ import { Address, Cart } from '../../core/models';
 import { CurrencyPipe, NgFor, NgIf } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
-@Component({ selector: 'app-checkout', standalone: true, imports: [CurrencyPipe, NgFor, NgIf, FormsModule, RouterLink], template: `
+@Component({ selector: 'app-checkout', standalone: true, imports: [CurrencyPipe, NgFor, NgIf, FormsModule, RouterLink, BreadcrumbsComponent], template: `
+  <app-breadcrumbs [items]="[{ label: 'Bag', link: '/cart' }, { label: 'Checkout' }]" />
   <div class="checkout-heading"><div><span class="eyebrow">Almost yours</span><h1>Checkout</h1></div><a routerLink="/cart" class="continue-link">← Back to bag</a></div>
   <div class="checkout-steps"><span class="step-done"><b>1</b> Bag</span><i></i><span class="step-active"><b>2</b> Delivery</span><i></i><span><b>3</b> Confirmation</span></div>
   <div *ngIf="loading" class="loading-panel">Preparing your checkout…</div>

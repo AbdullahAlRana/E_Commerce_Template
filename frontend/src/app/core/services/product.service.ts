@@ -13,6 +13,7 @@ export class ProductService {
     const cleaned = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''));
     return this.http.get<PagedResult<Product>>(this.base, { params: cleaned as any });
   }
+  related(id: string, take = 8): Observable<Product[]> { return this.http.get<Product[]>(`${this.base}/${id}/related`, { params: { take } }); }
   get(id: string): Observable<Product> { return this.http.get<Product>(`${this.base}/${id}`); }
   create(data: any): Observable<Product> { return this.http.post<Product>(this.base, data); }
   update(id: string, data: any): Observable<Product> { return this.http.put<Product>(`${this.base}/${id}`, data); }

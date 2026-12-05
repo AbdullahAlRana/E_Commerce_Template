@@ -17,7 +17,7 @@ public class BrandRepository : GenericRepository<Brand>, IBrandRepository
     public BrandRepository(AppDbContext db) : base(db) { }
 }
 
-public class ProductRepository : GenericRepository<Product>, IProductRepository
+public partial class ProductRepository : GenericRepository<Product>, IProductRepository
 {
     public ProductRepository(AppDbContext db) : base(db) { }
 
@@ -34,7 +34,11 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
             var s = search.ToLower();
             q = q.Where(p => p.Name.ToLower().Contains(s) || (p.Description != null && p.Description.ToLower().Contains(s)) || p.SKU.ToLower().Contains(s));
         }
-        if (categoryId.HasValue) q = q.Where(p => p.CategoryId == categoryId.Value);
+        if (categoryId.HasValue)
+        {
+            var ids = await CategoryWithDescendantsAsync(categoryId.Value, ct);
+            q = q.Where(p => ids.Contains(p.CategoryId));
+        }
         if (brandId.HasValue) q = q.Where(p => p.BrandId == brandId.Value);
         // Filter and sort on the price the shopper actually pays (sale price when set).
         if (minPrice.HasValue) q = q.Where(p => (p.DiscountPrice ?? p.Price) >= minPrice.Value);
@@ -55,6 +59,19 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
         };
         var items = await q.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return (items, total);
+    }
+}
+
+public partial class ProductRepository
+{
+    private async Task<List<Guid>> CategoryWithDescendantsAsync(Guid root, CancellationToken ct)
+    {
+        var links = await _db.Categories.AsNoTracking().Where(c => !c.IsDeleted).Select(c => new { c.Id, c.ParentCategoryId }).ToListAsync(ct);
+        var children = links.ToLookup(c => c.ParentCategoryId);
+        var result = new List<Guid> { root };
+        for (var i = 0; i < result.Count && result.Count < 10_000; i++)
+            result.AddRange(children[result[i]].Select(c => c.Id).Where(id => !result.Contains(id)));
+        return result;
     }
 }
 

@@ -48,7 +48,7 @@ interface TeamMember { id: string; email: string; firstName: string; lastName: s
       </div>
     </section>
 
-    <div class="grid-2-1" style="margin-bottom:0">
+    <div class="grid-2-1">
       <section class="card section-card">
         <div class="card-head"><div><h2>Admin team</h2><p class="muted">People who can open the Studio</p></div><a routerLink="/admin/users" class="link">Manage <s-icon name="chevronRight" [size]="14" /></a></div>
         <ul class="mini-list">
@@ -69,7 +69,7 @@ interface TeamMember { id: string; email: string; firstName: string; lastName: s
           <li [class.done]="state.profile()?.emailConfirmed"><span class="tick"><s-icon name="check" [size]="13" [stroke]="2.6" /></span><span class="check-text">Verify your email for recovery</span>@if (!state.profile()?.emailConfirmed) { <a routerLink="/account/profile" class="link">Verify</a> }</li>
           <li [class.done]="team().length > 1"><span class="tick"><s-icon name="check" [size]="13" [stroke]="2.6" /></span><span class="check-text">Have a second admin as backup</span>@if (team().length <= 1) { <a routerLink="/admin/users" class="link">Add</a> }</li>
         </ul>
-        <p class="sub" style="margin-top:12px">If you think someone else used your account, change your password: it signs out every other device.</p>
+        <p class="sub" style="margin-top:var(--s-gap-list)">If you think someone else used your account, change your password: it signs out every other device.</p>
       </section>
     </div>
   `

@@ -4,7 +4,8 @@ import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } fro
 import { filter } from 'rxjs';
 import { AuthService } from './core/services/auth.service';
 import { CartService } from './core/services/cart.service';
-import { CartItem } from './core/models';
+import { CartItem, CategoryNode } from './core/models';
+import { CategoryService } from './core/services/category.service';
 
 @Component({
   selector: 'app-root',
@@ -24,6 +25,8 @@ export class App {
   /** The Studio (/admin) has its own full-screen shell, so the storefront chrome is hidden there. */
   isStudio = false;
   profileOpen = false;
+  megaOpen = false;
+  categories: CategoryNode[] = [];
   get initials() {
     const u = this.auth.user();
     return ((u?.firstName?.[0] ?? '') + (u?.lastName?.[0] ?? '')).toUpperCase() || (u?.email?.[0] ?? '?').toUpperCase();
@@ -34,12 +37,17 @@ export class App {
     if (returnFocus) document.querySelector<HTMLElement>('.pm-trigger')?.focus();
   }
   @HostListener('document:click', ['$event'])
-  onDocumentClick(e: MouseEvent) { if (this.profileOpen && !(e.target as HTMLElement).closest('.pm')) this.profileOpen = false; }
+  onDocumentClick(e: MouseEvent) {
+    const target = e.target as HTMLElement;
+    if (this.profileOpen && !target.closest('.pm')) this.profileOpen = false;
+    if (this.megaOpen && !target.closest('.mega')) this.megaOpen = false;
+  }
 
-  constructor(public auth: AuthService, private cartService: CartService, router: Router) {
+  constructor(public auth: AuthService, private cartService: CartService, router: Router, categoryService: CategoryService) {
     this.cartService.load().subscribe({ error: () => undefined });
+    categoryService.tree().subscribe({ next: t => this.categories = t, error: () => undefined });
     this.isStudio = location.pathname.startsWith('/admin');
-    router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(e => { this.isStudio = (e as NavigationEnd).urlAfterRedirects.startsWith('/admin'); this.profileOpen = false; });
+    router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(e => { this.isStudio = (e as NavigationEnd).urlAfterRedirects.startsWith('/admin'); this.profileOpen = false; this.megaOpen = false; });
   }
 
   openCart() {

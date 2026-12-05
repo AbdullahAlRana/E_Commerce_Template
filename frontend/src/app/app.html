@@ -8,6 +8,28 @@
     <a routerLink="/" class="wordmark" aria-label="E-Shop home"><span class="wordmark-mark">e</span><span>everyday<span class="wordmark-accent">.</span></span></a>
     <nav class="desktop-nav" aria-label="Main navigation">
       <a routerLink="/products" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Shop all</a>
+      @if (categories.length) {
+        <div class="mega" (keydown.escape)="megaOpen = false">
+          <button type="button" class="mega-trigger" [class.open]="megaOpen" (click)="megaOpen = !megaOpen" aria-haspopup="true" [attr.aria-expanded]="megaOpen">Categories
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          @if (megaOpen) {
+            <div class="mega-panel" role="menu">
+              <div class="mega-grid">
+                @for (c of categories; track c.id) {
+                  <div class="mega-col">
+                    <a class="mega-top" routerLink="/products" [queryParams]="{ category: c.id }" (click)="megaOpen = false">{{ c.name }}<span>{{ c.totalProductCount }}</span></a>
+                    @for (s of c.children.slice(0, 6); track s.id) {
+                      <a class="mega-sub" routerLink="/products" [queryParams]="{ category: s.id }" (click)="megaOpen = false">{{ s.name }}</a>
+                    }
+                    @if (c.children.length > 6) { <a class="mega-more" routerLink="/products" [queryParams]="{ category: c.id }" (click)="megaOpen = false">+{{ c.children.length - 6 }} more</a> }
+                  </div>
+                }
+              </div>
+              <div class="mega-foot"><a routerLink="/products" (click)="megaOpen = false">Browse everything →</a><a routerLink="/products" [queryParams]="{ featured: true }" (click)="megaOpen = false">Featured picks</a></div>
+            </div>
+          }
+        </div>
+      }
       <a routerLink="/products" [queryParams]="{ featured: true }">Featured</a>
       @if (auth.user()) { <a routerLink="/account/orders" routerLinkActive="active">Orders</a> }
       @if (auth.isAdmin) { <a routerLink="/admin">Studio</a> }

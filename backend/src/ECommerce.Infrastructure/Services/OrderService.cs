@@ -7,6 +7,7 @@ using ECommerce.Domain.Entities;
 using ECommerce.Domain.Enums;
 using ECommerce.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace ECommerce.Infrastructure.Services;
 
@@ -18,9 +19,29 @@ public class OrderService : IOrderService
     private readonly ICouponRepository _coupons;
     private readonly IUnitOfWork _uow;
     private readonly AppDbContext _db;
+    private readonly IEmailSender _email;
+    private readonly Microsoft.Extensions.Logging.ILogger<OrderService> _log;
 
-    public OrderService(IOrderRepository orders, ICartRepository carts, IAddressRepository addresses, ICouponRepository coupons, IUnitOfWork uow, AppDbContext db)
-    { _orders = orders; _carts = carts; _addresses = addresses; _coupons = coupons; _uow = uow; _db = db; }
+    public OrderService(IOrderRepository orders, ICartRepository carts, IAddressRepository addresses, ICouponRepository coupons, IUnitOfWork uow, AppDbContext db,
+        IEmailSender email, Microsoft.Extensions.Logging.ILogger<OrderService> log)
+    { _orders = orders; _carts = carts; _addresses = addresses; _coupons = coupons; _uow = uow; _db = db; _email = email; _log = log; }
+
+    /// <summary>Best effort: an email failure must never undo or fail the order itself.</summary>
+    private async Task NotifyAsync(Order o, string subject, string intro, CancellationToken ct)
+    {
+        try
+        {
+            var to = await _db.Users.AsNoTracking().Where(u => u.Id == o.UserId).Select(u => new { u.Email, u.FirstName }).FirstOrDefaultAsync(ct);
+            if (string.IsNullOrEmpty(to?.Email) || to.Email.EndsWith("@deleted.invalid")) return;
+            var enc = System.Text.Encodings.Web.HtmlEncoder.Default;
+            var lines = string.Join("", o.Items.Select(i => $"<tr><td>{enc.Encode(i.ProductName)} × {i.Quantity}</td><td style=\"text-align:right\">{i.Total:C}</td></tr>"));
+            var body = $"<p>Hi {enc.Encode(to.FirstName)},</p><p>{intro}</p><p><strong>Order {enc.Encode(o.OrderNumber)}</strong></p>"
+                + $"<table style=\"border-collapse:collapse;min-width:320px\">{lines}<tr><td><strong>Total</strong></td><td style=\"text-align:right\"><strong>{o.Total:C}</strong></td></tr></table>"
+                + "<p>You can follow your order any time from your account.</p><p>— Everyday Shop</p>";
+            await _email.SendAsync(to.Email, subject, body, ct);
+        }
+        catch (Exception ex) { _log.LogWarning(ex, "Could not send the order email for {OrderNumber}.", o.OrderNumber); }
+    }
 
     private AddressDto MapAddress(Address a) => new() { Id = a.Id, FullName = a.FullName, Phone = a.Phone, Street = a.Street, City = a.City, State = a.State, ZipCode = a.ZipCode, Country = a.Country, IsDefault = a.IsDefault };
 
@@ -46,8 +67,13 @@ public class OrderService : IOrderService
     };
 
     // Retry-on-failure is enabled, so explicit transactions must run inside the execution strategy.
-    public Task<OrderDto> CreateOrderAsync(string userId, CreateOrderRequest request, CancellationToken ct = default)
-        => _db.Database.CreateExecutionStrategy().ExecuteAsync(() => { _db.ChangeTracker.Clear(); return CreateOrderCoreAsync(userId, request, ct); });
+    public async Task<OrderDto> CreateOrderAsync(string userId, CreateOrderRequest request, CancellationToken ct = default)
+    {
+        var dto = await _db.Database.CreateExecutionStrategy().ExecuteAsync(() => { _db.ChangeTracker.Clear(); return CreateOrderCoreAsync(userId, request, ct); });
+        var order = await LoadAsync(dto.Id, ct);
+        if (order != null) await NotifyAsync(order, $"Order {order.OrderNumber} confirmed", "Thanks for your order! We’ve received it and will let you know when it ships.", ct);
+        return dto;
+    }
 
     private async Task<OrderDto> CreateOrderCoreAsync(string userId, CreateOrderRequest request, CancellationToken ct)
     {
@@ -229,8 +255,25 @@ public class OrderService : IOrderService
         return result;
     }
 
-    public Task<OrderDto?> UpdateStatusAsync(Guid id, UpdateOrderStatusRequest request, CancellationToken ct = default)
-        => _db.Database.CreateExecutionStrategy().ExecuteAsync(() => { _db.ChangeTracker.Clear(); return UpdateStatusCoreAsync(id, request, ct); });
+    public async Task<OrderDto?> UpdateStatusAsync(Guid id, UpdateOrderStatusRequest request, CancellationToken ct = default)
+    {
+        var before = await _db.Orders.AsNoTracking().Where(o => o.Id == id).Select(o => (OrderStatus?)o.Status).FirstOrDefaultAsync(ct);
+        var dto = await _db.Database.CreateExecutionStrategy().ExecuteAsync(() => { _db.ChangeTracker.Clear(); return UpdateStatusCoreAsync(id, request, ct); });
+        if (dto != null && before != dto.Status)
+        {
+            var message = dto.Status switch
+            {
+                OrderStatus.Shipped => ("is on its way", "Good news — your order has shipped and is on its way to you."),
+                OrderStatus.Delivered => ("was delivered", "Your order has been delivered. We hope you love it!"),
+                OrderStatus.Cancelled => ("was cancelled", "Your order has been cancelled. If you paid, the refund follows your payment method’s usual timing."),
+                OrderStatus.Refunded => ("was refunded", "Your order has been refunded. It may take a few days to appear on your statement."),
+                _ => ((string, string)?)null
+            };
+            var order = message.HasValue ? await LoadAsync(id, ct) : null;
+            if (order != null) await NotifyAsync(order, $"Your order {order.OrderNumber} {message!.Value.Item1}", message.Value.Item2, ct);
+        }
+        return dto;
+    }
 
     private async Task<OrderDto?> UpdateStatusCoreAsync(Guid id, UpdateOrderStatusRequest request, CancellationToken ct)
     {

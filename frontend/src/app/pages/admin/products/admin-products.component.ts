@@ -81,6 +81,8 @@ export class AdminProductsComponent implements OnInit {
 
   stockTone = stockTone;
   readonly Math = Math;
+  /** Em-space indent so native <option>s show the category hierarchy. */
+  pad(depth: number) { return ' '.repeat(Math.max(0, (depth || 1) - 1)); }
   clearSelection() { this.selected.set(new Set()); }
   readonly sorts = [
     { value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' },

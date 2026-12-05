@@ -35,14 +35,14 @@ import { AccountState } from './account-state';
           <div class="kpi-value">{{ p.stats.addresses }}</div><span class="sub">For faster checkout</span></a>
       </div>
 
-      <div class="grid-2-1" style="margin-bottom:0">
+      <div class="grid-2-1">
         <section class="card section-card">
           <div class="card-head"><div><h2>Recent orders</h2></div><a routerLink="/account/orders" class="link">All orders <s-icon name="chevronRight" [size]="14" /></a></div>
-          @if (loadingOrders()) { <div class="skeleton sk-row"></div><div class="skeleton sk-row" style="margin-top:8px"></div> }
+          @if (loadingOrders()) { <div class="list"><div class="skeleton sk-row"></div><div class="skeleton sk-row"></div></div> }
           @else {
-            <div class="stack" style="gap:10px">
+            <div class="list">
               @for (o of orders(); track o.id) {
-                <a class="order-card" [routerLink]="['/orders', o.id]">
+                <a class="order-card" [routerLink]="['/account/orders', o.id]">
                   <div>
                     <div class="order-card-top"><strong class="mono">{{ o.orderNumber }}</strong>
                       <span class="badge badge-dot" [class]="'badge badge-dot badge-' + status(o.status).tone">{{ status(o.status).label }}</span></div>
@@ -60,7 +60,7 @@ import { AccountState } from './account-state';
 
         <section class="card section-card">
           <div class="card-head"><div><h2>Account setup</h2><p class="muted">{{ state.completion() }}% complete</p></div></div>
-          <div class="progress" style="margin-bottom:12px"><i [style.width.%]="state.completion()"></i></div>
+          <div class="progress" style="margin-bottom:var(--s-gap-list)"><i [style.width.%]="state.completion()"></i></div>
           <ul class="checklist">
             @for (t of state.todo(); track t.key) {
               <li [class.done]="t.done">

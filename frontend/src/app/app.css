@@ -24,3 +24,21 @@
 .pm-out:hover { background: #fbecea !important; }
 @keyframes pm-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (max-width: 480px) { .pm-trigger { padding-right: 6px; } .pm-menu { width: min(272px, calc(100vw - 28px)); } }
+
+/* Header categories menu */
+.mega { position: relative; display: inline-flex; }
+.mega-trigger { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.mega-trigger:hover, .mega-trigger.open { color: var(--brand); }
+.mega-trigger svg { transition: transform .2s; }
+.mega-trigger.open svg { transform: rotate(180deg); }
+.mega-panel { position: absolute; z-index: 50; top: calc(100% + 24px); left: 50%; transform: translateX(-50%); width: min(760px, calc(100vw - 48px)); padding: 22px 24px 0; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 24px 60px rgba(20, 28, 22, .14); animation: mega-in .16s ease; text-align: left; }
+@keyframes mega-in { from { opacity: 0; transform: translate(-50%, -4px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.mega-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 18px 24px; padding-bottom: 20px; }
+.mega-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mega-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--ink); font-size: 13.5px; font-weight: 700; }
+.mega-top span { color: var(--muted); font-size: 11px; font-weight: 500; }
+.mega-sub, .mega-more { padding: 3px 0; color: #5a6058; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mega-more { color: var(--brand); font-weight: 600; font-size: 12px; }
+.mega-top:hover, .mega-sub:hover { color: var(--brand); }
+.mega-foot { display: flex; justify-content: space-between; gap: 16px; margin: 0 -24px; padding: 12px 24px; border-top: 1px solid var(--line); background: #faf9f5; border-radius: 0 0 14px 14px; font-size: 12.5px; font-weight: 600; }
+.mega-foot a { color: var(--brand-dark); }

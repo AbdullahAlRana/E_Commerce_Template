@@ -1,59 +1,224 @@
-import { Component, OnInit } from '@angular/core';
-import { RouterLink, ActivatedRoute } from '@angular/router';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { ProductService, CategoryService } from '../../core/services';
-import { Product, Category, PagedResult } from '../../core/models';
-import { CurrencyPipe, NgFor, NgIf } from '@angular/common';
+import { CurrencyPipe } from '@angular/common';
+import { ProductService } from '../../core/services/product.service';
+import { CategoryService } from '../../core/services/category.service';
+import { CategoryNode, PagedResult, Product } from '../../core/models';
+import { BreadcrumbsComponent } from '../../shared/breadcrumbs.component';
+import { CategoryTreeComponent } from '../../shared/category-tree.component';
+import { Crumb, SeoService } from '../../shared/seo.service';
+
+const SORTS = [
+  { value: '', label: 'Newest' }, { value: 'price_asc', label: 'Price: low to high' }, { value: 'price_desc', label: 'Price: high to low' }, { value: 'name', label: 'Name A–Z' }
+];
 
 @Component({
   selector: 'app-products', standalone: true,
-  imports: [RouterLink, FormsModule, CurrencyPipe, NgFor, NgIf],
+  imports: [RouterLink, FormsModule, CurrencyPipe, BreadcrumbsComponent, CategoryTreeComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-  <section class="catalog-intro"><div><span class="eyebrow">Find your everyday</span><h1>Shop the collection</h1><p>Useful, beautiful things for home and life.</p></div><span class="result-count" *ngIf="result">{{result.totalCount}} thoughtfully chosen pieces</span></section>
+  <app-breadcrumbs [items]="crumbs()" />
+  <section class="catalog-intro">
+    <div>
+      <span class="eyebrow">{{ featured() ? 'Customer favourites' : category() ? 'Collection' : 'Find your everyday' }}</span>
+      <h1>{{ heading() }}</h1>
+      <p>{{ category()?.description || (featured() ? 'The pieces people keep coming back for.' : 'Useful, beautiful things for home and life.') }}</p>
+    </div>
+    @if (result(); as r) { <span class="result-count">{{ r.totalCount }} {{ r.totalCount === 1 ? 'piece' : 'pieces' }}</span> }
+  </section>
+
+  @if (category()?.children?.length) {
+    <nav class="subcats" aria-label="Subcategories">
+      @for (c of category()!.children; track c.id) {
+        <a [routerLink]="[]" [queryParams]="{ category: c.id, page: null }" queryParamsHandling="merge" class="subcat">{{ c.name }}<span>{{ c.totalProductCount }}</span></a>
+      }
+    </nav>
+  }
+
   <div class="catalog-layout">
-    <aside class="filters surface"><h2>Refine your search</h2><label class="field-label" for="catalog-search">Search</label><input id="catalog-search" [(ngModel)]="search" (keyup.enter)="applyFilters()" placeholder="What are you looking for?" class="field search-field" /><label class="field-label" for="catalog-category">Category</label><select id="catalog-category" [(ngModel)]="categoryId" class="field"><option value="">All categories</option><option *ngFor="let c of categories" [value]="c.id">{{c.name}}</option></select><button (click)="applyFilters()" class="button-primary apply-button">Show results</button><button *ngIf="search || categoryId" (click)="clearFilters()" class="button-quiet clear-button">Clear filters</button></aside>
+    <aside class="filters surface" [class.open]="filtersOpen()">
+      <div class="filters-head"><h2>Refine</h2><button type="button" class="button-quiet close-filters" (click)="filtersOpen.set(false)">Done</button></div>
+      <label class="field-label" for="catalog-search">Search</label>
+      <form (ngSubmit)="apply({ search: searchDraft.trim() || null })" class="search-form">
+        <input id="catalog-search" name="q" [(ngModel)]="searchDraft" placeholder="What are you looking for?" class="field" type="search" />
+      </form>
+      <span class="field-label group-label">Category</span>
+      <app-category-tree [nodes]="tree()" [selected]="categoryId()" (pick)="apply({ category: $event || null })" />
+      <span class="field-label group-label">Price</span>
+      <form class="price-row" (ngSubmit)="applyPrice()">
+        <input class="field" type="number" min="0" name="min" [(ngModel)]="minDraft" placeholder="Min" aria-label="Minimum price" />
+        <span>–</span>
+        <input class="field" type="number" min="0" name="max" [(ngModel)]="maxDraft" placeholder="Max" aria-label="Maximum price" />
+        <button type="submit" class="button-secondary go">Go</button>
+      </form>
+      <label class="check-row"><input type="checkbox" [checked]="featured()" (change)="apply({ featured: featured() ? null : 'true' })" /> Featured only</label>
+      @if (activeFilters().length) { <button type="button" class="button-quiet clear-button" (click)="clearAll()">Clear all filters</button> }
+    </aside>
+
     <section class="catalog-results" aria-live="polite">
-      <div class="results-toolbar"><span>{{search ? 'Results for “' + search + '”' : categoryName || 'All products'}}</span><span *ngIf="result">{{result.totalCount}} items</span></div>
-      <div *ngIf="loading" class="loading-panel">Curating your results…</div>
-      <div *ngIf="error && !loading" class="empty-state"><p>{{error}}</p><button class="button-secondary" (click)="load()">Try again</button></div>
-      <div *ngIf="!loading && !error && result?.items?.length" class="product-grid">
-        <a *ngFor="let p of result?.items" [routerLink]="['/products', p.id]" class="product-card"><div class="product-image-wrap"><span class="product-badge" *ngIf="p.isFeatured">Featured</span><img [src]="p.primaryImageUrl || fallbackImage" [alt]="p.name" class="product-image" loading="lazy" /></div><div class="product-title">{{p.name}}</div><div class="product-meta" *ngIf="p.categoryName">{{p.categoryName}}</div><div class="product-price">{{p.effectivePrice | currency}}<span class="product-price-old" *ngIf="p.discountPrice && p.discountPrice < p.price">{{p.price | currency}}</span></div></a>
+      <div class="results-toolbar">
+        <button type="button" class="button-secondary filter-toggle" (click)="filtersOpen.set(true)">Filters @if (activeFilters().length) { <span class="dot">{{ activeFilters().length }}</span> }</button>
+        <div class="chips">
+          @for (f of activeFilters(); track f.key) {
+            <button type="button" class="chip" (click)="apply(f.clear)" [attr.aria-label]="'Remove filter ' + f.label">{{ f.label }} <span aria-hidden="true">×</span></button>
+          }
+        </div>
+        <label class="sort">Sort
+          <select class="field" [ngModel]="sort()" (ngModelChange)="apply({ sort: $event || null })" aria-label="Sort products">
+            @for (s of sorts; track s.value) { <option [value]="s.value">{{ s.label }}</option> }
+          </select>
+        </label>
       </div>
-      <div *ngIf="!loading && !error && !result?.items?.length" class="empty-state"><h3>No pieces found</h3><p>Try another search or clear your filters to explore the full collection.</p><button (click)="clearFilters()" class="button-secondary">See all products</button></div>
-      <div class="pagination" *ngIf="!loading && result && result.totalPages > 1"><button (click)="prev()" [disabled]="page<=1" class="button-secondary">← Previous</button><span>Page {{page}} of {{result.totalPages}}</span><button (click)="next()" [disabled]="page>=result.totalPages" class="button-secondary">Next →</button></div>
+
+      @if (loading()) {
+        <div class="product-grid">@for (i of [1,2,3,4,5,6]; track i) { <div class="card-skeleton"><div></div><span></span><span class="short"></span></div> }</div>
+      } @else if (error()) {
+        <div class="empty-state"><p>{{ error() }}</p><button class="button-secondary" (click)="load()">Try again</button></div>
+      } @else if (result()?.items?.length) {
+        <div class="product-grid">
+          @for (p of result()!.items; track p.id) {
+            <a [routerLink]="['/products', p.id]" class="product-card">
+              <div class="product-image-wrap">
+                @if (p.stockQuantity <= 0) { <span class="product-badge muted-badge">Sold out</span> }
+                @else if (p.discountPrice && p.discountPrice < p.price) { <span class="product-badge sale-badge">−{{ off(p) }}%</span> }
+                @else if (p.isFeatured) { <span class="product-badge">Featured</span> }
+                <img [src]="p.primaryImageUrl || fallbackImage" [alt]="p.name" class="product-image" loading="lazy" />
+              </div>
+              <div class="product-title">{{ p.name }}</div>
+              @if (p.categoryName) { <div class="product-meta">{{ p.categoryName }}</div> }
+              <div class="product-price">{{ p.effectivePrice | currency }}@if (p.discountPrice && p.discountPrice < p.price) { <span class="product-price-old">{{ p.price | currency }}</span> }</div>
+            </a>
+          }
+        </div>
+        @if (result()!.totalPages > 1) {
+          <nav class="pagination" aria-label="Pages">
+            <button (click)="goTo(page() - 1)" [disabled]="page() <= 1" class="button-secondary">← Previous</button>
+            <span>Page {{ page() }} of {{ result()!.totalPages }}</span>
+            <button (click)="goTo(page() + 1)" [disabled]="page() >= result()!.totalPages" class="button-secondary">Next →</button>
+          </nav>
+        }
+      } @else {
+        <div class="empty-state"><h3>No pieces found</h3><p>Try another search or remove a filter to see more.</p><button (click)="clearAll()" class="button-secondary">See all products</button></div>
+      }
     </section>
   </div>
+  @if (filtersOpen()) { <button type="button" class="filters-scrim" aria-label="Close filters" (click)="filtersOpen.set(false)"></button> }
   `,
   styles: [`
-    .catalog-intro{display:flex;justify-content:space-between;align-items:flex-end;padding:24px 0 34px}.catalog-intro h1{margin:7px 0 5px}.catalog-intro p{color:var(--muted);margin:0}.result-count{font-size:12px;color:var(--muted);padding-bottom:5px}.catalog-layout{display:grid;grid-template-columns:225px 1fr;gap:32px}.filters{padding:20px;height:max-content}.filters h2{font-size:16px;margin:0 0 18px}.filters .field-label:not(:first-of-type){margin-top:17px}.apply-button{width:100%;margin-top:20px}.clear-button{width:100%;margin-top:5px}.results-toolbar{height:43px;display:flex;align-items:flex-start;justify-content:space-between;font-size:12px;color:var(--muted)}.loading-panel{padding:70px 0;text-align:center;color:var(--muted)}.pagination{display:flex;justify-content:center;align-items:center;gap:18px;margin-top:34px}.pagination span{font-size:12px;color:var(--muted)}@media(max-width:760px){.catalog-intro{padding:12px 0 22px}.catalog-layout{grid-template-columns:1fr;gap:20px}.filters{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;padding:15px}.filters h2{grid-column:1/-1;margin-bottom:12px}.filters .field-label:not(:first-of-type){margin-top:0}.filters .search-field,.filters .field-label:first-of-type{grid-column:1}.filters .search-field{grid-row:3}.filters .field-label:nth-of-type(2){grid-column:2;grid-row:2}.filters select{grid-column:2;grid-row:3}.apply-button{grid-column:1;margin-top:12px}.clear-button{grid-column:2;margin-top:12px}.result-count{display:none}}
+    .catalog-intro{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;padding:4px 0 24px}.catalog-intro h1{margin:7px 0 5px}.catalog-intro p{color:var(--muted);margin:0;max-width:560px}.result-count{font-size:12px;color:var(--muted);padding-bottom:5px;white-space:nowrap}
+    .subcats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px}.subcat{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border:1px solid var(--line);border-radius:17px;background:#fff;font-size:12.5px;transition:border-color .2s,color .2s}.subcat:hover{border-color:var(--brand);color:var(--brand)}.subcat span{color:var(--muted);font-size:11px}
+    .catalog-layout{display:grid;grid-template-columns:250px 1fr;gap:32px;align-items:start}
+    .filters{padding:20px;position:sticky;top:100px;max-height:calc(100vh - 120px);overflow:auto}.filters-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.filters h2{font-size:16px;margin:0}.close-filters{display:none;min-height:0;padding:0}
+    .group-label{margin-top:20px !important}.search-form .field{min-height:40px}
+    .price-row{display:grid;grid-template-columns:1fr auto 1fr auto;align-items:center;gap:6px}.price-row .field{min-height:38px;padding:6px 8px}.price-row span{color:var(--muted)}.go{min-height:38px;padding:0 10px}
+    .check-row{display:flex;align-items:center;gap:8px;margin-top:18px;font-size:13px;cursor:pointer}.check-row input{accent-color:var(--brand);width:16px;height:16px}
+    .clear-button{width:100%;margin-top:14px}
+    .results-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}.chips{flex:1;display:flex;flex-wrap:wrap;gap:6px}.chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:1px solid var(--line);border-radius:15px;background:#fff;font-size:12px;color:var(--ink)}.chip:hover{border-color:var(--danger);color:var(--danger)}
+    .sort{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}.sort .field{min-height:36px;width:auto;padding:6px 10px}
+    .filter-toggle{display:none;min-height:36px}.dot{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:4px;border-radius:9px;background:var(--brand);color:#fff;font-size:10px}
+    .sale-badge{background:#b5523f !important;color:#fff !important}.muted-badge{background:#e9e8e2 !important;color:#666b63 !important}
+    .card-skeleton div{aspect-ratio:1/1.08;border-radius:7px;background:linear-gradient(90deg,#eeede8 25%,#f6f5f1 50%,#eeede8 75%);background-size:200% 100%;animation:sh 1.3s infinite}.card-skeleton span{display:block;height:12px;margin-top:12px;border-radius:6px;background:#eeede8;width:70%}.card-skeleton span.short{width:35%}@keyframes sh{to{background-position:-200% 0}}
+    .pagination{display:flex;justify-content:center;align-items:center;gap:18px;margin-top:34px}.pagination span{font-size:12px;color:var(--muted)}
+    .filters-scrim{display:none}
+    @media(max-width:860px){
+      .catalog-layout{grid-template-columns:1fr;gap:0}.filter-toggle{display:inline-flex}
+      .filters{position:fixed;z-index:70;left:0;top:0;bottom:0;width:min(320px,88vw);max-height:none;border-radius:0;transform:translateX(-105%);transition:transform .25s ease;box-shadow:0 0 40px rgba(0,0,0,.15)}.filters.open{transform:none}.close-filters{display:inline-flex}
+      .filters-scrim{display:block;position:fixed;inset:0;z-index:65;border:0;background:rgba(18,26,20,.4)}
+      .catalog-intro{padding-top:0}.result-count{display:none}
+    }
   `]
 })
 export class ProductsComponent implements OnInit {
-  result: PagedResult<Product> | null = null;
-  categories: Category[] = [];
-  search = ''; categoryId = ''; page = 1; pageSize = 12;
-  loading = true; error = ''; featuredOnly = false;
+  private ps = inject(ProductService);
+  private cs = inject(CategoryService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  private seo = inject(SeoService);
+
+  readonly sorts = SORTS;
   readonly fallbackImage = 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=800&q=80';
-  constructor(private ps: ProductService, private cs: CategoryService, private route: ActivatedRoute) {}
-  get categoryName() { return this.categories.find(c => c.id === this.categoryId)?.name ?? ''; }
+  result = signal<PagedResult<Product> | null>(null);
+  tree = signal<CategoryNode[]>([]);
+  loading = signal(true);
+  error = signal('');
+  filtersOpen = signal(false);
+
+  // State comes from the URL so filters are shareable and survive back/forward.
+  search = signal(''); categoryId = signal(''); sort = signal(''); featured = signal(false); min = signal<number | null>(null); max = signal<number | null>(null); page = signal(1);
+  searchDraft = ''; minDraft: number | null = null; maxDraft: number | null = null;
+  readonly pageSize = 12;
+
+  private index = computed(() => {
+    const map = new Map<string, CategoryNode>();
+    const walk = (list: CategoryNode[]) => list.forEach(n => { map.set(n.id, n); walk(n.children); });
+    walk(this.tree());
+    return map;
+  });
+  category = computed(() => this.index().get(this.categoryId()) ?? null);
+  categoryPath = computed(() => {
+    const out: CategoryNode[] = [];
+    for (let n = this.category(); n; n = n.parentCategoryId ? this.index().get(n.parentCategoryId) ?? null : null) out.unshift(n);
+    return out;
+  });
+  heading = computed(() => this.search() ? `Results for “${this.search()}”` : this.category()?.name ?? (this.featured() ? 'Featured' : 'Shop the collection'));
+  crumbs = computed<Crumb[]>(() => {
+    const base: Crumb[] = [{ label: 'Shop', link: '/products' }];
+    const path = this.categoryPath().map(n => ({ label: n.name, link: '/products', queryParams: { category: n.id } }) as Crumb);
+    if (this.featured()) base.push({ label: 'Featured', link: '/products', queryParams: { featured: true } });
+    const all = [...base, ...path];
+    if (this.search()) all.push({ label: `“${this.search()}”` });
+    return all;
+  });
+  activeFilters = computed(() => {
+    const f: { key: string; label: string; clear: Record<string, null> }[] = [];
+    if (this.search()) f.push({ key: 'q', label: `“${this.search()}”`, clear: { search: null } });
+    if (this.category()) f.push({ key: 'c', label: this.category()!.name, clear: { category: null } });
+    if (this.min() !== null || this.max() !== null) f.push({ key: 'p', label: `${this.min() !== null ? '$' + this.min() : 'Any'} – ${this.max() !== null ? '$' + this.max() : 'any'}`, clear: { min: null, max: null } as Record<string, null> });
+    if (this.featured()) f.push({ key: 'f', label: 'Featured', clear: { featured: null } });
+    return f;
+  });
+
   ngOnInit() {
-    this.cs.getAll({ pageSize: 100 }).subscribe({ next: r => this.categories = r.items, error: () => this.categories = [] });
-    this.route.queryParamMap.subscribe(params => {
-      this.search = params.get('search') ?? '';
-      this.featuredOnly = params.get('featured') === 'true';
-      this.page = 1;
+    this.cs.tree().subscribe({ next: t => { this.tree.set(t); this.updateSeo(); }, error: () => undefined });
+    this.route.queryParamMap.subscribe(q => {
+      const num = (k: string) => { const v = q.get(k); return v !== null && v !== '' && !isNaN(+v) ? +v : null; };
+      this.search.set(q.get('search') ?? ''); this.searchDraft = this.search();
+      this.categoryId.set(q.get('category') ?? '');
+      this.sort.set(q.get('sort') ?? '');
+      this.featured.set(q.get('featured') === 'true');
+      this.min.set(num('min')); this.max.set(num('max')); this.minDraft = this.min(); this.maxDraft = this.max();
+      this.page.set(Math.max(1, num('page') ?? 1));
       this.load();
+      this.updateSeo();
     });
   }
-  applyFilters() { this.page = 1; this.load(); }
-  clearFilters() { this.search = ''; this.categoryId = ''; this.page = 1; this.load(); }
+
+  /** Merge a change into the URL; any filter change goes back to page 1. */
+  apply(change: Record<string, unknown>) {
+    this.filtersOpen.set(false);
+    this.router.navigate([], { queryParams: { ...change, page: null }, queryParamsHandling: 'merge' });
+  }
+  applyPrice() {
+    const min = this.minDraft === null || (this.minDraft as unknown) === '' ? null : Math.max(0, +this.minDraft);
+    let max = this.maxDraft === null || (this.maxDraft as unknown) === '' ? null : Math.max(0, +this.maxDraft);
+    if (min !== null && max !== null && max < min) max = min;
+    this.apply({ min, max });
+  }
+  clearAll() { this.filtersOpen.set(false); this.router.navigate([], { queryParams: {} }); }
+  goTo(p: number) { this.router.navigate([], { queryParams: { page: p > 1 ? p : null }, queryParamsHandling: 'merge' }); scrollTo({ top: 0, behavior: 'smooth' }); }
+  off(p: Product) { return Math.round((1 - p.effectivePrice / p.price) * 100); }
+
   load() {
-    this.loading = true; this.error = '';
-    this.ps.getAll({ page: this.page, pageSize: this.pageSize, search: this.search || undefined, categoryId: this.categoryId || undefined, featured: this.featuredOnly || undefined }).subscribe({
-      next: r => { this.result = r; this.loading = false; },
-      error: () => { this.error = 'We couldn’t load products right now.'; this.loading = false; }
+    this.loading.set(true); this.error.set('');
+    this.ps.getAll({ page: this.page(), pageSize: this.pageSize, search: this.search(), categoryId: this.categoryId(), featured: this.featured() || undefined, sort: this.sort(), minPrice: this.min(), maxPrice: this.max() }).subscribe({
+      next: r => { this.result.set(r); this.loading.set(false); },
+      error: () => { this.error.set('We couldn’t load products right now.'); this.loading.set(false); }
     });
   }
-  prev() { if (this.page > 1) { this.page--; this.load(); } }
-  next() { if (this.result && this.page < this.result.totalPages) { this.page++; this.load(); } }
+
+  private updateSeo() {
+    const c = this.category();
+    this.seo.set({ title: this.search() ? `Search: ${this.search()}` : c?.name ?? (this.featured() ? 'Featured' : 'Shop'), description: c?.description || undefined, image: c?.imageUrl });
+  }
 }

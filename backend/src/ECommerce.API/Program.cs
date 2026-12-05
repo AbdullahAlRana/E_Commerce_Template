@@ -167,6 +167,9 @@ builder.Services.AddAuthorization(options =>
 
 builder.Services.AddCors(o => o.AddPolicy("cors", p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
+builder.Services.AddHealthChecks().AddCheck<ECommerce.API.Health.DatabaseHealthCheck>("database");
+builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
+
 var app = builder.Build();
 
 app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
@@ -250,6 +253,18 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+app.UseResponseCompression();
+// Baseline security headers on every API response.
+app.Use(async (context, next) =>
+{
+    var h = context.Response.Headers;
+    h["X-Content-Type-Options"] = "nosniff";
+    h["X-Frame-Options"] = "DENY";
+    h["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    await next();
+});
+if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.UseRouting();
 app.UseCors("cors");
 app.UseRateLimiter();
@@ -262,5 +277,14 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+// Liveness/readiness for load balancers and uptime monitors: 200 when the database is reachable.
+app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    ResponseWriter = async (context, report) =>
+    {
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsJsonAsync(new { status = report.Status.ToString(), checks = report.Entries.ToDictionary(e => e.Key, e => e.Value.Status.ToString()), durationMs = (int)report.TotalDuration.TotalMilliseconds });
+    }
+}).DisableRateLimiting();
 
 app.Run();
