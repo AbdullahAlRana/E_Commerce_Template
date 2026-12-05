@@ -1,0 +1,96 @@
+<div class="studio" [attr.data-theme]="theme()" [class.is-collapsed]="collapsed()" [class.nav-open]="mobileNav()">
+  <a class="skip-link" href="#studio-main">Skip to content</a>
+
+  <aside class="side" aria-label="Studio navigation">
+    <div class="side-brand">
+      <a routerLink="/admin" class="side-logo" aria-label="Studio home">
+        <span class="side-logo-mark">e</span>
+        <span class="side-logo-text">everyday <em>studio</em></span>
+      </a>
+      <button type="button" class="icon-btn side-close" aria-label="Close menu" (click)="mobileNav.set(false)"><s-icon name="close" /></button>
+    </div>
+
+    <button type="button" class="side-search" (click)="openPalette()">
+      <s-icon name="search" [size]="16" /><span class="side-label">Search or jump to…</span><kbd class="side-label">Ctrl K</kbd>
+    </button>
+
+    <nav class="side-nav">
+      @for (group of groups; track group.title) {
+        <div class="side-group">
+          <span class="side-group-title">{{ group.title }}</span>
+          @for (item of group.items; track item.link) {
+            <a [routerLink]="item.link" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: !!item.exact }" class="side-link" [attr.title]="collapsed() ? item.label : null">
+              <s-icon [name]="item.icon" />
+              <span class="side-label">{{ item.label }}</span>
+              @if (item.badge && item.badge() > 0) { <span class="side-badge">{{ item.badge() > 99 ? '99+' : item.badge() }}</span> }
+            </a>
+          }
+        </div>
+      }
+    </nav>
+
+    <div class="side-foot">
+      <a href="/" target="_blank" rel="noopener" class="side-link"><s-icon name="store" /><span class="side-label">View storefront</span></a>
+      <button type="button" class="side-link side-collapse" (click)="toggleSidebar()" [attr.aria-label]="collapsed() ? 'Expand sidebar' : 'Collapse sidebar'">
+        <s-icon name="sidebar" /><span class="side-label">Collapse</span>
+      </button>
+    </div>
+  </aside>
+  <div class="side-scrim" (click)="mobileNav.set(false)"></div>
+
+  <div class="frame">
+    <header class="topbar">
+      <button type="button" class="icon-btn topbar-menu" aria-label="Open menu" (click)="mobileNav.set(true)"><s-icon name="menu" /></button>
+      <div class="topbar-title">
+        <h1>{{ pageTitle() }}</h1>
+        @if (pageSubtitle()) { <p>{{ pageSubtitle() }}</p> }
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn" (click)="openPalette()" aria-label="Open command palette" title="Search (Ctrl K)"><s-icon name="search" /></button>
+        <button type="button" class="icon-btn" (click)="toggleTheme()" [attr.aria-label]="theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'">
+          <s-icon [name]="theme() === 'dark' ? 'sun' : 'moon'" />
+        </button>
+        <div class="user-menu">
+          <button type="button" class="user-chip" (click)="userMenu.set(!userMenu())" aria-haspopup="menu" [attr.aria-expanded]="userMenu()">
+            <span class="avatar avatar-sm">{{ userInitials() }}</span>
+            <span class="user-chip-name">{{ userName() }}</span>
+            <s-icon name="chevronDown" [size]="15" />
+          </button>
+          @if (userMenu()) {
+            <div class="menu" role="menu">
+              <div class="menu-head"><strong>{{ userName() }}</strong><span>{{ auth.user()?.email }}</span></div>
+              <a role="menuitem" class="menu-item" routerLink="/profile"><s-icon name="users" [size]="16" />Your profile</a>
+              <a role="menuitem" class="menu-item" routerLink="/"><s-icon name="store" [size]="16" />Back to store</a>
+              <button role="menuitem" type="button" class="menu-item danger" (click)="auth.logout()"><s-icon name="logout" [size]="16" />Sign out</button>
+            </div>
+          }
+        </div>
+      </div>
+    </header>
+
+    <main id="studio-main" class="content" tabindex="-1">
+      <router-outlet />
+    </main>
+  </div>
+
+  @if (paletteOpen()) {
+    <div class="modal-backdrop" (click)="closePalette()"></div>
+    <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="palette-input">
+        <s-icon name="search" />
+        <input #paletteInput type="text" placeholder="Type a command or page…" [ngModel]="paletteQuery()" (ngModelChange)="paletteQuery.set($event); paletteIndex.set(0)" (keydown)="paletteKey($event)" aria-label="Command" />
+        <kbd>Esc</kbd>
+      </div>
+      <ul class="palette-list" role="listbox">
+        @for (c of filteredCommands(); track c.label; let i = $index) {
+          <li role="option" [attr.aria-selected]="i === paletteIndex()" [class.active]="i === paletteIndex()" (mouseenter)="paletteIndex.set(i)" (click)="runCommand(c)">
+            <s-icon [name]="c.icon" [size]="16" /><span>{{ c.label }}</span><small>{{ c.hint }}</small>
+          </li>
+        } @empty { <li class="palette-empty">No matching commands</li> }
+      </ul>
+    </div>
+  }
+
+  <studio-toasts />
+  <studio-confirm />
+</div>

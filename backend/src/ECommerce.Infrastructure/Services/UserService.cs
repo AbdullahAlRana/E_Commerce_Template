@@ -13,11 +13,16 @@ public class UserService : IUserService
 
     public UserService(UserManager<ApplicationUser> users) => _users = users;
 
-    public async Task<PagedResult<UserDto>> GetAllAsync(int page, int pageSize, CancellationToken ct = default)
+    public async Task<PagedResult<UserDto>> GetAllAsync(int page, int pageSize, string? search = null, CancellationToken ct = default)
     {
         var q = _users.Users;
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().ToLower();
+            q = q.Where(u => (u.Email != null && u.Email.ToLower().Contains(s)) || (u.FirstName + " " + u.LastName).ToLower().Contains(s) || (u.PhoneNumber != null && u.PhoneNumber.Contains(s)));
+        }
         var total = await q.CountAsync(ct);
-        var items = await q.OrderBy(u => u.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var items = await q.OrderByDescending(u => u.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         var dtos = new List<UserDto>();
         foreach (var u in items)
         {
@@ -44,10 +49,21 @@ public class UserService : IUserService
         return true;
     }
 
+    public async Task<bool> RemoveRoleAsync(string id, string role, CancellationToken ct = default)
+    {
+        var u = await _users.FindByIdAsync(id);
+        if (u == null) return false;
+        if (role == "Admin" && await _users.IsInRoleAsync(u, role) && (await _users.GetUsersInRoleAsync("Admin")).Count <= 1)
+            throw new InvalidOperationException("The store needs at least one administrator.");
+        if (await _users.IsInRoleAsync(u, role)) await _users.RemoveFromRoleAsync(u, role);
+        return true;
+    }
+
     public async Task<bool> AssignRoleAsync(string id, string role, CancellationToken ct = default)
     {
         var u = await _users.FindByIdAsync(id);
         if (u == null) return false;
+        if (role is not ("Admin" or "Customer")) throw new InvalidOperationException("Unknown role.");
         if (!await _users.IsInRoleAsync(u, role)) await _users.AddToRoleAsync(u, role);
         return true;
     }

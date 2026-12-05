@@ -3,6 +3,7 @@ using ECommerce.Application.Common;
 using ECommerce.Application.DTOs.Products;
 using ECommerce.Application.Services.Interfaces;
 using ECommerce.Domain.Entities;
+using ECommerce.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Infrastructure.Services;
@@ -13,9 +14,10 @@ public class ProductService : IProductService
     private readonly ICategoryRepository _categories;
     private readonly IBrandRepository _brands;
     private readonly IUnitOfWork _uow;
+    private readonly AppDbContext _db;
 
-    public ProductService(IProductRepository repo, ICategoryRepository categories, IBrandRepository brands, IUnitOfWork uow)
-    { _repo = repo; _categories = categories; _brands = brands; _uow = uow; }
+    public ProductService(IProductRepository repo, ICategoryRepository categories, IBrandRepository brands, IUnitOfWork uow, AppDbContext db)
+    { _repo = repo; _categories = categories; _brands = brands; _uow = uow; _db = db; }
 
     private static ProductDto Map(Product p) => new()
     {
@@ -39,15 +41,16 @@ public class ProductService : IProductService
         CreatedAt = p.CreatedAt
     };
 
-    public async Task<PagedResult<ProductDto>> GetAllAsync(int page, int pageSize, string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, string? sort, CancellationToken ct = default)
+    public async Task<PagedResult<ProductDto>> GetAllAsync(int page, int pageSize, string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default)
     {
-        var (items, total) = await _repo.SearchAsync(search, categoryId, brandId, minPrice, maxPrice, featured, page, pageSize, sort, ct);
+        var (items, total) = await _repo.SearchAsync(search, categoryId, brandId, minPrice, maxPrice, featured, page, pageSize, sort, includeInactive, active, stock, ct);
         return new PagedResult<ProductDto> { Items = items.Select(Map).ToList(), Page = page, PageSize = pageSize, TotalCount = total };
     }
 
-    public async Task<ProductDto?> GetByIdAsync(Guid id, CancellationToken ct = default)
+    public async Task<ProductDto?> GetByIdAsync(Guid id, bool includeInactive = false, CancellationToken ct = default)
     {
-        var p = await _repo.Query().Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == id, ct);
+        var p = await _repo.Query().Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images)
+            .FirstOrDefaultAsync(p => p.Id == id && (includeInactive || p.IsActive), ct);
         if (p == null) return null;
         return Map(p);
     }
@@ -74,14 +77,11 @@ public class ProductService : IProductService
         }
         await _repo.AddAsync(p, ct);
         await _uow.SaveChangesAsync(ct);
-        return (await GetByIdAsync(p.Id, ct))!;
+        return (await GetByIdAsync(p.Id, true, ct))!;
     }
 
     public async Task<ProductDto?> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default)
     {
-        var p = await _repo.GetByIdAsync(id, ct);
-        if (p == null) return null;
-        // reload with images
         var tracked = await _repo.Query().Include(x => x.Images).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (tracked == null) return null;
         tracked.Name = request.Name;
@@ -95,14 +95,17 @@ public class ProductService : IProductService
         tracked.IsActive = request.IsActive;
         tracked.IsFeatured = request.IsFeatured;
         tracked.UpdatedAt = DateTime.UtcNow;
-        // replace images
-        tracked.Images.Clear();
+        // Replace images. New images already carry a Guid key, so they must be marked Added explicitly:
+        // Update()/DetectChanges would treat them as existing rows and fail with a concurrency error.
+        _db.ProductImages.RemoveRange(tracked.Images.ToList());
         int i = 0;
         foreach (var url in request.ImageUrls)
-            tracked.Images.Add(new ProductImage { Url = url, IsPrimary = i == 0, SortOrder = i++, ProductId = tracked.Id });
-        _repo.Update(tracked);
+        {
+            var image = new ProductImage { Url = url, IsPrimary = i == 0, SortOrder = i++, ProductId = tracked.Id };
+            _db.Entry(image).State = EntityState.Added;
+        }
         await _uow.SaveChangesAsync(ct);
-        return await GetByIdAsync(id, ct);
+        return await GetByIdAsync(id, true, ct);
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)

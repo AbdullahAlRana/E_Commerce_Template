@@ -1,75 +1,224 @@
-import { Component, OnInit } from '@angular/core';
-import { ProductService, CategoryService, BrandService } from '../../../core/services';
-import { Product, Category, Brand } from '../../../core/models';
-import { NgFor, NgIf } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { forkJoin } from 'rxjs';
+import { ProductService } from '../../../core/services/product.service';
+import { CategoryService } from '../../../core/services/category.service';
+import { BrandService } from '../../../core/services/brand.service';
+import { UploadService } from '../../../core/services/upload.service';
+import { Brand, Category, Product } from '../../../core/models';
+import { IconComponent } from '../ui/icon.component';
+import { DrawerComponent } from '../ui/drawer.component';
+import { PaginationComponent } from '../ui/pagination.component';
+import { ConfirmService, ToastService } from '../ui/feedback';
+import { debounce, stockTone } from '../ui/labels';
+
+interface ProductForm {
+  name: string; sku: string; description: string; price: number | null; discountPrice: number | null; stockQuantity: number | null;
+  categoryId: string; brandId: string; images: string[]; isActive: boolean; isFeatured: boolean;
+}
+const emptyForm = (): ProductForm => ({ name: '', sku: '', description: '', price: null, discountPrice: null, stockQuantity: 0, categoryId: '', brandId: '', images: [], isActive: true, isFeatured: false });
 
 @Component({
   selector: 'app-admin-products',
   standalone: true,
-  imports: [NgFor, NgIf, FormsModule],
-  template: `
-  <h1 class="text-2xl font-bold mb-4">Products</h1>
-  <div class="bg-white p-4 rounded shadow mb-4">
-    <div class="grid md:grid-cols-2 gap-2">
-      <input [(ngModel)]="form.name" placeholder="Name" class="border rounded px-3 py-2" />
-      <input [(ngModel)]="form.sku" placeholder="SKU" class="border rounded px-3 py-2" />
-      <input [(ngModel)]="form.price" type="number" placeholder="Price" class="border rounded px-3 py-2" />
-      <input [(ngModel)]="form.discountPrice" type="number" placeholder="Discount Price" class="border rounded px-3 py-2" />
-      <input [(ngModel)]="form.stockQuantity" type="number" placeholder="Stock" class="border rounded px-3 py-2" />
-      <select [(ngModel)]="form.categoryId" class="border rounded px-3 py-2">
-        <option *ngFor="let c of categories" [value]="c.id">{{c.name}}</option>
-      </select>
-      <select [(ngModel)]="form.brandId" class="border rounded px-3 py-2">
-        <option value="">No brand</option>
-        <option *ngFor="let b of brands" [value]="b.id">{{b.name}}</option>
-      </select>
-      <input [(ngModel)]="form.imageUrls" placeholder="Image URLs (comma separated)" class="border rounded px-3 py-2 md:col-span-2" />
-      <textarea [(ngModel)]="form.description" placeholder="Description" class="border rounded px-3 py-2 md:col-span-2"></textarea>
-    </div>
-    <div class="mt-2">
-      <label><input type="checkbox" [(ngModel)]="form.isActive" /> Active</label>
-      <label class="ml-4"><input type="checkbox" [(ngModel)]="form.isFeatured" /> Featured</label>
-    </div>
-    <button (click)="save()" class="bg-blue-600 text-white px-4 py-2 rounded mt-3">{{editing?'Update':'Create'}}</button>
-    <button *ngIf="editing" (click)="cancel()" class="ml-2 px-4 py-2 border rounded mt-3">Cancel</button>
-  </div>
-  <table class="w-full bg-white rounded shadow text-sm">
-    <thead><tr class="border-b"><th class="p-2 text-left">Name</th><th class="p-2">Price</th><th class="p-2">Stock</th><th class="p-2">Actions</th></tr></thead>
-    <tbody>
-      <tr *ngFor="let p of items" class="border-b">
-        <td class="p-2">{{p.name}}</td>
-        <td class="p-2">{{p.effectivePrice}}</td>
-        <td class="p-2">{{p.stockQuantity}}</td>
-        <td class="p-2">
-          <button (click)="edit(p)" class="text-blue-600 mr-2">Edit</button>
-          <button (click)="del(p.id)" class="text-red-600">Delete</button>
-        </td>
-      </tr>
-    </tbody>
-  </table>
-  `
+  imports: [CurrencyPipe, FormsModule, IconComponent, DrawerComponent, PaginationComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './admin-products.component.html'
 })
 export class AdminProductsComponent implements OnInit {
-  items: Product[] = [];
-  categories: Category[] = [];
-  brands: Brand[] = [];
-  form: any = { name:'', sku:'', price:0, discountPrice:null, stockQuantity:0, categoryId:'', brandId:'', imageUrls:'', description:'', isActive:true, isFeatured:false };
-  editing: string | null = null;
-  constructor(private svc: ProductService, private cs: CategoryService, private bs: BrandService) {}
+  private svc = inject(ProductService);
+  private categoriesSvc = inject(CategoryService);
+  private brandsSvc = inject(BrandService);
+  private upload = inject(UploadService);
+  private toast = inject(ToastService);
+  private confirm = inject(ConfirmService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+
+  items = signal<Product[]>([]);
+  total = signal(0);
+  loading = signal(true);
+  categories = signal<Category[]>([]);
+  brands = signal<Brand[]>([]);
+
+  // filters
+  search = signal('');
+  categoryId = signal('');
+  status = signal<'' | 'true' | 'false'>('');
+  stock = signal<'' | 'in' | 'low' | 'out'>('');
+  sort = signal('newest');
+  page = signal(1);
+  pageSize = signal(20);
+  hasFilters = computed(() => !!(this.search() || this.categoryId() || this.status() || this.stock()));
+
+  // selection
+  selected = signal<Set<string>>(new Set());
+  allSelected = computed(() => this.items().length > 0 && this.items().every(p => this.selected().has(p.id)));
+  busyIds = signal<Set<string>>(new Set());
+
+  // editor
+  drawerOpen = signal(false);
+  editing = signal<Product | null>(null);
+  form = signal<ProductForm>(emptyForm());
+  private snapshot = '';
+  saving = signal(false);
+  submitted = signal(false);
+  uploading = signal(false);
+  imageUrl = '';
+  errors = computed(() => {
+    const f = this.form(), e: Record<string, string> = {};
+    if (!f.name.trim()) e['name'] = 'Give the product a name.';
+    if (!f.sku.trim()) e['sku'] = 'A SKU is required.';
+    if (!f.categoryId) e['categoryId'] = 'Choose a category.';
+    if (f.price === null || f.price < 0) e['price'] = 'Enter a price of 0 or more.';
+    if (f.discountPrice !== null && f.price !== null && (f.discountPrice < 0 || f.discountPrice >= f.price)) e['discountPrice'] = 'Sale price must be lower than the price.';
+    if (f.stockQuantity === null || f.stockQuantity < 0 || !Number.isInteger(f.stockQuantity)) e['stockQuantity'] = 'Enter a whole number of 0 or more.';
+    return e;
+  });
+  saving$ = computed(() => this.form().price && this.form().discountPrice ? Math.round((1 - this.form().discountPrice! / this.form().price!) * 100) : 0);
+
+  stockTone = stockTone;
+  readonly Math = Math;
+  clearSelection() { this.selected.set(new Set()); }
+  readonly sorts = [
+    { value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' },
+    { value: 'name', label: 'Name A–Z' }, { value: 'name_desc', label: 'Name Z–A' },
+    { value: 'price_asc', label: 'Price: low to high' }, { value: 'price_desc', label: 'Price: high to low' },
+    { value: 'stock_asc', label: 'Stock: lowest first' }, { value: 'stock_desc', label: 'Stock: highest first' }
+  ];
+
+  private searchLater = debounce(() => { this.page.set(1); this.load(); }, 300);
+
   ngOnInit() {
-    this.load(); this.cs.getAll({ pageSize: 100 }).subscribe(r => this.categories = r.items); this.bs.getAll({ pageSize: 100 }).subscribe(r => this.brands = r.items);
+    const q = this.route.snapshot.queryParamMap;
+    if (q.get('stock')) this.stock.set(q.get('stock') as 'low');
+    if (q.get('category')) this.categoryId.set(q.get('category')!);
+    this.categoriesSvc.getAll({ pageSize: 100 }).subscribe({ next: r => this.categories.set(r.items), error: () => undefined });
+    this.brandsSvc.getAll({ pageSize: 100 }).subscribe({ next: r => this.brands.set(r.items), error: () => undefined });
+    this.load();
+    if (q.get('new')) { this.openCreate(); this.router.navigate([], { queryParams: {}, replaceUrl: true }); }
   }
-  load() { this.svc.getAll({ pageSize: 100 }).subscribe(r => this.items = r.items); }
-  save() {
-    const data: any = { ...this.form, imageUrls: (this.form.imageUrls || '').split(',').map((s: string) => s.trim()).filter(Boolean) };
-    if (this.editing) this.svc.update(this.editing, data).subscribe(() => { this.load(); this.cancel(); });
-    else this.svc.create(data).subscribe(() => { this.load(); this.form = { name:'', sku:'', price:0, discountPrice:null, stockQuantity:0, categoryId:'', brandId:'', imageUrls:'', description:'', isActive:true, isFeatured:false }; });
+
+  load() {
+    this.loading.set(true);
+    this.svc.getAll({ page: this.page(), pageSize: this.pageSize(), search: this.search().trim(), categoryId: this.categoryId(), active: this.status(), stock: this.stock(), sort: this.sort() })
+      .subscribe({
+        next: r => { this.items.set(r.items); this.total.set(r.totalCount); this.loading.set(false); this.selected.set(new Set()); },
+        error: err => { this.loading.set(false); this.toast.error(err, 'Products could not be loaded.'); }
+      });
   }
-  edit(p: Product) {
-    this.editing = p.id;
-    this.form = { name: p.name, sku: p.sku, price: p.price, discountPrice: p.discountPrice, stockQuantity: p.stockQuantity, categoryId: p.categoryId, brandId: p.brandId, imageUrls: (p.images || []).map(i => i.url).join(', '), description: p.description, isActive: p.isActive, isFeatured: p.isFeatured };
+  onSearch(v: string) { this.search.set(v); this.searchLater(); }
+  setFilter(fn: () => void) { fn(); this.page.set(1); this.load(); }
+  clearFilters() { this.search.set(''); this.categoryId.set(''); this.status.set(''); this.stock.set(''); this.page.set(1); this.load(); }
+  goTo(p: number) { this.page.set(p); this.load(); }
+  setPageSize(s: number) { this.pageSize.set(s); this.page.set(1); this.load(); }
+
+  // ---- selection & bulk
+  toggleOne(id: string) { const s = new Set(this.selected()); s.has(id) ? s.delete(id) : s.add(id); this.selected.set(s); }
+  toggleAll() { this.selected.set(this.allSelected() ? new Set() : new Set(this.items().map(p => p.id))); }
+  async bulk(action: 'activate' | 'deactivate' | 'delete') {
+    const targets = this.items().filter(p => this.selected().has(p.id));
+    if (!targets.length) return;
+    if (action === 'delete' && !await this.confirm.ask({ title: `Delete ${targets.length} product${targets.length > 1 ? 's' : ''}?`, message: 'They’ll be removed from the store and from this list. Past orders keep their details.', confirmLabel: 'Delete', danger: true })) return;
+    const calls = targets.map(p => action === 'delete' ? this.svc.delete(p.id) : this.svc.update(p.id, this.payload(p, { isActive: action === 'activate' })));
+    forkJoin(calls).subscribe({
+      next: () => { this.toast.success(`${targets.length} product${targets.length > 1 ? 's' : ''} ${action === 'delete' ? 'deleted' : action === 'activate' ? 'published' : 'hidden'}.`); this.load(); },
+      error: err => { this.toast.error(err, 'Some products could not be updated.'); this.load(); }
+    });
   }
-  cancel() { this.editing = null; }
-  del(id: string) { if (confirm('Delete?')) this.svc.delete(id).subscribe(() => this.load()); }
+
+  // ---- inline toggles
+  quickToggle(p: Product, field: 'isActive' | 'isFeatured') {
+    const ids = new Set(this.busyIds()); ids.add(p.id); this.busyIds.set(ids);
+    const value = !p[field];
+    this.svc.update(p.id, this.payload(p, { [field]: value })).subscribe({
+      next: updated => {
+        this.items.update(list => list.map(x => x.id === p.id ? updated : x));
+        this.toast.success(field === 'isActive' ? `${p.name} is now ${value ? 'live in the store' : 'hidden from the store'}.` : `${p.name} ${value ? 'added to' : 'removed from'} featured.`);
+        this.unbusy(p.id);
+      },
+      error: err => { this.toast.error(err); this.unbusy(p.id); }
+    });
+  }
+  private unbusy(id: string) { const ids = new Set(this.busyIds()); ids.delete(id); this.busyIds.set(ids); }
+
+  async remove(p: Product) {
+    if (!await this.confirm.ask({ title: `Delete “${p.name}”?`, message: 'It will be removed from the store. Past orders keep their details.', confirmLabel: 'Delete product', danger: true })) return;
+    this.svc.delete(p.id).subscribe({
+      next: () => { this.toast.success(`${p.name} deleted.`); if (this.items().length === 1 && this.page() > 1) this.page.update(x => x - 1); this.load(); },
+      error: err => this.toast.error(err, 'The product could not be deleted.')
+    });
+  }
+
+  // ---- editor
+  openCreate() { this.editing.set(null); this.setForm(emptyForm()); this.drawerOpen.set(true); }
+  openEdit(p: Product) {
+    this.editing.set(p);
+    this.setForm({ name: p.name, sku: p.sku, description: p.description ?? '', price: p.price, discountPrice: p.discountPrice ?? null, stockQuantity: p.stockQuantity,
+      categoryId: p.categoryId, brandId: p.brandId ?? '', images: [...(p.images ?? [])].sort((a, b) => a.sortOrder - b.sortOrder).map(i => i.url), isActive: p.isActive, isFeatured: p.isFeatured });
+    this.drawerOpen.set(true);
+  }
+  duplicate(p: Product) {
+    this.openEdit(p);
+    this.editing.set(null);
+    this.form.update(f => ({ ...f, name: `${f.name} (copy)`, sku: `${f.sku}-COPY`, isActive: false }));
+  }
+  private setForm(f: ProductForm) { this.form.set(f); this.snapshot = JSON.stringify(f); this.submitted.set(false); this.imageUrl = ''; }
+  patch(change: Partial<ProductForm>) { this.form.update(f => ({ ...f, ...change })); }
+  num(v: unknown): number | null { return v === '' || v === null || v === undefined || Number.isNaN(+v!) ? null : +v!; }
+
+  async closeDrawer() {
+    if (JSON.stringify(this.form()) !== this.snapshot && !await this.confirm.ask({ title: 'Discard changes?', message: 'You have unsaved changes to this product.', confirmLabel: 'Discard', danger: true })) return;
+    this.drawerOpen.set(false);
+  }
+
+  save(publish?: boolean) {
+    this.submitted.set(true);
+    if (publish !== undefined) this.patch({ isActive: publish });
+    if (Object.keys(this.errors()).length) { this.toast.show('Please fix the highlighted fields.', 'error'); return; }
+    const f = this.form();
+    const body = { name: f.name.trim(), sku: f.sku.trim(), description: f.description.trim() || null, price: f.price, discountPrice: f.discountPrice, stockQuantity: f.stockQuantity,
+      categoryId: f.categoryId, brandId: f.brandId || null, imageUrls: f.images, isActive: f.isActive, isFeatured: f.isFeatured };
+    const edit = this.editing();
+    this.saving.set(true);
+    (edit ? this.svc.update(edit.id, body) : this.svc.create(body)).subscribe({
+      next: p => { this.saving.set(false); this.snapshot = JSON.stringify(this.form()); this.drawerOpen.set(false); this.toast.success(edit ? `${p.name} saved.` : `${p.name} created.`); this.load(); },
+      error: err => { this.saving.set(false); this.toast.error(err, 'The product could not be saved.'); }
+    });
+  }
+
+  // ---- images
+  addImageUrl() {
+    const url = this.imageUrl.trim();
+    if (!/^(https?:\/\/|\/)/.test(url)) { this.toast.show('Enter an image URL starting with https:// or /', 'error'); return; }
+    if (this.form().images.includes(url)) return;
+    this.patch({ images: [...this.form().images, url] }); this.imageUrl = '';
+  }
+  onFiles(input: HTMLInputElement) {
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    if (!files.length) return;
+    this.uploading.set(true);
+    forkJoin(files.map(f => this.upload.image(f))).subscribe({
+      next: urls => { this.patch({ images: [...this.form().images, ...urls] }); this.uploading.set(false); this.toast.success(`${urls.length} image${urls.length > 1 ? 's' : ''} uploaded.`); },
+      error: err => { this.uploading.set(false); this.toast.error(err, 'The image could not be uploaded.'); }
+    });
+  }
+  moveImage(i: number, delta: number) {
+    const imgs = [...this.form().images]; const j = i + delta;
+    if (j < 0 || j >= imgs.length) return;
+    [imgs[i], imgs[j]] = [imgs[j], imgs[i]]; this.patch({ images: imgs });
+  }
+  makePrimary(i: number) { const imgs = [...this.form().images]; const [img] = imgs.splice(i, 1); this.patch({ images: [img, ...imgs] }); }
+  removeImage(i: number) { this.patch({ images: this.form().images.filter((_, k) => k !== i) }); }
+
+  storeLink(p: Product) { return `/products/${p.id}`; }
+
+  private payload(p: Product, change: Partial<{ isActive: boolean; isFeatured: boolean }>) {
+    return { name: p.name, sku: p.sku, description: p.description ?? null, price: p.price, discountPrice: p.discountPrice ?? null, stockQuantity: p.stockQuantity,
+      categoryId: p.categoryId, brandId: p.brandId ?? null, imageUrls: [...(p.images ?? [])].sort((a, b) => a.sortOrder - b.sortOrder).map(i => i.url),
+      isActive: p.isActive, isFeatured: p.isFeatured, ...change };
+  }
 }

@@ -22,7 +22,10 @@ public class ReviewsController : ControllerBase
     {
         var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
             ?? User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value ?? string.Empty;
-        var userName = User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? User.Identity?.Name ?? "User";
+        // Show "First L." rather than the login name, which is the user's email address.
+        var first = User.FindFirst(System.Security.Claims.ClaimTypes.GivenName)?.Value?.Trim();
+        var last = User.FindFirst(System.Security.Claims.ClaimTypes.Surname)?.Value?.Trim();
+        var userName = string.IsNullOrEmpty(first) ? "Customer" : string.IsNullOrEmpty(last) ? first : $"{first} {last[0]}.";
         return Ok(await _svc.CreateAsync(userId, userName, request, ct));
     }
 

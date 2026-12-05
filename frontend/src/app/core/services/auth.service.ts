@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { tap } from 'rxjs';
+import { Observable, Subject, finalize, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthResponse, UserInfo } from '../models';
 
@@ -11,6 +11,11 @@ export class AuthService {
   accessToken: string | null = null;
   refreshToken: string | null = null;
   user = signal<UserInfo | null>(null);
+  private authenticatedSubject = new Subject<void>();
+  authenticated$ = this.authenticatedSubject.asObservable();
+  private signedOutSubject = new Subject<void>();
+  signedOut$ = this.signedOutSubject.asObservable();
+  private refreshInFlight: Observable<AuthResponse> | null = null;
 
   constructor(private http: HttpClient, private router: Router) {
     const t = localStorage.getItem('accessToken');
@@ -22,11 +27,26 @@ export class AuthService {
   }
 
   register(data: any) {
-    return this.http.post<AuthResponse>(`${this.base}/auth/register`, data).pipe(tap(res => this.store(res)));
+    return this.http.post<{ email: string; message: string }>(`${this.base}/auth/register`, data);
   }
   login(data: { email: string; password: string }) {
     return this.http.post<AuthResponse>(`${this.base}/auth/login`, data).pipe(tap(res => this.store(res)));
   }
+  externalProviders() {
+    return this.http.get<{ google: boolean; facebook: boolean }>(`${this.base}/auth/external/providers`);
+  }
+  externalLoginUrl(provider: 'google' | 'facebook', returnUrl: string) {
+    return `${this.base}/auth/external/start/${provider}?returnUrl=${encodeURIComponent(returnUrl)}`;
+  }
+  methods() { return this.http.get<{ emailPassword: boolean; phoneLogin: boolean; google: boolean; facebook: boolean }>(`${this.base}/auth/methods`); }
+  confirmEmail(email: string, token: string) { return this.http.post<AuthResponse>(`${this.base}/auth/confirm-email`, { email, token }).pipe(tap(res => this.store(res))); }
+  resendConfirmation(email: string, returnUrl: string) { return this.http.post<{ message: string }>(`${this.base}/auth/resend-confirmation`, { email, returnUrl }); }
+  forgotPassword(email: string) { return this.http.post<{ message: string }>(`${this.base}/auth/forgot-password`, { email }); }
+  resetPassword(email: string, token: string, newPassword: string) { return this.http.post<{ message: string }>(`${this.base}/auth/reset-password`, { email, token, newPassword }); }
+  requestPhoneCode(phoneNumber: string) { return this.http.post<{ message: string }>(`${this.base}/auth/phone/code`, { phoneNumber }); }
+  loginWithPhone(phoneNumber: string, code: string) { return this.http.post<AuthResponse>(`${this.base}/auth/phone/login`, { phoneNumber, code }).pipe(tap(res => this.store(res))); }
+  sendPhoneVerificationCode(phoneNumber: string) { return this.http.post<{ message: string }>(`${this.base}/auth/phone/verification/code`, { phoneNumber }); }
+  confirmPhone(phoneNumber: string, code: string) { return this.http.post<{ message: string }>(`${this.base}/auth/phone/verification/confirm`, { phoneNumber, code }); }
   private store(res: AuthResponse) {
     this.accessToken = res.accessToken;
     this.refreshToken = res.refreshToken;
@@ -34,12 +54,28 @@ export class AuthService {
     localStorage.setItem('accessToken', res.accessToken);
     localStorage.setItem('refreshToken', res.refreshToken);
     localStorage.setItem('user', JSON.stringify(res.user));
+    this.authenticatedSubject.next();
   }
+  storeExternal(res: AuthResponse) { this.store(res); }
+  /** Exchange the refresh token for a new token pair. Concurrent 401s share one request. */
+  refresh(): Observable<AuthResponse> {
+    if (!this.refreshInFlight) {
+      this.refreshInFlight = this.http.post<AuthResponse>(`${this.base}/auth/refresh`, { refreshToken: this.refreshToken }).pipe(
+        tap(res => { this.accessToken = res.accessToken; this.refreshToken = res.refreshToken; this.user.set(res.user); localStorage.setItem('accessToken', res.accessToken); localStorage.setItem('refreshToken', res.refreshToken); localStorage.setItem('user', JSON.stringify(res.user)); }),
+        finalize(() => this.refreshInFlight = null),
+        shareReplay({ bufferSize: 1, refCount: false })
+      );
+    }
+    return this.refreshInFlight;
+  }
+  markPhoneVerified() { const current = this.user(); if (current) { const updated = { ...current, phoneNumberConfirmed: true }; this.user.set(updated); localStorage.setItem('user', JSON.stringify(updated)); } }
   logout() {
     this.accessToken = null;
     this.refreshToken = null;
     this.user.set(null);
-    localStorage.clear();
+    // Only remove our own keys; clear() would wipe unrelated data stored on this origin.
+    ['accessToken', 'refreshToken', 'user'].forEach(key => localStorage.removeItem(key));
+    this.signedOutSubject.next();
     this.router.navigate(['/login']);
   }
   get isLoggedIn() { return !!this.accessToken; }

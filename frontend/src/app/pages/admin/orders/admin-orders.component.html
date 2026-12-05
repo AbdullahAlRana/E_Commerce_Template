@@ -1,0 +1,138 @@
+<div class="tabs" role="tablist" aria-label="Filter by status">
+  @for (t of tabs(); track t.label) {
+    <button type="button" role="tab" class="tab" [class.active]="status() === t.value" [attr.aria-selected]="status() === t.value" (click)="setTab(t.value)">
+      {{ t.label }}<span class="tab-count">{{ t.count }}</span>
+    </button>
+  }
+</div>
+
+<div class="card card-flush">
+  <div class="toolbar">
+    <label class="search-field">
+      <s-icon name="search" [size]="16" />
+      <input type="search" placeholder="Search by order number, customer name or email" [ngModel]="search()" (ngModelChange)="onSearch($event)" aria-label="Search orders" />
+    </label>
+    <button type="button" class="btn btn-ghost" (click)="load(); loadCounts()"><s-icon name="refresh" [size]="16" />Refresh</button>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Payment</th><th>Status</th><th class="num">Total</th><th class="col-actions"></th></tr></thead>
+      <tbody>
+        @if (loading() && !items().length) {
+          @for (i of [1,2,3,4,5]; track i) { <tr><td colspan="7"><div class="skeleton sk-row"></div></td></tr> }
+        } @else {
+          @for (o of items(); track o.id) {
+            <tr class="clickable" (click)="show(o)" [class.is-selected]="open()?.id === o.id">
+              <td><strong class="mono">{{ o.orderNumber }}</strong><div class="sub">{{ itemCount(o) }} {{ itemCount(o) === 1 ? 'item' : 'items' }}</div></td>
+              <td>
+                <div class="cell-person"><span class="avatar avatar-sm">{{ initials(o.customerName) }}</span>
+                  <span><strong>{{ o.customerName || 'Customer' }}</strong><span class="sub">{{ o.customerEmail }}</span></span></div>
+              </td>
+              <td>{{ o.createdAt | date:'MMM d, y' }}<div class="sub">{{ o.createdAt | date:'h:mm a' }}</div></td>
+              <td><span class="badge" [class]="'badge badge-' + paymentStatus(o.paymentStatus).tone">{{ paymentStatus(o.paymentStatus).label }}</span><div class="sub">{{ methods[o.paymentMethod] }}</div></td>
+              <td><span class="badge badge-dot" [class]="'badge badge-dot badge-' + orderStatus(o.status).tone">{{ orderStatus(o.status).label }}</span></td>
+              <td class="num"><strong>{{ o.total | currency }}</strong></td>
+              <td class="col-actions"><s-icon name="chevronRight" [size]="16" /></td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7">
+              <div class="empty">
+                <div class="empty-icon"><s-icon name="receipt" [size]="22" /></div>
+                <h3>{{ search() || status() !== null ? 'No orders match' : 'No orders yet' }}</h3>
+                <p>{{ search() || status() !== null ? 'Try another search or status.' : 'New orders will show up here as customers check out.' }}</p>
+              </div>
+            </td></tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+  <studio-pagination [page]="page()" [pageSize]="pageSize()" [total]="total()" (pageChange)="goTo($event)" (pageSizeChange)="setPageSize($event)" />
+</div>
+
+<studio-drawer [open]="!!open()" [wide]="true" eyebrow="Order" [title]="open()?.orderNumber ?? ''" (closed)="close()">
+  @if (open(); as o) {
+    <div class="order-head">
+      <span class="badge badge-dot" [class]="'badge badge-dot badge-' + orderStatus(o.status).tone">{{ orderStatus(o.status).label }}</span>
+      <span class="badge" [class]="'badge badge-' + paymentStatus(o.paymentStatus).tone">{{ paymentStatus(o.paymentStatus).label }}</span>
+      <span class="muted">Placed {{ o.createdAt | date:'MMM d, y · h:mm a' }}</span>
+      <button type="button" class="icon-btn" title="Copy order number" aria-label="Copy order number" (click)="copy(o.orderNumber)"><s-icon name="copy" [size]="15" /></button>
+    </div>
+
+    @if (o.status === 5 || o.status === 6) {
+      <div class="notice notice-danger"><s-icon name="ban" [size]="17" />This order was {{ orderStatus(o.status).label.toLowerCase() }} and its items were returned to stock.</div>
+    } @else {
+      <ol class="timeline">
+        @for (step of timeline(); track step.value) {
+          <li [class.done]="step.done" [class.current]="step.current"><span class="timeline-dot">@if (step.done) { <s-icon name="check" [size]="12" [stroke]="2.6" /> }</span>{{ step.label }}</li>
+        }
+      </ol>
+    }
+
+    <section class="panel">
+      <h3>Update order</h3>
+      <div class="field-row">
+        <div class="field">
+          <label for="o-status">Fulfilment status</label>
+          <select id="o-status" class="input" [ngModel]="draftStatus()" (ngModelChange)="draftStatus.set(+$event)" [disabled]="o.status === 5 || o.status === 6">
+            @for (s of statuses; track s.value) { <option [ngValue]="s.value" [disabled]="(o.status === 5 || o.status === 6) && s.value !== o.status">{{ s.label }}</option> }
+          </select>
+        </div>
+        <div class="field">
+          <label for="o-pay">Payment</label>
+          <select id="o-pay" class="input" [ngModel]="draftPayment()" (ngModelChange)="draftPayment.set(+$event)">
+            @for (p of payments; track p.value) { <option [ngValue]="p.value">{{ p.label }}</option> }
+          </select>
+        </div>
+      </div>
+      <div class="panel-actions">
+        @if (nextStep(); as n) { @if (!dirty()) { <button type="button" class="btn btn-primary" (click)="advance()" [disabled]="saving()"><s-icon [name]="n.value === 3 ? 'truck' : 'check'" [size]="16" />Mark as {{ n.label.toLowerCase() }}</button> } }
+        @if (dirty()) {
+          <button type="button" class="btn btn-ghost" (click)="draftStatus.set(o.status); draftPayment.set(o.paymentStatus)">Reset</button>
+          <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving()">@if (saving()) { <span class="spinner"></span> }Save changes</button>
+        }
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Items <span class="muted">· {{ itemCount(o) }}</span></h3>
+      <ul class="line-items">
+        @for (i of o.items; track i.id) {
+          <li>
+            <span class="thumb">@if (i.productImage) { <img [src]="i.productImage" alt="" /> } @else { <s-icon name="image" /> }</span>
+            <span class="line-main"><strong>{{ i.productName }}</strong><span class="sub">{{ i.unitPrice | currency }} × {{ i.quantity }}</span></span>
+            <strong>{{ i.total | currency }}</strong>
+          </li>
+        }
+      </ul>
+      <dl class="totals">
+        <div><dt>Subtotal</dt><dd>{{ o.subTotal | currency }}</dd></div>
+        @if (o.discount) { <div><dt>Discount @if (o.couponCode) { <span class="badge badge-brand mono">{{ o.couponCode }}</span> }</dt><dd class="success">−{{ o.discount | currency }}</dd></div> }
+        <div><dt>Shipping</dt><dd>{{ o.shippingCost ? (o.shippingCost | currency) : 'Free' }}</dd></div>
+        <div><dt>Tax</dt><dd>{{ o.tax | currency }}</dd></div>
+        <div class="grand"><dt>Total</dt><dd>{{ o.total | currency }}</dd></div>
+      </dl>
+    </section>
+
+    <div class="panel-grid">
+      <section class="panel">
+        <h3>Customer</h3>
+        <div class="cell-person"><span class="avatar">{{ initials(o.customerName) }}</span><span><strong>{{ o.customerName || 'Customer' }}</strong>
+          @if (o.customerEmail) { <a class="sub link" [href]="'mailto:' + o.customerEmail">{{ o.customerEmail }}</a> }</span></div>
+        <p class="sub">Paid with {{ methods[o.paymentMethod] }}</p>
+      </section>
+      <section class="panel">
+        <h3>Ship to</h3>
+        @if (o.shippingAddress; as a) {
+          <address class="address"><strong>{{ a.fullName }}</strong><br />{{ a.street }}<br />{{ a.city }}, {{ a.state }} {{ a.zipCode }}<br />{{ a.country }}<br /><span class="sub">{{ a.phone }}</span></address>
+        } @else { <p class="muted">No shipping address on file.</p> }
+      </section>
+    </div>
+
+    @if (o.notes) { <section class="panel"><h3>Customer note</h3><p class="note">{{ o.notes }}</p></section> }
+  }
+  <div drawer-footer class="drawer-actions">
+    <button type="button" class="btn btn-ghost" (click)="close()">Close</button>
+  </div>
+</studio-drawer>

@@ -4,35 +4,25 @@ import { CartService } from '../../core/services';
 import { Cart } from '../../core/models';
 import { CurrencyPipe, NgFor, NgIf } from '@angular/common';
 
-@Component({
-  selector: 'app-cart',
-  standalone: true,
-  imports: [RouterLink, CurrencyPipe, NgFor, NgIf],
-  template: `
-  <h1 class="text-2xl font-bold mb-4">Cart</h1>
-  <div *ngIf="cart && cart.items.length; else empty">
-    <div *ngFor="let i of cart.items" class="flex items-center gap-4 bg-white p-3 rounded shadow mb-2">
-      <img [src]="i.productImage || 'https://via.placeholder.com/60'" class="w-16 h-16 object-cover rounded" />
-      <div class="flex-1">
-        <p class="font-semibold">{{i.productName}}</p>
-        <p>{{i.unitPrice | currency}} x {{i.quantity}}</p>
-      </div>
-      <input type="number" [value]="i.quantity" (change)="update(i.id, $any($event.target).value)" class="border rounded w-16 px-2 py-1" />
-      <p class="font-bold">{{i.total | currency}}</p>
-      <button (click)="remove(i.id)" class="text-red-600">Remove</button>
-    </div>
-    <div class="text-right mt-4">
-      <p class="text-xl font-bold">Subtotal: {{cart.subTotal | currency}}</p>
-      <a routerLink="/checkout" class="bg-blue-600 text-white px-4 py-2 rounded inline-block mt-2">Checkout</a>
-    </div>
+@Component({ selector: 'app-cart', standalone: true, imports: [RouterLink, CurrencyPipe, NgFor, NgIf], template: `
+  <div class="cart-heading"><div><span class="eyebrow">Your good finds</span><h1>Shopping bag</h1><p *ngIf="cart?.items?.length">{{cart?.totalItems}} {{cart?.totalItems === 1 ? 'piece' : 'pieces'}} in your bag</p></div><a routerLink="/products" class="continue-link">← Keep exploring</a></div>
+  <div *ngIf="loading" class="loading-panel">Opening your bag…</div>
+  <div *ngIf="error" class="error-message">{{error}}</div>
+  <div *ngIf="!loading && cart && cart.items.length" class="cart-layout">
+    <section class="cart-items surface"><article *ngFor="let i of cart.items" class="cart-item"><a [routerLink]="['/products', i.productId]" class="cart-image"><img [src]="i.productImage || fallbackImage" [alt]="i.productName" /></a><div class="item-info"><a [routerLink]="['/products', i.productId]" class="item-name">{{i.productName}}</a><span class="item-unit">{{i.unitPrice | currency}} each</span><label class="quantity-label">Quantity <input type="number" [value]="i.quantity" (change)="update(i.id, $any($event.target).value)" min="1" [max]="i.stockQuantity" aria-label="Quantity" /></label></div><div class="item-total"><strong>{{i.total | currency}}</strong><button (click)="remove(i.id)" class="remove-button">Remove</button></div></article></section>
+    <aside class="summary surface"><span class="eyebrow">At a glance</span><h2>Order summary</h2><div class="summary-line"><span>Subtotal</span><strong>{{cart.subTotal | currency}}</strong></div><div class="summary-line"><span>Delivery</span><span>{{cart.subTotal > 100 ? 'Complimentary' : 'Calculated at checkout'}}</span></div><div class="summary-total"><span>Estimated total</span><strong>{{cart.subTotal | currency}}</strong></div><p class="summary-note">Taxes and delivery are confirmed at checkout.</p><a routerLink="/checkout" class="button-primary checkout-button">Continue to checkout <span>→</span></a><div class="secure-note">⌑ &nbsp; Secure checkout · Easy order tracking</div></aside>
   </div>
-  <ng-template #empty><p>Your cart is empty.</p></ng-template>
-  `
-})
+  <div *ngIf="!loading && (!cart || !cart.items.length)" class="empty-state"><div class="empty-bag">⌑</div><h2>Your bag is taking a little break</h2><p>When you find something you love, it’ll be waiting here.</p><a routerLink="/products" class="button-primary">Explore the collection</a></div>
+  `, styles: [`
+    .cart-heading{display:flex;align-items:flex-end;justify-content:space-between;margin:18px 0 28px}.cart-heading h1{margin:7px 0 3px}.cart-heading p{margin:0;color:var(--muted);font-size:13px}.continue-link{font-size:12px;color:var(--brand);padding-bottom:7px}.cart-layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px;align-items:start}.cart-items{padding:0 22px}.cart-item{display:grid;grid-template-columns:110px 1fr auto;gap:18px;padding:20px 0;border-bottom:1px solid var(--line)}.cart-item:last-child{border:0}.cart-image{width:110px;height:122px;border-radius:5px;overflow:hidden;background:#f1f0ea}.cart-image img{width:100%;height:100%;object-fit:cover}.item-info{display:flex;flex-direction:column;align-items:flex-start;gap:4px}.item-name{font-weight:600;font-size:14px}.item-unit{font-size:12px;color:var(--muted)}.quantity-label{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:8px;margin-top:7px}.quantity-label input{width:54px;height:32px;border:1px solid var(--line);border-radius:4px;padding:4px 7px}.item-total{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;font-size:14px}.remove-button{border:0;background:none;color:var(--muted);font-size:11px;text-decoration:underline;text-underline-offset:3px}.remove-button:hover{color:var(--danger)}.summary{padding:22px;position:sticky;top:150px}.summary h2{font-size:21px;margin:7px 0 20px}.summary-line,.summary-total{display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:10px 0}.summary-line{border-bottom:1px solid var(--line);color:var(--muted)}.summary-line strong{color:var(--ink)}.summary-total{font-size:13px;margin-top:6px}.summary-total strong{font-size:18px}.summary-note{font-size:11px;color:var(--muted);margin:0 0 18px}.checkout-button{width:100%}.secure-note{text-align:center;font-size:10px;color:var(--muted);margin-top:14px}.empty-bag{font-size:36px;color:var(--brand);margin-bottom:10px}.loading-panel{text-align:center;padding:65px;color:var(--muted)}@media(max-width:760px){.cart-layout{grid-template-columns:1fr}.summary{position:static}.cart-heading{margin-top:5px}}@media(max-width:480px){.cart-items{padding:0 12px}.cart-item{grid-template-columns:78px 1fr auto;gap:10px}.cart-image{width:78px;height:92px}.item-name{font-size:12px}.item-total{font-size:12px}}
+  `] })
 export class CartComponent implements OnInit {
   cart: Cart | null = null;
+  loading = true;
+  error = '';
+  readonly fallbackImage = 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=500&q=80';
   constructor(private cartSvc: CartService) {}
-  ngOnInit() { this.cartSvc.load().subscribe(c => this.cart = c); this.cartSvc.cart$.subscribe(c => this.cart = c); }
-  update(id: string, q: string) { this.cartSvc.update(id, +q).subscribe(); }
-  remove(id: string) { this.cartSvc.remove(id).subscribe(); }
+  ngOnInit() { this.cartSvc.cart$.subscribe(c => this.cart = c); this.cartSvc.load().subscribe({ next: c => { this.cart = c; this.loading = false; }, error: () => { this.error = 'We couldn’t load your bag. Please try again.'; this.loading = false; } }); }
+  update(id: string, q: string) { const quantity = Number(q); if (!Number.isInteger(quantity) || quantity < 1) { this.error = 'Choose a quantity of at least one.'; return; } this.error = ''; this.cartSvc.update(id, quantity).subscribe({ error: () => this.error = 'We couldn’t update that quantity. Please try again.' }); }
+  remove(id: string) { this.error = ''; this.cartSvc.remove(id).subscribe({ error: () => this.error = 'We couldn’t remove that item. Please try again.' }); }
 }

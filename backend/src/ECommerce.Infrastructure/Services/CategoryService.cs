@@ -19,7 +19,7 @@ public class CategoryService : ICategoryService
 
     public async Task<PagedResult<CategoryDto>> GetAllAsync(int page, int pageSize, string? search, CancellationToken ct = default)
     {
-        var q = _repo.Query();
+        var q = _repo.Query().Include(c => c.ParentCategory).AsQueryable();
         if (!string.IsNullOrWhiteSpace(search)) q = q.Where(c => c.Name.Contains(search));
         var total = await q.CountAsync(ct);
         var items = await q.OrderBy(c => c.Name).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);

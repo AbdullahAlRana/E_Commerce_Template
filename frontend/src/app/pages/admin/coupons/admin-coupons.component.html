@@ -1,0 +1,138 @@
+<section class="page-head">
+  <div class="stat-strip">
+    <div><span>Active now</span><strong>{{ summary().active }}</strong></div>
+    <div><span>Scheduled</span><strong>{{ summary().scheduled }}</strong></div>
+    <div><span>Total redemptions</span><strong>{{ summary().redemptions }}</strong></div>
+  </div>
+  <div class="page-actions"><button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Create coupon</button></div>
+</section>
+
+<div class="card card-flush">
+  <div class="toolbar">
+    <label class="search-field">
+      <s-icon name="search" [size]="16" />
+      <input type="search" placeholder="Search codes" [ngModel]="search()" (ngModelChange)="search.set($event)" aria-label="Search coupons" />
+    </label>
+    <div class="segmented" role="group" aria-label="Status">
+      @for (f of [{ v: '', l: 'All' }, { v: 'active', l: 'Active' }, { v: 'scheduled', l: 'Scheduled' }, { v: 'expired', l: 'Ended' }, { v: 'disabled', l: 'Disabled' }]; track f.v) {
+        <button type="button" [class.active]="filter() === f.v" (click)="filter.set($any(f.v))">{{ f.l }}</button>
+      }
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Code</th><th>Discount</th><th>Usage</th><th>Valid</th><th>Status</th><th>Enabled</th><th class="col-actions"></th></tr></thead>
+      <tbody>
+        @if (loading() && !items().length) {
+          @for (i of [1,2,3]; track i) { <tr><td colspan="7"><div class="skeleton sk-row"></div></td></tr> }
+        } @else {
+          @for (c of filtered(); track c.id) {
+            <tr [class.is-dim]="state(c).key !== 'active'">
+              <td>
+                <div class="code-cell">
+                  <button type="button" class="code" (click)="openEdit(c)">{{ c.code }}</button>
+                  <button type="button" class="icon-btn" title="Copy code" aria-label="Copy code" (click)="copy(c.code)"><s-icon name="copy" [size]="15" /></button>
+                </div>
+              </td>
+              <td>
+                <strong>@if (c.type === 0) { {{ c.value }}% off } @else { {{ c.value | currency }} off }</strong>
+                <div class="sub">@if (c.minOrderAmount) { Min {{ c.minOrderAmount | currency }} } @else { No minimum }@if (c.type === 0 && c.maxDiscount) { · max {{ c.maxDiscount | currency }} }</div>
+              </td>
+              <td class="usage-cell">
+                <div class="usage-label"><strong>{{ c.usedCount }}</strong><span class="muted">{{ c.usageLimit ? '/ ' + c.usageLimit : 'uses' }}</span></div>
+                @if (c.usageLimit) { <div class="bar thin"><i [style.width.%]="usage(c)"></i></div> }
+              </td>
+              <td>{{ c.startDate | date:'MMM d' }} – {{ c.endDate | date:'MMM d, y' }}
+                @if (state(c).key === 'active' && daysLeft(c) <= 7) { <div class="sub warning">Ends in {{ daysLeft(c) }} day{{ daysLeft(c) === 1 ? '' : 's' }}</div> }
+              </td>
+              <td><span class="badge badge-dot" [class]="'badge badge-dot badge-' + state(c).tone">{{ state(c).label }}</span></td>
+              <td><button type="button" class="switch" role="switch" [attr.aria-checked]="c.isActive" (click)="toggleActive(c)" [attr.aria-label]="(c.isActive ? 'Disable ' : 'Enable ') + c.code"><span class="switch-knob"></span></button></td>
+              <td class="col-actions"><div class="row-actions">
+                <button type="button" class="icon-btn" aria-label="Edit" (click)="openEdit(c)"><s-icon name="edit" [size]="16" /></button>
+                <button type="button" class="icon-btn danger" aria-label="Delete" (click)="remove(c)"><s-icon name="trash" [size]="16" /></button></div></td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7"><div class="empty">
+              <div class="empty-icon"><s-icon name="ticket" [size]="22" /></div>
+              @if (search() || filter()) { <h3>No coupons match</h3><p>Try another search or filter.</p> }
+              @else { <h3>Create your first coupon</h3><p>Reward loyal customers or run a seasonal promotion.</p><button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Create coupon</button> }
+            </div></td></tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<studio-drawer [open]="drawerOpen()" [eyebrow]="editing() ? 'Edit coupon' : 'New coupon'" [title]="form().code || 'New coupon'" (closed)="closeDrawer()">
+  <form class="form" (ngSubmit)="save()" novalidate>
+    @if (preview()) { <div class="preview-card"><s-icon name="sparkle" [size]="18" /><span>{{ preview() }}</span></div> }
+    <section class="form-section">
+      <div class="field" [class.invalid]="submitted() && errors()['code']">
+        <label for="cp-code">Code</label>
+        <div class="input-group">
+          <input id="cp-code" class="input mono" name="code" [ngModel]="form().code" (ngModelChange)="setCode($event)" placeholder="SUMMER25" maxlength="32" />
+          <button type="button" class="btn btn-ghost" (click)="generate()"><s-icon name="refresh" [size]="15" />Generate</button>
+        </div>
+        @if (submitted() && errors()['code']) { <span class="field-error">{{ errors()['code'] }}</span> } @else { <span class="field-hint">Customers type this at checkout. Not case-sensitive.</span> }
+      </div>
+    </section>
+    <section class="form-section">
+      <h3>Discount</h3>
+      <div class="segmented full" role="radiogroup" aria-label="Discount type">
+        <button type="button" role="radio" [attr.aria-checked]="form().type === 0" [class.active]="form().type === 0" (click)="patch({ type: 0 })">Percentage</button>
+        <button type="button" role="radio" [attr.aria-checked]="form().type === 1" [class.active]="form().type === 1" (click)="patch({ type: 1 })">Fixed amount</button>
+      </div>
+      <div class="field-row">
+        <div class="field" [class.invalid]="submitted() && errors()['value']">
+          <label for="cp-value">{{ form().type === 0 ? 'Percent off' : 'Amount off' }}</label>
+          <div class="input-affix" [class.suffix]="form().type === 0"><span>{{ form().type === 0 ? '%' : '$' }}</span>
+            <input id="cp-value" type="number" min="0" [attr.max]="form().type === 0 ? 100 : null" step="0.01" class="input" name="value" [ngModel]="form().value" (ngModelChange)="patch({ value: num($event) })" /></div>
+          @if (submitted() && errors()['value']) { <span class="field-error">{{ errors()['value'] }}</span> }
+        </div>
+        @if (form().type === 0) {
+          <div class="field" [class.invalid]="submitted() && errors()['maxDiscount']">
+            <label for="cp-max">Maximum discount <span class="optional">Optional</span></label>
+            <div class="input-affix"><span>$</span><input id="cp-max" type="number" min="0" step="0.01" class="input" name="maxDiscount" [ngModel]="form().maxDiscount" (ngModelChange)="patch({ maxDiscount: num($event) })" placeholder="No cap" /></div>
+            @if (submitted() && errors()['maxDiscount']) { <span class="field-error">{{ errors()['maxDiscount'] }}</span> }
+          </div>
+        }
+      </div>
+    </section>
+    <section class="form-section">
+      <h3>Requirements</h3>
+      <div class="field-row">
+        <div class="field" [class.invalid]="submitted() && errors()['minOrderAmount']">
+          <label for="cp-min">Minimum order <span class="optional">Optional</span></label>
+          <div class="input-affix"><span>$</span><input id="cp-min" type="number" min="0" step="0.01" class="input" name="minOrderAmount" [ngModel]="form().minOrderAmount" (ngModelChange)="patch({ minOrderAmount: num($event) })" placeholder="None" /></div>
+          @if (submitted() && errors()['minOrderAmount']) { <span class="field-error">{{ errors()['minOrderAmount'] }}</span> }
+        </div>
+        <div class="field" [class.invalid]="submitted() && errors()['usageLimit']">
+          <label for="cp-limit">Total uses <span class="optional">Optional</span></label>
+          <input id="cp-limit" type="number" min="1" step="1" class="input" name="usageLimit" [ngModel]="form().usageLimit" (ngModelChange)="patch({ usageLimit: num($event) })" placeholder="Unlimited" />
+          @if (submitted() && errors()['usageLimit']) { <span class="field-error">{{ errors()['usageLimit'] }}</span> }
+          @else if (editing()) { <span class="field-hint">Used {{ editing()!.usedCount }} time{{ editing()!.usedCount === 1 ? '' : 's' }} so far</span> }
+        </div>
+      </div>
+    </section>
+    <section class="form-section">
+      <h3>Schedule</h3>
+      <div class="field-row">
+        <div class="field"><label for="cp-start">Starts</label><input id="cp-start" type="datetime-local" class="input" name="start" [ngModel]="form().start" (ngModelChange)="patch({ start: $event })" /></div>
+        <div class="field" [class.invalid]="submitted() && errors()['end']">
+          <label for="cp-end">Ends</label><input id="cp-end" type="datetime-local" class="input" name="end" [ngModel]="form().end" (ngModelChange)="patch({ end: $event })" />
+          @if (submitted() && errors()['end']) { <span class="field-error">{{ errors()['end'] }}</span> }
+        </div>
+      </div>
+      <label class="toggle-row">
+        <span><strong>Enabled</strong><small>Turn off to pause the code without deleting it.</small></span>
+        <button type="button" class="switch" role="switch" [attr.aria-checked]="form().isActive" (click)="patch({ isActive: !form().isActive })"><span class="switch-knob"></span></button>
+      </label>
+    </section>
+  </form>
+  <div drawer-footer class="drawer-actions">
+    <button type="button" class="btn btn-ghost" (click)="closeDrawer()">Cancel</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving()">@if (saving()) { <span class="spinner"></span>Saving… } @else { {{ editing() ? 'Save changes' : 'Create coupon' }} }</button>
+  </div>
+</studio-drawer>

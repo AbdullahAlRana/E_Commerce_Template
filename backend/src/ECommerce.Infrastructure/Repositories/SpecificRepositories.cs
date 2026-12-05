@@ -21,9 +21,14 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
 {
     public ProductRepository(AppDbContext db) : base(db) { }
 
-    public async Task<(IReadOnlyList<Product> Items, int Total)> SearchAsync(string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, int page, int pageSize, string? sort, CancellationToken ct = default)
+    public async Task<(IReadOnlyList<Product> Items, int Total)> SearchAsync(string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, int page, int pageSize, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default)
     {
         var q = _db.Products.Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images).Where(p => !p.IsDeleted);
+        if (!includeInactive) q = q.Where(p => p.IsActive);
+        else if (active.HasValue) q = q.Where(p => p.IsActive == active.Value);
+        if (stock == "out") q = q.Where(p => p.StockQuantity <= 0);
+        else if (stock == "low") q = q.Where(p => p.StockQuantity > 0 && p.StockQuantity <= 5);
+        else if (stock == "in") q = q.Where(p => p.StockQuantity > 5);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.ToLower();
@@ -31,15 +36,20 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
         }
         if (categoryId.HasValue) q = q.Where(p => p.CategoryId == categoryId.Value);
         if (brandId.HasValue) q = q.Where(p => p.BrandId == brandId.Value);
-        if (minPrice.HasValue) q = q.Where(p => p.Price >= minPrice.Value);
-        if (maxPrice.HasValue) q = q.Where(p => p.Price <= maxPrice.Value);
+        // Filter and sort on the price the shopper actually pays (sale price when set).
+        if (minPrice.HasValue) q = q.Where(p => (p.DiscountPrice ?? p.Price) >= minPrice.Value);
+        if (maxPrice.HasValue) q = q.Where(p => (p.DiscountPrice ?? p.Price) <= maxPrice.Value);
         if (featured.HasValue) q = q.Where(p => p.IsFeatured == featured.Value);
         var total = await q.CountAsync(ct);
         q = sort switch
         {
-            "price_asc" => q.OrderBy(p => p.Price),
-            "price_desc" => q.OrderByDescending(p => p.Price),
+            "price_asc" => q.OrderBy(p => p.DiscountPrice ?? p.Price),
+            "price_desc" => q.OrderByDescending(p => p.DiscountPrice ?? p.Price),
             "name" => q.OrderBy(p => p.Name),
+            "name_desc" => q.OrderByDescending(p => p.Name),
+            "stock_asc" => q.OrderBy(p => p.StockQuantity),
+            "stock_desc" => q.OrderByDescending(p => p.StockQuantity),
+            "oldest" => q.OrderBy(p => p.CreatedAt),
             "newest" => q.OrderByDescending(p => p.CreatedAt),
             _ => q.OrderByDescending(p => p.CreatedAt)
         };
@@ -100,8 +110,12 @@ public class WishlistRepository : GenericRepository<Wishlist>, IWishlistReposito
 public class CouponRepository : GenericRepository<Coupon>, ICouponRepository
 {
     public CouponRepository(AppDbContext db) : base(db) { }
+    // Codes are stored upper-case, so normalise the lookup to make "save10" match "SAVE10".
     public async Task<Coupon?> GetByCodeAsync(string code, CancellationToken ct = default)
-        => await _db.Coupons.FirstOrDefaultAsync(c => c.Code == code && !c.IsDeleted, ct);
+    {
+        var normalized = code.Trim().ToUpperInvariant();
+        return await _db.Coupons.FirstOrDefaultAsync(c => c.Code == normalized && !c.IsDeleted, ct);
+    }
 }
 
 public class UnitOfWork : IUnitOfWork

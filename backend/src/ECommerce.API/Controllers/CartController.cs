@@ -22,6 +22,9 @@ public class CartController : ControllerBase
     [HttpPost("items")]
     public async Task<IActionResult> Add(AddToCartRequest request, CancellationToken ct = default) => Ok(await _svc.AddItemAsync(UserId, request, ct));
 
+    [HttpPost("merge")]
+    public async Task<IActionResult> Merge(MergeCartRequest request, CancellationToken ct = default) => Ok(await _svc.MergeGuestItemsAsync(UserId, request, ct));
+
     [HttpPut("items/{itemId:guid}")]
     public async Task<IActionResult> Update(Guid itemId, UpdateCartItemRequest request, CancellationToken ct = default) => Ok(await _svc.UpdateItemAsync(UserId, itemId, request, ct));
 

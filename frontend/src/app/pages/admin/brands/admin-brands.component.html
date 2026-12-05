@@ -1,0 +1,84 @@
+<section class="page-head">
+  <div class="page-head-meta"><span class="count-pill">{{ items().length }} {{ items().length === 1 ? 'brand' : 'brands' }}</span></div>
+  <div class="page-actions"><button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Add brand</button></div>
+</section>
+
+<div class="card card-flush">
+  <div class="toolbar">
+    <label class="search-field">
+      <s-icon name="search" [size]="16" />
+      <input type="search" placeholder="Search brands" [ngModel]="search()" (ngModelChange)="search.set($event)" aria-label="Search brands" />
+    </label>
+    <select class="input" [ngModel]="status()" (ngModelChange)="status.set($event)" aria-label="Status">
+      <option value="">All brands</option><option value="active">Active</option><option value="hidden">Hidden</option>
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Brand</th><th>Description</th><th>Active</th><th class="col-actions"></th></tr></thead>
+      <tbody>
+        @if (loading() && !items().length) {
+          @for (i of [1,2,3]; track i) { <tr><td colspan="4"><div class="skeleton sk-row"></div></td></tr> }
+        } @else {
+          @for (b of filtered(); track b.id) {
+            <tr [class.is-dim]="!b.isActive">
+              <td><button type="button" class="cell-product" (click)="openEdit(b)">
+                <span class="thumb logo">@if (b.logoUrl) { <img [src]="b.logoUrl" alt="" /> } @else { <span class="tile-initial sm">{{ b.name[0] }}</span> }</span>
+                <strong>{{ b.name }}</strong></button></td>
+              <td><span class="ellipsis muted">{{ b.description || '—' }}</span></td>
+              <td><button type="button" class="switch" role="switch" [attr.aria-checked]="b.isActive" (click)="toggleActive(b)" [attr.aria-label]="(b.isActive ? 'Hide ' : 'Activate ') + b.name"><span class="switch-knob"></span></button></td>
+              <td class="col-actions"><div class="row-actions">
+                <button type="button" class="icon-btn" aria-label="Edit" (click)="openEdit(b)"><s-icon name="edit" [size]="16" /></button>
+                <button type="button" class="icon-btn danger" aria-label="Delete" (click)="remove(b)"><s-icon name="trash" [size]="16" /></button></div></td>
+            </tr>
+          } @empty {
+            <tr><td colspan="4"><div class="empty">
+              <div class="empty-icon"><s-icon name="tag" [size]="22" /></div>
+              @if (search() || status()) { <h3>No brands match</h3><p>Try a different search.</p> }
+              @else { <h3>Add your first brand</h3><p>Brands let shoppers recognise the makers you carry.</p><button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Add brand</button> }
+            </div></td></tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<studio-drawer [open]="drawerOpen()" [eyebrow]="editing() ? 'Edit brand' : 'New brand'" [title]="form().name || 'Untitled brand'" (closed)="closeDrawer()">
+  <form class="form" (ngSubmit)="save()" novalidate>
+    <section class="form-section">
+      <div class="field" [class.invalid]="submitted() && nameError()">
+        <label for="b-name">Name</label>
+        <input id="b-name" class="input" name="name" [ngModel]="form().name" (ngModelChange)="patch({ name: $event })" placeholder="e.g. Northfield Ceramics" maxlength="100" />
+        @if (submitted() && nameError()) { <span class="field-error">{{ nameError() }}</span> }
+      </div>
+      <div class="field">
+        <label for="b-desc">Description <span class="optional">Optional</span></label>
+        <textarea id="b-desc" class="input" rows="3" name="description" [ngModel]="form().description" (ngModelChange)="patch({ description: $event })"></textarea>
+      </div>
+    </section>
+    <section class="form-section">
+      <h3>Logo</h3>
+      <div class="cover-picker">
+        <div class="cover-preview logo">@if (form().logoUrl) { <img [src]="form().logoUrl" alt="" /> } @else { <s-icon name="image" [size]="22" /> }</div>
+        <div class="cover-controls">
+          <label class="btn btn-ghost btn-file" [class.busy]="uploading()"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" (change)="onFile($any($event.target))" />
+            <s-icon name="upload" [size]="15" />{{ uploading() ? 'Uploading…' : 'Upload logo' }}</label>
+          <input class="input" name="logoUrl" [ngModel]="form().logoUrl" (ngModelChange)="patch({ logoUrl: $event })" placeholder="…or paste a logo URL" />
+          @if (form().logoUrl) { <button type="button" class="link danger" (click)="patch({ logoUrl: '' })">Remove logo</button> }
+        </div>
+      </div>
+    </section>
+    <section class="form-section">
+      <label class="toggle-row">
+        <span><strong>Active</strong><small>Hidden brands aren’t offered when editing products.</small></span>
+        <button type="button" class="switch" role="switch" [attr.aria-checked]="form().isActive" (click)="patch({ isActive: !form().isActive })"><span class="switch-knob"></span></button>
+      </label>
+    </section>
+  </form>
+  <div drawer-footer class="drawer-actions">
+    <button type="button" class="btn btn-ghost" (click)="closeDrawer()">Cancel</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving()">@if (saving()) { <span class="spinner"></span>Saving… } @else { {{ editing() ? 'Save changes' : 'Create brand' }} }</button>
+  </div>
+</studio-drawer>

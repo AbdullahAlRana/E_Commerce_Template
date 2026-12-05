@@ -15,13 +15,13 @@ public class ProductsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? search = null,
         [FromQuery] Guid? categoryId = null, [FromQuery] Guid? brandId = null, [FromQuery] decimal? minPrice = null, [FromQuery] decimal? maxPrice = null,
-        [FromQuery] bool? featured = null, [FromQuery] string? sort = null, CancellationToken ct = default)
-        => Ok(await _svc.GetAllAsync(page, pageSize, search, categoryId, brandId, minPrice, maxPrice, featured, sort, ct));
+        [FromQuery] bool? featured = null, [FromQuery] string? sort = null, [FromQuery] bool? active = null, [FromQuery] string? stock = null, CancellationToken ct = default)
+        => Ok(await _svc.GetAllAsync(page, pageSize, search, categoryId, brandId, minPrice, maxPrice, featured, sort, User.IsInRole("Admin"), active, stock, ct));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct = default)
     {
-        var r = await _svc.GetByIdAsync(id, ct);
+        var r = await _svc.GetByIdAsync(id, User.IsInRole("Admin"), ct);
         return r == null ? NotFound() : Ok(r);
     }
 

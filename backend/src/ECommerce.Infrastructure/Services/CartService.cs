@@ -39,7 +39,7 @@ public class CartService : ICartService
             ProductId = i.ProductId,
             ProductName = i.Product.Name,
             ProductImage = i.Product.Images.FirstOrDefault(x => x.IsPrimary)?.Url ?? i.Product.Images.FirstOrDefault()?.Url,
-            UnitPrice = i.UnitPrice,
+            UnitPrice = i.Product.DiscountPrice ?? i.Product.Price, // current price; checkout charges this
             Quantity = i.Quantity,
             StockQuantity = i.Product.StockQuantity
         }).ToList()
@@ -55,9 +55,11 @@ public class CartService : ICartService
     {
         var cart = await GetOrCreateCartAsync(userId, ct);
         var product = await _products.GetByIdAsync(request.ProductId, ct);
-        if (product == null) throw new InvalidOperationException("Product not found.");
-        if (product.StockQuantity < request.Quantity) throw new InvalidOperationException("Insufficient stock.");
+        if (product == null || !product.IsActive) throw new InvalidOperationException("Product not found.");
+        if (request.Quantity is < 1 or > 99) throw new InvalidOperationException("Choose a valid quantity.");
         var existing = cart.Items.FirstOrDefault(i => i.ProductId == request.ProductId);
+        if ((existing?.Quantity ?? 0) + request.Quantity > 99) throw new InvalidOperationException("Choose a valid quantity.");
+        if (product.StockQuantity < request.Quantity + (existing?.Quantity ?? 0)) throw new InvalidOperationException("Insufficient stock.");
         if (existing != null)
         {
             existing.Quantity += request.Quantity;
@@ -74,6 +76,47 @@ public class CartService : ICartService
         return Map(cart);
     }
 
+    public async Task<CartDto> MergeGuestItemsAsync(string userId, MergeCartRequest request, CancellationToken ct = default)
+    {
+        if (request.Items is null || request.Items.Count > 30 || request.Items.Any(item => item.ProductId == Guid.Empty || item.Quantity is < 1 or > 99))
+            throw new InvalidOperationException("The guest cart contains invalid items.");
+
+        var requested = request.Items
+            .GroupBy(item => item.ProductId)
+            .Select(group => new { ProductId = group.Key, Quantity = Math.Min(group.Sum(item => item.Quantity), 99) })
+            .ToList();
+        var cart = await GetOrCreateCartAsync(userId, ct);
+        var productIds = requested.Select(item => item.ProductId).ToArray();
+        var products = await _db.Products
+            .Include(product => product.Images)
+            .Where(product => product.IsActive && !product.IsDeleted && productIds.Contains(product.Id))
+            .ToDictionaryAsync(product => product.Id, ct);
+
+        foreach (var requestedItem in requested)
+        {
+            if (!products.TryGetValue(requestedItem.ProductId, out var product)) continue;
+            var existing = cart.Items.FirstOrDefault(item => item.ProductId == product.Id);
+            var available = Math.Max(0, product.StockQuantity - (existing?.Quantity ?? 0));
+            var quantity = Math.Min(requestedItem.Quantity, available);
+            if (quantity == 0) continue;
+            if (existing != null)
+            {
+                existing.Quantity += quantity;
+                existing.UnitPrice = product.DiscountPrice ?? product.Price;
+            }
+            else
+            {
+                var item = new CartItem { CartId = cart.Id, ProductId = product.Id, Quantity = quantity, UnitPrice = product.DiscountPrice ?? product.Price };
+                cart.Items.Add(item);
+                _db.Entry(item).State = EntityState.Added;
+            }
+        }
+
+        await _uow.SaveChangesAsync(ct);
+        cart = await _carts.GetByUserIdAsync(userId, ct) ?? cart;
+        return Map(cart);
+    }
+
     public async Task<CartDto> UpdateItemAsync(string userId, Guid itemId, UpdateCartItemRequest request, CancellationToken ct = default)
     {
         var cart = await GetOrCreateCartAsync(userId, ct);
@@ -85,6 +128,8 @@ public class CartService : ICartService
         }
         else
         {
+            if (request.Quantity > 99) throw new InvalidOperationException("Choose a valid quantity.");
+            if (request.Quantity > item.Product.StockQuantity) throw new InvalidOperationException($"Only {item.Product.StockQuantity} left in stock.");
             item.Quantity = request.Quantity;
         }
         await _uow.SaveChangesAsync(ct);

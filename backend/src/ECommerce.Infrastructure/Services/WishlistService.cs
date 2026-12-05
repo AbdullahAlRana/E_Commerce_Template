@@ -37,6 +37,8 @@ public class WishlistService : IWishlistService
 
     public async Task AddAsync(string userId, Guid productId, CancellationToken ct = default)
     {
+        if (!await _db.Products.AnyAsync(p => p.Id == productId && !p.IsDeleted && p.IsActive, ct))
+            throw new InvalidOperationException("Product not found.");
         var w = await GetOrCreateAsync(userId, ct);
         if (!w.Items.Any(i => i.ProductId == productId))
         {

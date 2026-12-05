@@ -35,8 +35,12 @@ public class OrdersController : ControllerBase
     // Admin
     [Authorize(Roles = "Admin")]
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
-        => Ok(await _svc.GetAllAsync(page, pageSize, ct));
+    public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] ECommerce.Domain.Enums.OrderStatus? status = null, [FromQuery] string? search = null, CancellationToken ct = default)
+        => Ok(await _svc.GetAllAsync(page, pageSize, status, search, ct));
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("status-counts")]
+    public async Task<IActionResult> StatusCounts(CancellationToken ct = default) => Ok(await _svc.GetStatusCountsAsync(ct));
 
     [Authorize(Roles = "Admin")]
     [HttpPut("{id:guid}/status")]

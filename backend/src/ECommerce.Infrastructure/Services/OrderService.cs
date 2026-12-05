@@ -5,6 +5,7 @@ using ECommerce.Application.DTOs.Orders;
 using ECommerce.Application.Services.Interfaces;
 using ECommerce.Domain.Entities;
 using ECommerce.Domain.Enums;
+using ECommerce.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Infrastructure.Services;
@@ -13,13 +14,13 @@ public class OrderService : IOrderService
 {
     private readonly IOrderRepository _orders;
     private readonly ICartRepository _carts;
-    private readonly IProductRepository _products;
     private readonly IAddressRepository _addresses;
     private readonly ICouponRepository _coupons;
     private readonly IUnitOfWork _uow;
+    private readonly AppDbContext _db;
 
-    public OrderService(IOrderRepository orders, ICartRepository carts, IProductRepository products, IAddressRepository addresses, ICouponRepository coupons, IUnitOfWork uow)
-    { _orders = orders; _carts = carts; _products = products; _addresses = addresses; _coupons = coupons; _uow = uow; }
+    public OrderService(IOrderRepository orders, ICartRepository carts, IAddressRepository addresses, ICouponRepository coupons, IUnitOfWork uow, AppDbContext db)
+    { _orders = orders; _carts = carts; _addresses = addresses; _coupons = coupons; _uow = uow; _db = db; }
 
     private AddressDto MapAddress(Address a) => new() { Id = a.Id, FullName = a.FullName, Phone = a.Phone, Street = a.Street, City = a.City, State = a.State, ZipCode = a.ZipCode, Country = a.Country, IsDefault = a.IsDefault };
 
@@ -44,19 +45,37 @@ public class OrderService : IOrderService
         CreatedAt = o.CreatedAt
     };
 
-    public async Task<OrderDto> CreateOrderAsync(string userId, CreateOrderRequest request, CancellationToken ct = default)
+    // Retry-on-failure is enabled, so explicit transactions must run inside the execution strategy.
+    public Task<OrderDto> CreateOrderAsync(string userId, CreateOrderRequest request, CancellationToken ct = default)
+        => _db.Database.CreateExecutionStrategy().ExecuteAsync(() => { _db.ChangeTracker.Clear(); return CreateOrderCoreAsync(userId, request, ct); });
+
+    private async Task<OrderDto> CreateOrderCoreAsync(string userId, CreateOrderRequest request, CancellationToken ct)
     {
         var cart = await _carts.GetByUserIdAsync(userId, ct);
         if (cart == null || !cart.Items.Any()) throw new InvalidOperationException("Cart is empty.");
+
+        // Check every line against the live product (active, not deleted, enough stock).
+        foreach (var item in cart.Items)
+        {
+            var product = item.Product;
+            if (product == null || product.IsDeleted || !product.IsActive)
+                throw new InvalidOperationException($"{product?.Name ?? "An item"} is no longer available. Remove it from your bag to continue.");
+            if (product.StockQuantity < item.Quantity) throw new InvalidOperationException($"Insufficient stock for {product.Name}.");
+        }
+
+        // Everything below either commits together or not at all (address, coupon use, stock, order, cart).
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
         Address? shippingAddress = null;
         if (request.ShippingAddressId.HasValue)
         {
             shippingAddress = await _addresses.GetByIdAsync(request.ShippingAddressId.Value, ct);
+            if (shippingAddress == null || shippingAddress.UserId != userId)
+                throw new InvalidOperationException("Shipping address not found.");
         }
         else if (request.ShippingAddress != null)
         {
-            var a = new Address
+            shippingAddress = new Address
             {
                 UserId = userId,
                 FullName = request.ShippingAddress.FullName,
@@ -68,42 +87,33 @@ public class OrderService : IOrderService
                 Country = request.ShippingAddress.Country,
                 IsDefault = request.ShippingAddress.IsDefault
             };
-            await _addresses.AddAsync(a, ct);
-            await _uow.SaveChangesAsync(ct);
-            shippingAddress = a;
+            await _addresses.AddAsync(shippingAddress, ct);
         }
 
-        // stock check
-        foreach (var item in cart.Items)
-        {
-            var product = await _products.GetByIdAsync(item.ProductId, ct);
-            if (product == null) throw new InvalidOperationException("Product not found.");
-            if (product.StockQuantity < item.Quantity) throw new InvalidOperationException($"Insufficient stock for {product.Name}.");
-        }
-
-        var subTotal = cart.Items.Sum(i => i.UnitPrice * i.Quantity);
+        // Price at the current product price, not the price captured when the item went into the cart.
+        var subTotal = cart.Items.Sum(i => CurrentPrice(i.Product) * i.Quantity);
         decimal discount = 0;
         string? couponCode = null;
         if (!string.IsNullOrWhiteSpace(request.CouponCode))
         {
             var coupon = await _coupons.GetByCodeAsync(request.CouponCode, ct);
-            if (coupon != null && coupon.IsActive && coupon.StartDate <= DateTime.UtcNow && coupon.EndDate >= DateTime.UtcNow)
+            var now = DateTime.UtcNow;
+            if (coupon != null && coupon.IsActive && coupon.StartDate <= now && coupon.EndDate >= now
+                && (!coupon.MinOrderAmount.HasValue || subTotal >= coupon.MinOrderAmount.Value))
             {
-                if (!coupon.MinOrderAmount.HasValue || subTotal >= coupon.MinOrderAmount.Value)
+                // Claim one use atomically so concurrent orders can't exceed the usage limit.
+                var claimed = await _db.Coupons
+                    .Where(c => c.Id == coupon.Id && (c.UsageLimit == null || c.UsedCount < c.UsageLimit))
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsedCount, c => c.UsedCount + 1), ct);
+                if (claimed == 1)
                 {
-                    if (coupon.Type == CouponType.Percentage)
-                        discount = subTotal * (coupon.Value / 100m);
-                    else
-                        discount = coupon.Value;
-                    if (coupon.MaxDiscount.HasValue) discount = Math.Min(discount, coupon.MaxDiscount.Value);
-                    coupon.UsedCount++;
-                    _coupons.Update(coupon);
+                    discount = CouponDiscount(coupon, subTotal);
                     couponCode = coupon.Code;
                 }
             }
         }
         var shippingCost = subTotal > 100 ? 0 : 10;
-        var tax = (subTotal - discount) * 0.1m; // 10% tax
+        var tax = Math.Round((subTotal - discount) * 0.1m, 2); // 10% tax
         var total = subTotal - discount + shippingCost + tax;
 
         var order = new Order
@@ -126,32 +136,46 @@ public class OrderService : IOrderService
 
         foreach (var item in cart.Items)
         {
-            var product = await _products.GetByIdAsync(item.ProductId, ct);
+            // Conditional decrement: fails instead of going negative when another order took the stock first.
+            var quantity = item.Quantity;
+            var reserved = await _db.Products
+                .Where(p => p.Id == item.ProductId && p.StockQuantity >= quantity)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.StockQuantity, p => p.StockQuantity - quantity), ct);
+            if (reserved != 1) throw new InvalidOperationException($"Insufficient stock for {item.Product.Name}.");
+
+            var unitPrice = CurrentPrice(item.Product);
             order.Items.Add(new OrderItem
             {
                 ProductId = item.ProductId,
                 ProductName = item.Product.Name,
                 ProductImage = item.Product.Images.FirstOrDefault(x => x.IsPrimary)?.Url ?? item.Product.Images.FirstOrDefault()?.Url,
-                UnitPrice = item.UnitPrice,
-                Quantity = item.Quantity,
-                Total = item.UnitPrice * item.Quantity
+                UnitPrice = unitPrice,
+                Quantity = quantity,
+                Total = unitPrice * quantity
             });
-            // decrement stock
-            if (product != null)
-            {
-                product.StockQuantity -= item.Quantity;
-                _products.Update(product);
-            }
         }
 
         await _orders.AddAsync(order, ct);
-        // clear cart
         cart.Items.Clear();
         await _uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
-        var created = await _orders.GetByIdAsync(order.Id, ct);
+        var created = await LoadAsync(order.Id, ct);
         return Map(created ?? order);
     }
+
+    private static decimal CurrentPrice(Product p) => p.DiscountPrice ?? p.Price;
+
+    /// <summary>Coupon discount, capped by MaxDiscount and never more than the subtotal.</summary>
+    public static decimal CouponDiscount(Coupon coupon, decimal subTotal)
+    {
+        var discount = coupon.Type == CouponType.Percentage ? subTotal * (coupon.Value / 100m) : coupon.Value;
+        if (coupon.MaxDiscount.HasValue) discount = Math.Min(discount, coupon.MaxDiscount.Value);
+        return Math.Round(Math.Clamp(discount, 0, subTotal), 2);
+    }
+
+    private Task<Order?> LoadAsync(Guid id, CancellationToken ct)
+        => _orders.Query().Include(x => x.Items).Include(x => x.ShippingAddress).FirstOrDefaultAsync(x => x.Id == id, ct);
 
     public async Task<PagedResult<OrderDto>> GetMyOrdersAsync(string userId, int page, int pageSize, CancellationToken ct = default)
     {
@@ -161,27 +185,78 @@ public class OrderService : IOrderService
 
     public async Task<OrderDto?> GetByIdAsync(Guid id, string? userId, bool isAdmin, CancellationToken ct = default)
     {
-        var o = await _orders.Query().Include(x => x.Items).Include(x => x.ShippingAddress).FirstOrDefaultAsync(x => x.Id == id, ct);
+        var o = await LoadAsync(id, ct);
         if (o == null) return null;
         if (!isAdmin && o.UserId != userId) return null;
-        return Map(o);
+        var dto = Map(o);
+        if (isAdmin)
+        {
+            var c = await _db.Users.AsNoTracking().Where(u => u.Id == o.UserId).Select(u => new { u.Email, Name = (u.FirstName + " " + u.LastName).Trim() }).FirstOrDefaultAsync(ct);
+            if (c != null) { dto.CustomerEmail = c.Email; dto.CustomerName = string.IsNullOrEmpty(c.Name) ? c.Email : c.Name; }
+        }
+        return dto;
     }
 
-    public async Task<PagedResult<OrderDto>> GetAllAsync(int page, int pageSize, CancellationToken ct = default)
+    public async Task<PagedResult<OrderDto>> GetAllAsync(int page, int pageSize, OrderStatus? status = null, string? search = null, CancellationToken ct = default)
     {
-        var (items, total) = await _orders.GetAllAsync(page, pageSize, null, ct);
-        return new PagedResult<OrderDto> { Items = items.Select(Map).ToList(), Page = page, PageSize = pageSize, TotalCount = total };
+        var q = _db.Orders.AsNoTracking().Include(o => o.Items).Include(o => o.ShippingAddress).Where(o => !o.IsDeleted);
+        if (status.HasValue) q = q.Where(o => o.Status == status.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().ToLower();
+            var userIds = _db.Users.Where(u => (u.Email != null && u.Email.ToLower().Contains(s)) || (u.FirstName + " " + u.LastName).ToLower().Contains(s)).Select(u => u.Id);
+            q = q.Where(o => o.OrderNumber.ToLower().Contains(s) || userIds.Contains(o.UserId));
+        }
+        var total = await q.CountAsync(ct);
+        var items = await q.OrderByDescending(o => o.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var ids = items.Select(o => o.UserId).Distinct().ToList();
+        var customers = await _db.Users.AsNoTracking().Where(u => ids.Contains(u.Id))
+            .Select(u => new { u.Id, u.Email, Name = (u.FirstName + " " + u.LastName).Trim() }).ToDictionaryAsync(u => u.Id, ct);
+        var dtos = items.Select(o =>
+        {
+            var dto = Map(o);
+            if (customers.TryGetValue(o.UserId, out var c)) { dto.CustomerEmail = c.Email; dto.CustomerName = string.IsNullOrEmpty(c.Name) ? c.Email : c.Name; }
+            return dto;
+        }).ToList();
+        return new PagedResult<OrderDto> { Items = dtos, Page = page, PageSize = pageSize, TotalCount = total };
     }
 
-    public async Task<OrderDto?> UpdateStatusAsync(Guid id, UpdateOrderStatusRequest request, CancellationToken ct = default)
+    public async Task<Dictionary<string, int>> GetStatusCountsAsync(CancellationToken ct = default)
     {
-        var o = await _orders.GetByIdAsync(id, ct);
+        var counts = await _db.Orders.Where(o => !o.IsDeleted).GroupBy(o => o.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+        var result = Enum.GetValues<OrderStatus>().ToDictionary(s => s.ToString(), s => counts.FirstOrDefault(c => c.Key == s)?.Count ?? 0);
+        result["All"] = counts.Sum(c => c.Count);
+        return result;
+    }
+
+    public Task<OrderDto?> UpdateStatusAsync(Guid id, UpdateOrderStatusRequest request, CancellationToken ct = default)
+        => _db.Database.CreateExecutionStrategy().ExecuteAsync(() => { _db.ChangeTracker.Clear(); return UpdateStatusCoreAsync(id, request, ct); });
+
+    private async Task<OrderDto?> UpdateStatusCoreAsync(Guid id, UpdateOrderStatusRequest request, CancellationToken ct)
+    {
+        var o = await _orders.Query().Include(x => x.Items).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (o == null) return null;
+        var wasClosed = o.Status is OrderStatus.Cancelled or OrderStatus.Refunded;
+        var isClosing = request.Status is OrderStatus.Cancelled or OrderStatus.Refunded;
+        if (wasClosed && !isClosing)
+            throw new InvalidOperationException("A cancelled or refunded order can't be reopened.");
+
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        if (!wasClosed && isClosing)
+        {
+            // Return the reserved stock when an order is cancelled or refunded.
+            foreach (var item in o.Items)
+            {
+                var quantity = item.Quantity;
+                await _db.Products.Where(p => p.Id == item.ProductId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.StockQuantity, p => p.StockQuantity + quantity), ct);
+            }
+        }
         o.Status = request.Status;
         if (request.PaymentStatus.HasValue) o.PaymentStatus = request.PaymentStatus.Value;
         o.UpdatedAt = DateTime.UtcNow;
-        _orders.Update(o);
         await _uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return await GetByIdAsync(id, null, true, ct);
     }
 }

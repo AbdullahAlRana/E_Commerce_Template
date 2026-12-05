@@ -1,4 +1,4 @@
-export interface UserInfo { id: string; email: string; firstName: string; lastName: string; phone?: string; roles: string[]; }
+export interface UserInfo { id: string; email: string; firstName: string; lastName: string; phone?: string; phoneNumberConfirmed: boolean; roles: string[]; }
 export interface AuthResponse { accessToken: string; refreshToken: string; expiresAt: string; user: UserInfo; }
 export interface Category { id: string; name: string; description?: string; imageUrl?: string; parentCategoryId?: string; isActive: boolean; productCount: number; }
 export interface Brand { id: string; name: string; description?: string; logoUrl?: string; isActive: boolean; }

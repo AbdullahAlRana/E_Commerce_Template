@@ -9,7 +9,9 @@ export class ProductService {
   private base = `${environment.apiUrl}/products`;
   constructor(private http: HttpClient) {}
   getAll(params: any = {}): Observable<PagedResult<Product>> {
-    return this.http.get<PagedResult<Product>>(this.base, { params });
+    // Drop unset filters: HttpClient would otherwise send them as the string "undefined".
+    const cleaned = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+    return this.http.get<PagedResult<Product>>(this.base, { params: cleaned as any });
   }
   get(id: string): Observable<Product> { return this.http.get<Product>(`${this.base}/${id}`); }
   create(data: any): Observable<Product> { return this.http.post<Product>(this.base, data); }

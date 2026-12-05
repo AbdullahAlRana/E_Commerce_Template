@@ -1,21 +1,60 @@
-<header class="bg-white shadow sticky top-0 z-10">
-  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-    <a routerLink="/" class="text-2xl font-bold text-blue-600">E-Shop</a>
-    <nav class="flex items-center gap-4 text-sm">
-      <a routerLink="/products" class="hover:text-blue-600">Products</a>
-      <a routerLink="/cart" class="hover:text-blue-600">Cart</a>
-      @if (auth.user()) {
-        <a routerLink="/orders" class="hover:text-blue-600">Orders</a>
-        <a routerLink="/wishlist" class="hover:text-blue-600">Wishlist</a>
-        @if (auth.isAdmin) { <a routerLink="/admin" class="hover:text-blue-600">Admin</a> }
-        <button (click)="auth.logout()" class="text-red-600">Logout</button>
-      } @else {
-        <a routerLink="/login" class="hover:text-blue-600">Login</a>
-        <a routerLink="/register" class="hover:text-blue-600">Register</a>
-      }
+<div class="app-shell" (document:keydown.escape)="onEscape($event)">
+@if (isStudio) {
+<router-outlet />
+} @else {
+<div class="announcement"><span>Complimentary delivery on orders over $100</span><span class="announcement-note">Thoughtful finds. Delivered with care.</span></div>
+<header class="site-header">
+  <div class="header-main page-width">
+    <a routerLink="/" class="wordmark" aria-label="E-Shop home"><span class="wordmark-mark">e</span><span>everyday<span class="wordmark-accent">.</span></span></a>
+    <nav class="desktop-nav" aria-label="Main navigation">
+      <a routerLink="/products" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Shop all</a>
+      <a routerLink="/products" [queryParams]="{ featured: true }">Featured</a>
+      @if (auth.user()) { <a routerLink="/orders">Orders</a> }
+      @if (auth.isAdmin) { <a routerLink="/admin">Studio</a> }
     </nav>
+    <div class="header-actions">
+      <a class="icon-link account-link" [routerLink]="auth.user() ? '/profile' : '/login'" aria-label="Account"><span class="action-icon">♙</span><span class="action-label">{{ auth.user() ? 'Account' : 'Sign in' }}</span></a>
+      @if (auth.user()) { <button class="icon-link logout-link" (click)="auth.logout()">Sign out</button> }
+      <button class="icon-link bag-link" type="button" (click)="openCart()" aria-label="Open shopping bag"><span class="action-icon">⌑</span><span class="action-label">Bag</span></button>
+    </div>
   </div>
+  <div class="mobile-nav"><a routerLink="/products">Shop</a><a routerLink="/wishlist">Saved</a><button type="button" (click)="openCart()">Bag</button></div>
 </header>
-<main class="max-w-7xl mx-auto px-4 py-6">
-  <router-outlet />
-</main>
+<main class="page-width page-main"><router-outlet /></main>
+<footer class="site-footer"><div class="page-width footer-inner"><a routerLink="/" class="wordmark footer-wordmark"><span class="wordmark-mark">e</span><span>everyday<span class="wordmark-accent">.</span></span></a><p>Good things for everyday living.</p><div><a routerLink="/products">Explore the collection</a><span>© {{ year }} Everyday Shop</span></div></div></footer>
+
+<button class="bag-trigger" type="button" (click)="openCart()" [attr.aria-label]="'Open shopping bag'" aria-haspopup="dialog" [attr.aria-expanded]="cartOpen">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg>
+  @if (cart$ | async; as cart) { @if (cart.totalItems > 0) { <span class="bag-count">{{ cart.totalItems > 99 ? '99+' : cart.totalItems }}</span> } }
+</button>
+
+@if (cartOpen) {
+  <button class="bag-backdrop" type="button" aria-label="Close shopping bag" (click)="closeCart()"></button>
+  <aside class="bag-drawer" role="dialog" aria-modal="true" aria-labelledby="bag-drawer-title" (keydown)="trapFocus($event)">
+    <header class="drawer-head"><div class="drawer-title"><h2 id="bag-drawer-title">Your bag</h2>@if (cart$ | async; as cart) { <span>{{cart.totalItems}} {{cart.totalItems === 1 ? 'item' : 'items'}}</span> }</div><button class="drawer-close" type="button" aria-label="Close shopping bag" (click)="closeCart()">×</button></header>
+    <div class="drawer-promo">Complimentary delivery on orders over $100</div>
+    @if (cartError) { <div class="error-message drawer-error" role="alert"><span>{{cartError}}</span><button type="button" (click)="refreshCart()">Try again</button></div> }
+    @if (cartLoading) {
+      <div class="drawer-loading" role="status">Refreshing your bag…</div>
+    } @else if (cart$ | async; as cart) {
+      @if (cart.items.length) {
+        <div class="drawer-items">
+          @for (item of cart.items; track item.id) {
+            <article class="drawer-item">
+              <a class="drawer-image" [routerLink]="['/products', item.productId]" (click)="closeCart()"><img [src]="item.productImage || 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=240&q=75'" [alt]="item.productName" /></a>
+              <div class="drawer-item-info"><a class="drawer-item-name" [routerLink]="['/products', item.productId]" (click)="closeCart()">{{item.productName}}</a><span class="drawer-price">{{item.unitPrice | currency}}</span><div class="drawer-quantity" [attr.aria-label]="'Quantity ' + item.quantity"><button type="button" [disabled]="item.quantity <= 1" (click)="changeQuantity(item, -1)" [attr.aria-label]="'Decrease quantity of ' + item.productName">−</button><span>{{item.quantity}}</span><button type="button" [disabled]="item.quantity >= item.stockQuantity" (click)="changeQuantity(item, 1)" [attr.aria-label]="'Increase quantity of ' + item.productName">+</button></div></div>
+              <button class="drawer-remove" type="button" (click)="removeItem(item.id)" [attr.aria-label]="'Remove ' + item.productName">×</button>
+            </article>
+          }
+        </div>
+        <footer class="drawer-footer"><div class="drawer-subtotal"><span>Subtotal</span><strong>{{cart.subTotal | currency}}</strong></div><p class="drawer-tax-note">Taxes and delivery are confirmed at checkout.</p><a routerLink="/checkout" class="button-primary drawer-checkout" (click)="closeCart()">Continue to checkout <span>→</span></a><a routerLink="/cart" class="button-secondary drawer-view-cart" (click)="closeCart()">View full bag</a><button class="drawer-clear" type="button" (click)="clearCart()">Clear bag</button></footer>
+      } @else {
+        <div class="drawer-empty"><div><div class="drawer-empty-symbol">⌑</div><h3>Your bag is taking a break</h3><p>Find something lovely and it’ll be waiting here.</p><a routerLink="/products" class="button-primary" (click)="closeCart()">Explore the collection</a></div></div>
+      }
+    } @else {
+      <div class="drawer-empty"><div><div class="drawer-empty-symbol">!</div><h3>Your bag is unavailable</h3><p>We couldn’t connect to your bag right now. Try again in a moment.</p><button type="button" class="button-secondary" (click)="refreshCart()">Try again</button></div></div>
+    }
+  </aside>
+}
+}
+</div>

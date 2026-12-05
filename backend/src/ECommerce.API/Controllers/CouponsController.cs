@@ -36,5 +36,9 @@ public class CouponsController : ControllerBase
 
     [HttpPost("validate")]
     public async Task<IActionResult> Validate(ValidateCouponRequest request, CancellationToken ct = default)
-        => Ok(await _svc.ValidateAsync(request, ct));
+    {
+        // A ValueTuple serialises as {} (System.Text.Json skips fields), so return named properties.
+        var (valid, message, discount) = await _svc.ValidateAsync(request, ct);
+        return Ok(new { valid, message, discount });
+    }
 }

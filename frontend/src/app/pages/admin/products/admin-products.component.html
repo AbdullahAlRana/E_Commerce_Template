@@ -1,0 +1,230 @@
+<section class="page-head">
+  <div class="page-head-meta"><span class="count-pill">{{ total() }} {{ total() === 1 ? 'product' : 'products' }}</span></div>
+  <div class="page-actions">
+    <button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Add product</button>
+  </div>
+</section>
+
+<div class="card card-flush">
+  <div class="toolbar">
+    <label class="search-field">
+      <s-icon name="search" [size]="16" />
+      <input type="search" placeholder="Search by name, SKU or description" [ngModel]="search()" (ngModelChange)="onSearch($event)" aria-label="Search products" />
+    </label>
+    <select class="input" [ngModel]="categoryId()" (ngModelChange)="setFilter(() => categoryId.set($event))" aria-label="Category">
+      <option value="">All categories</option>
+      @for (c of categories(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+    </select>
+    <select class="input" [ngModel]="status()" (ngModelChange)="setFilter(() => status.set($event))" aria-label="Visibility">
+      <option value="">Any visibility</option><option value="true">Live</option><option value="false">Hidden</option>
+    </select>
+    <select class="input" [ngModel]="stock()" (ngModelChange)="setFilter(() => stock.set($event))" aria-label="Stock">
+      <option value="">Any stock</option><option value="in">In stock</option><option value="low">Low stock</option><option value="out">Out of stock</option>
+    </select>
+    <select class="input" [ngModel]="sort()" (ngModelChange)="setFilter(() => sort.set($event))" aria-label="Sort">
+      @for (s of sorts; track s.value) { <option [value]="s.value">{{ s.label }}</option> }
+    </select>
+    @if (hasFilters()) { <button type="button" class="btn btn-ghost btn-sm" (click)="clearFilters()"><s-icon name="close" [size]="14" />Clear</button> }
+  </div>
+
+  @if (selected().size) {
+    <div class="bulkbar">
+      <span><strong>{{ selected().size }}</strong> selected</span>
+      <button type="button" class="btn btn-sm btn-ghost" (click)="bulk('activate')"><s-icon name="eye" [size]="15" />Publish</button>
+      <button type="button" class="btn btn-sm btn-ghost" (click)="bulk('deactivate')"><s-icon name="ban" [size]="15" />Hide</button>
+      <button type="button" class="btn btn-sm btn-ghost danger" (click)="bulk('delete')"><s-icon name="trash" [size]="15" />Delete</button>
+      <button type="button" class="btn btn-sm btn-ghost" (click)="clearSelection()">Clear selection</button>
+    </div>
+  }
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th class="col-check"><input type="checkbox" class="check" [checked]="allSelected()" (change)="toggleAll()" aria-label="Select all on this page" /></th>
+          <th>Product</th><th>Category</th><th class="num">Price</th><th>Inventory</th><th>Visibility</th><th class="center">Featured</th><th class="col-actions"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @if (loading() && !items().length) {
+          @for (i of [1,2,3,4,5]; track i) { <tr><td colspan="8"><div class="skeleton sk-row"></div></td></tr> }
+        } @else {
+          @for (p of items(); track p.id) {
+            <tr [class.is-selected]="selected().has(p.id)" [class.is-dim]="!p.isActive">
+              <td class="col-check"><input type="checkbox" class="check" [checked]="selected().has(p.id)" (change)="toggleOne(p.id)" [attr.aria-label]="'Select ' + p.name" /></td>
+              <td>
+                <button type="button" class="cell-product" (click)="openEdit(p)">
+                  <span class="thumb">@if (p.primaryImageUrl) { <img [src]="p.primaryImageUrl" alt="" loading="lazy" /> } @else { <s-icon name="image" /> }</span>
+                  <span><strong>{{ p.name }}</strong><span class="sub mono">{{ p.sku }}</span></span>
+                </button>
+              </td>
+              <td>{{ p.categoryName || '—' }}@if (p.brandName) { <div class="sub">{{ p.brandName }}</div> }</td>
+              <td class="num">
+                <strong>{{ p.effectivePrice | currency }}</strong>
+                @if (p.discountPrice && p.discountPrice < p.price) { <div class="sub strike">{{ p.price | currency }}</div> }
+              </td>
+              <td><span class="badge" [class]="'badge badge-' + stockTone(p.stockQuantity).tone">{{ stockTone(p.stockQuantity).label }}</span></td>
+              <td>
+                <button type="button" class="switch" role="switch" [attr.aria-checked]="p.isActive" [disabled]="busyIds().has(p.id)" (click)="quickToggle(p, 'isActive')" [attr.aria-label]="(p.isActive ? 'Hide ' : 'Publish ') + p.name">
+                  <span class="switch-knob"></span>
+                </button>
+                <span class="switch-label">{{ p.isActive ? 'Live' : 'Hidden' }}</span>
+              </td>
+              <td class="center">
+                <button type="button" class="star" [class.on]="p.isFeatured" [disabled]="busyIds().has(p.id)" (click)="quickToggle(p, 'isFeatured')" [attr.aria-pressed]="p.isFeatured" [attr.aria-label]="(p.isFeatured ? 'Unfeature ' : 'Feature ') + p.name"><s-icon name="star" [size]="17" /></button>
+              </td>
+              <td class="col-actions">
+                <div class="row-actions">
+                  <button type="button" class="icon-btn" title="Edit" aria-label="Edit" (click)="openEdit(p)"><s-icon name="edit" [size]="16" /></button>
+                  <button type="button" class="icon-btn" title="Duplicate" aria-label="Duplicate" (click)="duplicate(p)"><s-icon name="copy" [size]="16" /></button>
+                  <a class="icon-btn" title="View in store" aria-label="View in store" [href]="storeLink(p)" target="_blank" rel="noopener"><s-icon name="eye" [size]="16" /></a>
+                  <button type="button" class="icon-btn danger" title="Delete" aria-label="Delete" (click)="remove(p)"><s-icon name="trash" [size]="16" /></button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8">
+              <div class="empty">
+                <div class="empty-icon"><s-icon name="box" [size]="22" /></div>
+                @if (hasFilters()) {
+                  <h3>No products match these filters</h3><p>Try a different search or clear the filters.</p>
+                  <button type="button" class="btn btn-ghost" (click)="clearFilters()">Clear filters</button>
+                } @else {
+                  <h3>Add your first product</h3><p>Products you add appear in the store as soon as they’re live.</p>
+                  <button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Add product</button>
+                }
+              </div>
+            </td></tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+  <studio-pagination [page]="page()" [pageSize]="pageSize()" [total]="total()" (pageChange)="goTo($event)" (pageSizeChange)="setPageSize($event)" />
+</div>
+
+<studio-drawer [open]="drawerOpen()" [wide]="true" [eyebrow]="editing() ? 'Edit product' : 'New product'" [title]="form().name || (editing() ? editing()!.name : 'Untitled product')" (closed)="closeDrawer()">
+  <form class="form" (ngSubmit)="save()" novalidate>
+    <section class="form-section">
+      <h3>Basics</h3>
+      <div class="field" [class.invalid]="submitted() && errors()['name']">
+        <label for="p-name">Name</label>
+        <input id="p-name" class="input" name="name" [ngModel]="form().name" (ngModelChange)="patch({ name: $event })" placeholder="e.g. Linen throw blanket" maxlength="200" />
+        @if (submitted() && errors()['name']) { <span class="field-error">{{ errors()['name'] }}</span> }
+      </div>
+      <div class="field">
+        <label for="p-desc">Description <span class="optional">Optional</span></label>
+        <textarea id="p-desc" class="input" rows="4" name="description" [ngModel]="form().description" (ngModelChange)="patch({ description: $event })" placeholder="What makes it special? Materials, size, care…"></textarea>
+        <span class="field-hint">{{ form().description.length }} characters</span>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <div class="form-section-head"><h3>Media</h3><span class="muted">First image is the cover. Drag order with the arrows.</span></div>
+      <div class="media-grid">
+        @for (img of form().images; track img; let i = $index) {
+          <figure class="media-item" [class.primary]="i === 0">
+            <img [src]="img" alt="" />
+            @if (i === 0) { <span class="media-badge">Cover</span> }
+            <div class="media-actions">
+              <button type="button" class="icon-btn" aria-label="Move left" [disabled]="i === 0" (click)="moveImage(i, -1)"><s-icon name="chevronLeft" [size]="15" /></button>
+              @if (i !== 0) { <button type="button" class="icon-btn" aria-label="Make cover" title="Make cover" (click)="makePrimary(i)"><s-icon name="star" [size]="15" /></button> }
+              <button type="button" class="icon-btn" aria-label="Move right" [disabled]="i === form().images.length - 1" (click)="moveImage(i, 1)"><s-icon name="chevronRight" [size]="15" /></button>
+              <button type="button" class="icon-btn danger" aria-label="Remove image" (click)="removeImage(i)"><s-icon name="trash" [size]="15" /></button>
+            </div>
+          </figure>
+        }
+        <label class="media-drop" [class.busy]="uploading()">
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple (change)="onFiles($any($event.target))" [disabled]="uploading()" />
+          <s-icon [name]="uploading() ? 'refresh' : 'upload'" [size]="20" />
+          <span>{{ uploading() ? 'Uploading…' : 'Upload images' }}</span>
+          <small>JPG, PNG, WEBP · up to 5 MB</small>
+        </label>
+      </div>
+      <div class="inline-add">
+        <input class="input" name="imageUrl" [(ngModel)]="imageUrl" placeholder="…or paste an image URL" (keydown.enter)="$event.preventDefault(); addImageUrl()" />
+        <button type="button" class="btn btn-ghost" (click)="addImageUrl()" [disabled]="!imageUrl.trim()"><s-icon name="link" [size]="15" />Add</button>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <h3>Pricing</h3>
+      <div class="field-row">
+        <div class="field" [class.invalid]="submitted() && errors()['price']">
+          <label for="p-price">Price</label>
+          <div class="input-affix"><span>$</span><input id="p-price" type="number" min="0" step="0.01" class="input" name="price" [ngModel]="form().price" (ngModelChange)="patch({ price: num($event) })" placeholder="0.00" /></div>
+          @if (submitted() && errors()['price']) { <span class="field-error">{{ errors()['price'] }}</span> }
+        </div>
+        <div class="field" [class.invalid]="errors()['discountPrice']">
+          <label for="p-sale">Sale price <span class="optional">Optional</span></label>
+          <div class="input-affix"><span>$</span><input id="p-sale" type="number" min="0" step="0.01" class="input" name="discountPrice" [ngModel]="form().discountPrice" (ngModelChange)="patch({ discountPrice: num($event) })" placeholder="—" /></div>
+          @if (errors()['discountPrice']) { <span class="field-error">{{ errors()['discountPrice'] }}</span> }
+          @else if (saving$() > 0) { <span class="field-hint success">Customers save {{ saving$() }}%</span> }
+        </div>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <h3>Inventory</h3>
+      <div class="field-row">
+        <div class="field" [class.invalid]="submitted() && errors()['sku']">
+          <label for="p-sku">SKU</label>
+          <input id="p-sku" class="input mono" name="sku" [ngModel]="form().sku" (ngModelChange)="patch({ sku: $event.toUpperCase() })" placeholder="e.g. HOME-THROW-01" maxlength="64" />
+          @if (submitted() && errors()['sku']) { <span class="field-error">{{ errors()['sku'] }}</span> }
+        </div>
+        <div class="field" [class.invalid]="submitted() && errors()['stockQuantity']">
+          <label for="p-stock">Quantity in stock</label>
+          <div class="stepper">
+            <button type="button" class="icon-btn" aria-label="Decrease" (click)="patch({ stockQuantity: Math.max(0, (form().stockQuantity ?? 0) - 1) })"><s-icon name="arrowDown" [size]="14" /></button>
+            <input id="p-stock" type="number" min="0" step="1" class="input" name="stockQuantity" [ngModel]="form().stockQuantity" (ngModelChange)="patch({ stockQuantity: num($event) })" />
+            <button type="button" class="icon-btn" aria-label="Increase" (click)="patch({ stockQuantity: (form().stockQuantity ?? 0) + 1 })"><s-icon name="arrowUp" [size]="14" /></button>
+          </div>
+          @if (submitted() && errors()['stockQuantity']) { <span class="field-error">{{ errors()['stockQuantity'] }}</span> }
+          @else if ((form().stockQuantity ?? 0) <= 5) { <span class="field-hint warning">{{ (form().stockQuantity ?? 0) === 0 ? 'Shows as out of stock' : 'Counts as low stock' }}</span> }
+        </div>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <h3>Organization</h3>
+      <div class="field-row">
+        <div class="field" [class.invalid]="submitted() && errors()['categoryId']">
+          <label for="p-cat">Category</label>
+          <select id="p-cat" class="input" name="categoryId" [ngModel]="form().categoryId" (ngModelChange)="patch({ categoryId: $event })">
+            <option value="" disabled>Choose a category</option>
+            @for (c of categories(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+          </select>
+          @if (submitted() && errors()['categoryId']) { <span class="field-error">{{ errors()['categoryId'] }}</span> }
+        </div>
+        <div class="field">
+          <label for="p-brand">Brand <span class="optional">Optional</span></label>
+          <select id="p-brand" class="input" name="brandId" [ngModel]="form().brandId" (ngModelChange)="patch({ brandId: $event })">
+            <option value="">No brand</option>
+            @for (b of brands(); track b.id) { <option [value]="b.id">{{ b.name }}</option> }
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <h3>Visibility</h3>
+      <label class="toggle-row">
+        <span><strong>Live in the store</strong><small>Hidden products can’t be found or bought.</small></span>
+        <button type="button" class="switch" role="switch" [attr.aria-checked]="form().isActive" (click)="patch({ isActive: !form().isActive })"><span class="switch-knob"></span></button>
+      </label>
+      <label class="toggle-row">
+        <span><strong>Featured</strong><small>Shown on the home page and in the Featured collection.</small></span>
+        <button type="button" class="switch" role="switch" [attr.aria-checked]="form().isFeatured" (click)="patch({ isFeatured: !form().isFeatured })"><span class="switch-knob"></span></button>
+      </label>
+    </section>
+  </form>
+
+  <div drawer-footer class="drawer-actions">
+    <button type="button" class="btn btn-ghost" (click)="closeDrawer()">Cancel</button>
+    <span class="spacer"></span>
+    @if (!editing()) { <button type="button" class="btn btn-ghost" (click)="save(false)" [disabled]="saving()">Save as hidden</button> }
+    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving()">
+      @if (saving()) { <span class="spinner"></span>Saving… } @else { <s-icon name="check" [size]="16" />{{ editing() ? 'Save changes' : 'Create product' }} }
+    </button>
+  </div>
+</studio-drawer>

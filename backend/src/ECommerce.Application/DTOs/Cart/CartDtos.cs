@@ -30,3 +30,14 @@ public class UpdateCartItemRequest
 {
     public int Quantity { get; set; }
 }
+
+public class MergeCartRequest
+{
+    public List<GuestCartItemRequest> Items { get; set; } = new();
+}
+
+public class GuestCartItemRequest
+{
+    public Guid ProductId { get; set; }
+    public int Quantity { get; set; }
+}

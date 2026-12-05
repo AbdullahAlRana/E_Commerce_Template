@@ -1,0 +1,69 @@
+<section class="page-head">
+  <div class="page-head-meta"><span class="count-pill">{{ total() }} {{ total() === 1 ? 'account' : 'accounts' }}</span></div>
+</section>
+
+<div class="card card-flush">
+  <div class="toolbar">
+    <label class="search-field">
+      <s-icon name="search" [size]="16" />
+      <input type="search" placeholder="Search by name, email or phone" [ngModel]="search()" (ngModelChange)="onSearch($event)" aria-label="Search customers" />
+    </label>
+    <select class="input" [ngModel]="role()" (ngModelChange)="role.set($event)" aria-label="Role">
+      <option value="">All roles</option><option value="Admin">Admins</option><option value="Customer">Customers</option>
+    </select>
+    <select class="input" [ngModel]="status()" (ngModelChange)="status.set($event)" aria-label="Status">
+      <option value="">Any status</option><option value="active">Active</option><option value="inactive">Deactivated</option>
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Joined</th><th>Status</th><th class="col-actions"></th></tr></thead>
+      <tbody>
+        @if (loading() && !items().length) {
+          @for (i of [1,2,3,4]; track i) { <tr><td colspan="6"><div class="skeleton sk-row"></div></td></tr> }
+        } @else {
+          @for (u of visible(); track u.id) {
+            <tr [class.is-dim]="!u.isActive">
+              <td>
+                <div class="cell-person">
+                  <span class="avatar" [class.avatar-admin]="isAdmin(u)">{{ initials(name(u)) }}</span>
+                  <span><strong>{{ name(u) }}@if (u.id === meId) { <span class="badge badge-neutral you">You</span> }</strong>
+                    <button type="button" class="sub link-plain" (click)="copy(u.email)" title="Copy email">{{ u.email }}</button></span>
+                </div>
+              </td>
+              <td>{{ u.phone || '—' }}</td>
+              <td>@if (isAdmin(u)) { <span class="badge badge-brand"><s-icon name="shield" [size]="12" />Admin</span> } @else { <span class="badge badge-neutral">Customer</span> }</td>
+              <td>{{ u.createdAt | date:'MMM d, y' }}</td>
+              <td><span class="badge badge-dot" [class.badge-success]="u.isActive" [class.badge-danger]="!u.isActive">{{ u.isActive ? 'Active' : 'Deactivated' }}</span></td>
+              <td class="col-actions">
+                <div class="menu-anchor">
+                  <button type="button" class="icon-btn" aria-haspopup="menu" [attr.aria-expanded]="menuFor() === u.id" [attr.aria-label]="'Actions for ' + name(u)" [disabled]="busy() === u.id" (click)="toggleMenu(u.id, $event)">
+                    @if (busy() === u.id) { <span class="spinner dark"></span> } @else { <s-icon name="more" [size]="18" /> }
+                  </button>
+                  @if (menuFor() === u.id) {
+                    <div class="menu menu-right" role="menu" (click)="$event.stopPropagation()">
+                      <a role="menuitem" class="menu-item" [href]="'mailto:' + u.email"><s-icon name="link" [size]="15" />Email customer</a>
+                      @if (u.id !== meId) {
+                        @if (isAdmin(u)) { <button role="menuitem" type="button" class="menu-item" (click)="setAdmin(u, false)"><s-icon name="shield" [size]="15" />Remove admin access</button> }
+                        @else { <button role="menuitem" type="button" class="menu-item" (click)="setAdmin(u, true)"><s-icon name="shield" [size]="15" />Make admin</button> }
+                        @if (u.isActive) { <button role="menuitem" type="button" class="menu-item danger" (click)="setActive(u, false)"><s-icon name="ban" [size]="15" />Deactivate account</button> }
+                        @else { <button role="menuitem" type="button" class="menu-item" (click)="setActive(u, true)"><s-icon name="check" [size]="15" />Reactivate account</button> }
+                      } @else { <span class="menu-note">You can’t change your own access.</span> }
+                    </div>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6"><div class="empty">
+              <div class="empty-icon"><s-icon name="users" [size]="22" /></div>
+              <h3>{{ search() || role() || status() ? 'No accounts match' : 'No customers yet' }}</h3>
+              <p>{{ search() || role() || status() ? 'Try a different search or filter.' : 'Accounts appear here when people sign up.' }}</p>
+            </div></td></tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+  <studio-pagination [page]="page()" [pageSize]="pageSize()" [total]="total()" (pageChange)="goTo($event)" (pageSizeChange)="setPageSize($event)" />
+</div>

@@ -1,48 +1,95 @@
-import { Component, OnInit } from '@angular/core';
-import { BrandService } from '../../../core/services/brand.service';
-import { Brand } from '../../../core/models';
-import { NgFor, NgIf } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { BrandService } from '../../../core/services/brand.service';
+import { UploadService } from '../../../core/services/upload.service';
+import { Brand } from '../../../core/models';
+import { IconComponent } from '../ui/icon.component';
+import { DrawerComponent } from '../ui/drawer.component';
+import { ConfirmService, ToastService } from '../ui/feedback';
+
+interface BrandForm { name: string; description: string; logoUrl: string; isActive: boolean; }
+const empty = (): BrandForm => ({ name: '', description: '', logoUrl: '', isActive: true });
 
 @Component({
   selector: 'app-admin-brands',
   standalone: true,
-  imports: [NgFor, NgIf, FormsModule],
-  template: `
-  <h1 class="text-2xl font-bold mb-4">Brands</h1>
-  <div class="bg-white p-4 rounded shadow mb-4 max-w-md">
-    <input [(ngModel)]="form.name" placeholder="Name" class="border rounded px-3 py-2 w-full mb-2" />
-    <input [(ngModel)]="form.description" placeholder="Description" class="border rounded px-3 py-2 w-full mb-2" />
-    <input [(ngModel)]="form.logoUrl" placeholder="Logo URL" class="border rounded px-3 py-2 w-full mb-2" />
-    <button (click)="save()" class="bg-blue-600 text-white px-4 py-2 rounded">{{editing?'Update':'Create'}}</button>
-    <button *ngIf="editing" (click)="cancel()" class="ml-2 px-4 py-2 border rounded">Cancel</button>
-  </div>
-  <table class="w-full bg-white rounded shadow">
-    <thead><tr class="border-b"><th class="p-2 text-left">Name</th><th class="p-2">Actions</th></tr></thead>
-    <tbody>
-      <tr *ngFor="let b of items" class="border-b">
-        <td class="p-2">{{b.name}}</td>
-        <td class="p-2 text-center">
-          <button (click)="edit(b)" class="text-blue-600 mr-2">Edit</button>
-          <button (click)="del(b.id)" class="text-red-600">Delete</button>
-        </td>
-      </tr>
-    </tbody>
-  </table>
-  `
+  imports: [FormsModule, IconComponent, DrawerComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './admin-brands.component.html'
 })
 export class AdminBrandsComponent implements OnInit {
-  items: Brand[] = [];
-  form: any = { name: '', description: '', logoUrl: '' };
-  editing: string | null = null;
-  constructor(private svc: BrandService) {}
+  private svc = inject(BrandService);
+  private upload = inject(UploadService);
+  private toast = inject(ToastService);
+  private confirm = inject(ConfirmService);
+
+  items = signal<Brand[]>([]);
+  loading = signal(true);
+  search = signal('');
+  status = signal<'' | 'active' | 'hidden'>('');
+  filtered = computed(() => {
+    const q = this.search().trim().toLowerCase(), s = this.status();
+    return this.items().filter(b => (!q || b.name.toLowerCase().includes(q) || (b.description ?? '').toLowerCase().includes(q)) && (!s || (s === 'active') === b.isActive));
+  });
+
+  drawerOpen = signal(false);
+  editing = signal<Brand | null>(null);
+  form = signal<BrandForm>(empty());
+  private snapshot = '';
+  submitted = signal(false);
+  saving = signal(false);
+  uploading = signal(false);
+  nameError = computed(() => !this.form().name.trim() ? 'Give the brand a name.' : this.items().some(b => b.name.trim().toLowerCase() === this.form().name.trim().toLowerCase() && b.id !== this.editing()?.id) ? 'Another brand already uses this name.' : '');
+
   ngOnInit() { this.load(); }
-  load() { this.svc.getAll({ pageSize: 100 }).subscribe(r => this.items = r.items); }
-  save() {
-    if (this.editing) this.svc.update(this.editing, this.form).subscribe(() => { this.load(); this.cancel(); });
-    else this.svc.create(this.form).subscribe(() => { this.load(); this.form = { name:'', description:'', logoUrl:'' }; });
+  load() {
+    this.loading.set(true);
+    this.svc.getAll({ pageSize: 100 }).subscribe({
+      next: r => { this.items.set([...r.items].sort((a, b) => a.name.localeCompare(b.name))); this.loading.set(false); },
+      error: err => { this.loading.set(false); this.toast.error(err, 'Brands could not be loaded.'); }
+    });
   }
-  edit(b: Brand) { this.editing = b.id; this.form = { name: b.name, description: b.description, logoUrl: b.logoUrl }; }
-  cancel() { this.editing = null; this.form = { name:'', description:'', logoUrl:'' }; }
-  del(id: string) { if (confirm('Delete?')) this.svc.delete(id).subscribe(() => this.load()); }
+
+  openCreate() { this.editing.set(null); this.setForm(empty()); this.drawerOpen.set(true); }
+  openEdit(b: Brand) { this.editing.set(b); this.setForm({ name: b.name, description: b.description ?? '', logoUrl: b.logoUrl ?? '', isActive: b.isActive }); this.drawerOpen.set(true); }
+  private setForm(f: BrandForm) { this.form.set(f); this.snapshot = JSON.stringify(f); this.submitted.set(false); }
+  patch(change: Partial<BrandForm>) { this.form.update(f => ({ ...f, ...change })); }
+  async closeDrawer() {
+    if (JSON.stringify(this.form()) !== this.snapshot && !await this.confirm.ask({ title: 'Discard changes?', message: 'You have unsaved changes to this brand.', confirmLabel: 'Discard', danger: true })) return;
+    this.drawerOpen.set(false);
+  }
+
+  save() {
+    this.submitted.set(true);
+    if (this.nameError()) return;
+    const f = this.form(), edit = this.editing();
+    const body = { name: f.name.trim(), description: f.description.trim() || null, logoUrl: f.logoUrl.trim() || null, isActive: f.isActive };
+    this.saving.set(true);
+    (edit ? this.svc.update(edit.id, body) : this.svc.create(body)).subscribe({
+      next: b => { this.saving.set(false); this.snapshot = JSON.stringify(this.form()); this.drawerOpen.set(false); this.toast.success(`${b.name} ${edit ? 'saved' : 'created'}.`); this.load(); },
+      error: err => { this.saving.set(false); this.toast.error(err, 'The brand could not be saved.'); }
+    });
+  }
+
+  toggleActive(b: Brand) {
+    this.svc.update(b.id, { name: b.name, description: b.description ?? null, logoUrl: b.logoUrl ?? null, isActive: !b.isActive }).subscribe({
+      next: () => { this.items.update(list => list.map(x => x.id === b.id ? { ...x, isActive: !b.isActive } : x)); this.toast.success(`${b.name} is now ${!b.isActive ? 'active' : 'hidden'}.`); },
+      error: err => this.toast.error(err)
+    });
+  }
+
+  async remove(b: Brand) {
+    if (!await this.confirm.ask({ title: `Delete “${b.name}”?`, message: 'Products from this brand will keep their details but lose the brand label.', confirmLabel: 'Delete brand', danger: true })) return;
+    this.svc.delete(b.id).subscribe({ next: () => { this.toast.success(`${b.name} deleted.`); this.load(); }, error: err => this.toast.error(err, 'The brand could not be deleted.') });
+  }
+
+  onFile(input: HTMLInputElement) {
+    const file = input.files?.[0]; input.value = '';
+    if (!file) return;
+    this.uploading.set(true);
+    this.upload.image(file).subscribe({
+      next: url => { this.patch({ logoUrl: url }); this.uploading.set(false); },
+      error: err => { this.uploading.set(false); this.toast.error(err, 'The logo could not be uploaded.'); }
+    });
+  }
 }

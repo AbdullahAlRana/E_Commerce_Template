@@ -1,0 +1,132 @@
+<section class="page-head">
+  <div>
+    <h2 class="page-greeting">{{ greeting }}@if (firstName) {<span>, {{ firstName }}</span>}</h2>
+    <p class="muted">Here’s what’s happening in your store.</p>
+  </div>
+  <div class="page-actions">
+    <button type="button" class="btn btn-ghost" (click)="load()" [disabled]="loading()"><s-icon name="refresh" [size]="16" />Refresh</button>
+    <a routerLink="/admin/products" [queryParams]="{ new: 1 }" class="btn btn-primary"><s-icon name="plus" [size]="16" />Add product</a>
+  </div>
+</section>
+
+@if (failed() && !stats()) {
+  <div class="card empty">
+    <div class="empty-icon danger"><s-icon name="alert" [size]="22" /></div>
+    <h3>We couldn’t load your dashboard</h3>
+    <p>Check that the API is running, then try again.</p>
+    <button type="button" class="btn btn-primary" (click)="load()">Try again</button>
+  </div>
+} @else {
+  <div class="kpi-grid">
+    @if (loading() && !stats()) {
+      @for (i of [1,2,3,4]; track i) { <div class="card kpi"><div class="skeleton sk-line w40"></div><div class="skeleton sk-big"></div><div class="skeleton sk-line w60"></div></div> }
+    } @else {
+      @for (k of kpis(); track k.label) {
+        <div class="card kpi">
+          <div class="kpi-top"><span class="kpi-label">{{ k.label }}</span><span class="kpi-icon"><s-icon [name]="k.icon" [size]="17" /></span></div>
+          <div class="kpi-value">@if (k.money) { {{ k.value | currency:'USD':'symbol':'1.0-0' }} } @else { {{ k.value | number }} }</div>
+          <div class="kpi-foot">
+            @if (k.trend) { <span class="trend" [class.down]="!k.trend.up"><s-icon [name]="k.trend.up ? 'trendUp' : 'trendDown'" [size]="14" />{{ k.trend.label }}</span><span class="muted">vs previous 30 days</span> }
+            @else { <span class="muted">{{ k.note }}</span> }
+          </div>
+        </div>
+      }
+    }
+  </div>
+
+  <div class="grid-2-1">
+    <div class="card">
+      <div class="card-head">
+        <div><h3>Revenue</h3><p class="muted">Daily, excluding cancelled and refunded orders</p></div>
+        @if (stats(); as s) { <div class="card-head-stat"><strong>{{ s.revenue30 | currency:'USD':'symbol':'1.0-0' }}</strong><span class="muted">{{ s.orders30 }} orders</span></div> }
+      </div>
+      @if (chart(); as c) {
+        <div class="chart-wrap">
+          <svg class="chart" [attr.viewBox]="'0 0 ' + W + ' ' + H" preserveAspectRatio="none" (mousemove)="onChartMove($event)" (mouseleave)="hover.set(null)" role="img" aria-label="Revenue over the last 30 days">
+            <defs><linearGradient id="rev-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--s-brand)" stop-opacity=".28" /><stop offset="100%" stop-color="var(--s-brand)" stop-opacity="0" /></linearGradient></defs>
+            @for (g of c.grid; track $index) { <line class="chart-grid" [attr.x1]="PAD.l" [attr.x2]="W - PAD.r" [attr.y1]="g.y" [attr.y2]="g.y" /> }
+            <path [attr.d]="c.area" fill="url(#rev-fill)" />
+            <path [attr.d]="c.line" class="chart-line" />
+            @if (hovered(); as h) {
+              <line class="chart-cursor" [attr.x1]="h.x" [attr.x2]="h.x" [attr.y1]="PAD.t" [attr.y2]="c.bottom" />
+              <circle class="chart-dot" [attr.cx]="h.x" [attr.cy]="h.y" r="4.5" />
+            }
+          </svg>
+          <div class="chart-y">@for (g of c.grid; track $index) { <span [style.top.%]="g.y / H * 100">{{ compact(g.label) }}</span> }</div>
+          <div class="chart-x">@for (t of c.ticks; track $index) { <span [style.left.%]="t.x / W * 100">{{ t.p.date | date:'MMM d' }}</span> }</div>
+          @if (hovered(); as h) {
+            <div class="chart-tip" [style.left.%]="h.x / W * 100" [style.top.%]="h.y / H * 100">
+              <span>{{ h.p.date | date:'EEE, MMM d' }}</span>
+              <strong>{{ h.p.revenue | currency }}</strong>
+              <span>{{ h.p.orders }} {{ h.p.orders === 1 ? 'order' : 'orders' }}</span>
+            </div>
+          }
+        </div>
+      } @else { <div class="skeleton sk-chart"></div> }
+    </div>
+
+    <div class="card">
+      <div class="card-head"><div><h3>Order status</h3><p class="muted">All orders</p></div></div>
+      @if (donut(); as d) {
+        <div class="donut-wrap">
+          <svg viewBox="0 0 100 100" class="donut" role="img" [attr.aria-label]="d.total + ' orders by status'">
+            <circle cx="50" cy="50" r="42" class="donut-track" />
+            @for (s of d.segments; track s.value) { @if (s.count) { <circle cx="50" cy="50" r="42" [attr.stroke]="s.color" [attr.stroke-dasharray]="s.dash" [attr.stroke-dashoffset]="s.offset" class="donut-seg" /> } }
+          </svg>
+          <div class="donut-center"><strong>{{ d.total }}</strong><span>orders</span></div>
+        </div>
+        <ul class="legend">
+          @for (s of d.segments; track s.value) {
+            <li><a [routerLink]="'/admin/orders'" [queryParams]="{ status: s.value }"><i [style.background]="s.color"></i>{{ s.label }}<span>{{ s.count }}</span></a></li>
+          }
+        </ul>
+      }
+    </div>
+  </div>
+
+  <div class="grid-2-1">
+    <div class="card card-flush">
+      <div class="card-head padded"><div><h3>Recent orders</h3></div><a routerLink="/admin/orders" class="link">View all <s-icon name="chevronRight" [size]="14" /></a></div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th class="num">Total</th></tr></thead>
+          <tbody>
+            @for (o of stats()?.recentOrders ?? []; track o.id) {
+              <tr class="clickable" [routerLink]="'/admin/orders'" [queryParams]="{ open: o.id }">
+                <td><strong>{{ o.orderNumber }}</strong><div class="sub">{{ o.createdAt | date:'MMM d, h:mm a' }}</div></td>
+                <td>{{ o.customer || '—' }}<div class="sub">{{ o.itemCount }} {{ o.itemCount === 1 ? 'item' : 'items' }}</div></td>
+                <td><span class="badge" [class]="'badge badge-' + orderStatus(o.status).tone">{{ orderStatus(o.status).label }}</span></td>
+                <td class="num"><strong>{{ o.total | currency }}</strong></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="4"><div class="empty slim"><p>No orders yet. They’ll appear here as customers check out.</p></div></td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <div class="card-head"><div><h3>Low stock</h3><p class="muted">5 or fewer left</p></div><a routerLink="/admin/products" [queryParams]="{ stock: 'low' }" class="link">Restock <s-icon name="chevronRight" [size]="14" /></a></div>
+        <ul class="mini-list">
+          @for (p of stats()?.lowStockProducts ?? []; track p.id) {
+            <li>
+              <span class="thumb thumb-sm">@if (p.imageUrl) { <img [src]="p.imageUrl" alt="" /> } @else { <s-icon name="image" [size]="15" /> }</span>
+              <span class="mini-main"><strong>{{ p.name }}</strong><span class="sub">{{ p.sku }}</span></span>
+              <span class="badge" [class.badge-danger]="p.stockQuantity <= 0" [class.badge-warning]="p.stockQuantity > 0">{{ p.stockQuantity <= 0 ? 'Out' : p.stockQuantity + ' left' }}</span>
+            </li>
+          } @empty { <li class="mini-empty"><s-icon name="check" [size]="16" />Everything is well stocked.</li> }
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>Top sellers</h3><p class="muted">By units sold</p></div></div>
+        <ul class="bars">
+          @for (p of stats()?.topProducts ?? []; track p.productId) {
+            <li><div class="bar-label"><span>{{ p.productName }}</span><strong>{{ p.quantity }}</strong></div><div class="bar"><i [style.width.%]="p.quantity / topMax() * 100"></i></div></li>
+          } @empty { <li class="mini-empty">Sales will show up here.</li> }
+        </ul>
+      </div>
+    </div>
+  </div>
+}

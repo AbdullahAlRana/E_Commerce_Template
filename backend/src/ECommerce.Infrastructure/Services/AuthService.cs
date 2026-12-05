@@ -1,3 +1,5 @@
+using System.Text.Encodings.Web;
+using System.Text.RegularExpressions;
 using ECommerce.Application.DTOs.Auth;
 using ECommerce.Application.Services.Interfaces;
 using ECommerce.Infrastructure.Identity;
@@ -8,50 +10,219 @@ namespace ECommerce.Infrastructure.Services;
 
 public class AuthService : IAuthService
 {
+    private static readonly Regex E164 = new("^\\+[1-9][0-9]{7,14}$", RegexOptions.Compiled);
     private readonly UserManager<ApplicationUser> _users;
     private readonly SignInManager<ApplicationUser> _signIn;
     private readonly JwtTokenService _jwt;
     private readonly IConfiguration _config;
+    private readonly IEmailSender _emailSender;
+    private readonly ISmsSender _smsSender;
 
-    public AuthService(UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn, JwtTokenService jwt, IConfiguration config)
+    public AuthService(UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn, JwtTokenService jwt,
+        IConfiguration config, IEmailSender emailSender, ISmsSender smsSender)
     {
         _users = users; _signIn = signIn; _jwt = jwt; _config = config;
+        _emailSender = emailSender; _smsSender = smsSender;
     }
 
-    public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
+    public async Task<RegistrationResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
     {
-        var existing = await _users.FindByEmailAsync(request.Email);
-        if (existing != null) throw new InvalidOperationException("Email already registered.");
+        var email = request.Email.Trim();
+        if (await _users.FindByEmailAsync(email) != null) throw new InvalidOperationException("Email already registered.");
+        var phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        if (phone != null && !E164.IsMatch(phone))
+            throw new InvalidOperationException("Enter a phone number with its country calling code, such as +14155552671.");
+        if (phone != null && _users.Users.Any(user => user.PhoneNumber == phone))
+            throw new InvalidOperationException("That phone number is already connected to an account.");
+
         var user = new ApplicationUser
         {
-            UserName = request.Email,
-            Email = request.Email,
-            FirstName = request.FirstName,
-            LastName = request.LastName,
-            PhoneNumber = request.Phone
+            UserName = email,
+            Email = email,
+            EmailConfirmed = false,
+            FirstName = request.FirstName.Trim(),
+            LastName = request.LastName.Trim(),
+            PhoneNumber = phone
         };
         var result = await _users.CreateAsync(user, request.Password);
         if (!result.Succeeded) throw new InvalidOperationException(string.Join("; ", result.Errors.Select(e => e.Description)));
-        await _users.AddToRoleAsync(user, "Customer");
-        return await IssueTokensAsync(user);
+        var roleResult = await _users.AddToRoleAsync(user, "Customer");
+        if (!roleResult.Succeeded)
+        {
+            await _users.DeleteAsync(user);
+            throw new InvalidOperationException("A customer role could not be assigned to this account.");
+        }
+        var returnUrl = IsSafeReturnUrl(request.ReturnUrl) ? request.ReturnUrl! : "/";
+        await SendConfirmationEmailAsync(user, returnUrl, ct);
+        return new RegistrationResponse { Email = email, Message = "Check your inbox for a verification link to finish creating your account." };
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
-        var user = await _users.FindByEmailAsync(request.Email);
-        if (user == null || !user.IsActive) throw new UnauthorizedAccessException("Invalid credentials.");
-        var result = await _signIn.CheckPasswordSignInAsync(user, request.Password, false);
-        if (!result.Succeeded) throw new UnauthorizedAccessException("Invalid credentials.");
+        var user = await _users.FindByEmailAsync(request.Email.Trim());
+        if (user == null || !user.IsActive) throw new UnauthorizedAccessException("Invalid email or password.");
+        var result = await _signIn.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+        if (!result.Succeeded) throw new UnauthorizedAccessException("Invalid email or password.");
+        if (!user.EmailConfirmed) throw new UnauthorizedAccessException("Verify your email address before signing in.");
         return await IssueTokensAsync(user);
+    }
+
+    public async Task<AuthResponse> ExternalLoginAsync(string provider, string providerKey, string email, bool emailVerified, string firstName, string lastName, CancellationToken ct = default)
+    {
+        var user = await _users.FindByLoginAsync(provider, providerKey);
+        if (user == null)
+        {
+            if (string.IsNullOrWhiteSpace(email))
+                throw new UnauthorizedAccessException("This provider did not share an email address. Update your provider settings and try again.");
+            user = await _users.FindByEmailAsync(email);
+            if (user != null)
+                throw new UnauthorizedAccessException("An account with this email already exists. Sign in using your existing method.");
+
+            user = new ApplicationUser
+            {
+                UserName = email,
+                Email = email,
+                EmailConfirmed = emailVerified,
+                FirstName = string.IsNullOrWhiteSpace(firstName) ? "Shopper" : firstName.Trim(),
+                LastName = lastName.Trim()
+            };
+            var createResult = await _users.CreateAsync(user);
+            if (!createResult.Succeeded)
+                throw new InvalidOperationException(string.Join("; ", createResult.Errors.Select(error => error.Description)));
+            var roleResult = await _users.AddToRoleAsync(user, "Customer");
+            if (!roleResult.Succeeded)
+            {
+                await _users.DeleteAsync(user);
+                throw new InvalidOperationException("A customer role could not be assigned to this account.");
+            }
+            var loginResult = await _users.AddLoginAsync(user, new UserLoginInfo(provider, providerKey, provider));
+            if (!loginResult.Succeeded)
+            {
+                await _users.DeleteAsync(user);
+                throw new InvalidOperationException("This provider account could not be connected.");
+            }
+        }
+        if (!user.IsActive) throw new UnauthorizedAccessException("This account is not active.");
+        return await IssueTokensAsync(user);
+    }
+
+    public async Task<AuthResponse> ConfirmEmailAsync(string email, string token, CancellationToken ct = default)
+    {
+        var user = await _users.FindByEmailAsync(email.Trim());
+        if (user == null) throw new InvalidOperationException("This verification link is invalid or expired.");
+        if (user.EmailConfirmed) throw new InvalidOperationException("This verification link is invalid or expired.");
+        var result = await _users.ConfirmEmailAsync(user, token);
+        if (!result.Succeeded) throw new InvalidOperationException("This verification link is invalid or expired.");
+        return await IssueTokensAsync(user);
+    }
+
+    public async Task ResendEmailConfirmationAsync(string email, string? returnUrl, CancellationToken ct = default)
+    {
+        var user = await _users.FindByEmailAsync(email.Trim());
+        if (user != null && !user.EmailConfirmed)
+            await SendConfirmationEmailAsync(user, IsSafeReturnUrl(returnUrl) ? returnUrl! : "/", ct);
+    }
+
+    public async Task ForgotPasswordAsync(string email, CancellationToken ct = default)
+    {
+        var user = await _users.FindByEmailAsync(email.Trim());
+        if (user == null || !user.EmailConfirmed || !user.IsActive) return;
+        var token = await _users.GeneratePasswordResetTokenAsync(user);
+        var link = BuildFrontendLink("/reset-password", ("email", user.Email!), ("token", token));
+        var body = $"<p>We received a request to reset your password.</p><p><a href=\"{HtmlEncoder.Default.Encode(link)}\">Choose a new password</a></p><p>If you didn’t request this, you can ignore this email.</p>";
+        await _emailSender.SendAsync(user.Email!, "Reset your password", body, ct);
+    }
+
+    public async Task ResetPasswordAsync(string email, string token, string newPassword, CancellationToken ct = default)
+    {
+        var user = await _users.FindByEmailAsync(email.Trim());
+        if (user == null || !user.EmailConfirmed) throw new InvalidOperationException("This reset link is invalid or expired.");
+        var result = await _users.ResetPasswordAsync(user, token, newPassword);
+        if (!result.Succeeded) throw new InvalidOperationException(string.Join("; ", result.Errors.Select(e => e.Description)));
+    }
+
+    public async Task SendPhoneLoginCodeAsync(string phoneNumber, CancellationToken ct = default)
+    {
+        ValidateE164(phoneNumber);
+        var user = _users.Users.FirstOrDefault(candidate => candidate.PhoneNumber == phoneNumber && candidate.PhoneNumberConfirmed && candidate.IsActive);
+        if (user == null) return;
+        var code = await _users.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultPhoneProvider);
+        await _smsSender.SendAsync(phoneNumber, $"Your Everyday Shop sign-in code is {code}. It expires shortly. Do not share this code.", ct);
+    }
+
+    public async Task<AuthResponse> LoginWithPhoneAsync(string phoneNumber, string code, CancellationToken ct = default)
+    {
+        ValidateE164(phoneNumber);
+        var user = _users.Users.FirstOrDefault(candidate => candidate.PhoneNumber == phoneNumber && candidate.PhoneNumberConfirmed && candidate.IsActive);
+        if (user == null || !await _users.VerifyTwoFactorTokenAsync(user, TokenOptions.DefaultPhoneProvider, code))
+            throw new UnauthorizedAccessException("The phone number or code is invalid or expired.");
+        return await IssueTokensAsync(user);
+    }
+
+    public async Task SendPhoneVerificationCodeAsync(string userId, string phoneNumber, CancellationToken ct = default)
+    {
+        ValidateE164(phoneNumber);
+        var user = await _users.FindByIdAsync(userId);
+        if (user == null || user.PhoneNumber != phoneNumber) throw new InvalidOperationException("That phone number is not on your account.");
+        if (user.PhoneNumberConfirmed) throw new InvalidOperationException("This phone number is already verified.");
+        if (_users.Users.Any(candidate => candidate.Id != userId && candidate.PhoneNumber == phoneNumber))
+            throw new InvalidOperationException("That phone number is already connected to an account.");
+        var confirmed = user.PhoneNumberConfirmed;
+        user.PhoneNumberConfirmed = true;
+        string code;
+        try { code = await _users.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultPhoneProvider); }
+        finally { user.PhoneNumberConfirmed = confirmed; }
+        await _smsSender.SendAsync(phoneNumber, $"Your Everyday Shop phone verification code is {code}. It expires shortly. Do not share this code.", ct);
+    }
+
+    public async Task ConfirmPhoneAsync(string userId, string phoneNumber, string code, CancellationToken ct = default)
+    {
+        ValidateE164(phoneNumber);
+        var user = await _users.FindByIdAsync(userId);
+        if (user == null || user.PhoneNumber != phoneNumber)
+            throw new InvalidOperationException("The phone number or code is invalid or expired.");
+        var confirmed = user.PhoneNumberConfirmed;
+        user.PhoneNumberConfirmed = true;
+        bool valid;
+        try { valid = await _users.VerifyTwoFactorTokenAsync(user, TokenOptions.DefaultPhoneProvider, code); }
+        finally { user.PhoneNumberConfirmed = confirmed; }
+        if (!valid) throw new InvalidOperationException("The phone number or code is invalid or expired.");
+        user.PhoneNumberConfirmed = true;
+        var update = await _users.UpdateAsync(user);
+        if (!update.Succeeded) throw new InvalidOperationException("The phone number could not be verified.");
     }
 
     public async Task<AuthResponse> RefreshAsync(string refreshToken, CancellationToken ct = default)
     {
         var user = _users.Users.FirstOrDefault(u => u.RefreshToken == refreshToken);
-        if (user == null || user.RefreshTokenExpiry == null || user.RefreshTokenExpiry < DateTime.UtcNow)
+        if (user == null || !user.IsActive || user.RefreshTokenExpiry == null || user.RefreshTokenExpiry < DateTime.UtcNow)
             throw new UnauthorizedAccessException("Invalid refresh token.");
         return await IssueTokensAsync(user);
     }
+
+    private async Task SendConfirmationEmailAsync(ApplicationUser user, string returnUrl, CancellationToken ct)
+    {
+        var token = await _users.GenerateEmailConfirmationTokenAsync(user);
+        var link = BuildFrontendLink("/verify-email", ("email", user.Email!), ("token", token), ("returnUrl", returnUrl));
+        var body = $"<p>Thanks for joining Everyday Shop.</p><p><a href=\"{HtmlEncoder.Default.Encode(link)}\">Verify your email address</a></p><p>If you didn’t create this account, you can ignore this email.</p>";
+        await _emailSender.SendAsync(user.Email!, "Verify your email address", body, ct);
+    }
+
+    private string BuildFrontendLink(string path, params (string Name, string Value)[] query)
+    {
+        var origin = _config["Authentication:FrontendOrigin"]
+            ?? _config.GetSection("Cors:Origins").Get<string[]>()?.FirstOrDefault()
+            ?? throw new InvalidOperationException("Authentication:FrontendOrigin is not configured.");
+        return $"{origin.TrimEnd('/')}{path}?{string.Join("&", query.Select(item => $"{Uri.EscapeDataString(item.Name)}={Uri.EscapeDataString(item.Value)}"))}";
+    }
+
+    private static void ValidateE164(string phoneNumber)
+    {
+        if (!E164.IsMatch(phoneNumber)) throw new InvalidOperationException("Use an international phone number with its country code, for example +14155552671.");
+    }
+
+    private static bool IsSafeReturnUrl(string? value)
+        => !string.IsNullOrWhiteSpace(value) && value.StartsWith('/') && !value.StartsWith("//") && !value.StartsWith("/\\", StringComparison.Ordinal);
 
     private async Task<AuthResponse> IssueTokensAsync(ApplicationUser user)
     {
@@ -73,6 +244,7 @@ public class AuthService : IAuthService
                 FirstName = user.FirstName,
                 LastName = user.LastName,
                 Phone = user.PhoneNumber,
+                PhoneNumberConfirmed = user.PhoneNumberConfirmed,
                 Roles = roles
             }
         };

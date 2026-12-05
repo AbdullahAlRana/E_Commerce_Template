@@ -15,9 +15,28 @@ namespace ECommerce.Application.Services.Interfaces;
 
 public interface IAuthService
 {
-    Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default);
+    Task<RegistrationResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default);
     Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default);
+    Task<AuthResponse> ExternalLoginAsync(string provider, string providerKey, string email, bool emailVerified, string firstName, string lastName, CancellationToken ct = default);
     Task<AuthResponse> RefreshAsync(string refreshToken, CancellationToken ct = default);
+    Task<AuthResponse> ConfirmEmailAsync(string email, string token, CancellationToken ct = default);
+    Task ResendEmailConfirmationAsync(string email, string? returnUrl, CancellationToken ct = default);
+    Task ForgotPasswordAsync(string email, CancellationToken ct = default);
+    Task ResetPasswordAsync(string email, string token, string newPassword, CancellationToken ct = default);
+    Task SendPhoneLoginCodeAsync(string phoneNumber, CancellationToken ct = default);
+    Task<AuthResponse> LoginWithPhoneAsync(string phoneNumber, string code, CancellationToken ct = default);
+    Task SendPhoneVerificationCodeAsync(string userId, string phoneNumber, CancellationToken ct = default);
+    Task ConfirmPhoneAsync(string userId, string phoneNumber, string code, CancellationToken ct = default);
+}
+
+public interface IEmailSender
+{
+    Task SendAsync(string recipient, string subject, string htmlBody, CancellationToken ct = default);
+}
+
+public interface ISmsSender
+{
+    Task SendAsync(string phoneNumber, string message, CancellationToken ct = default);
 }
 
 public interface ICategoryService
@@ -40,8 +59,8 @@ public interface IBrandService
 
 public interface IProductService
 {
-    Task<PagedResult<ProductDto>> GetAllAsync(int page, int pageSize, string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, string? sort, CancellationToken ct = default);
-    Task<ProductDto?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<PagedResult<ProductDto>> GetAllAsync(int page, int pageSize, string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default);
+    Task<ProductDto?> GetByIdAsync(Guid id, bool includeInactive = false, CancellationToken ct = default);
     Task<ProductDto> CreateAsync(CreateProductRequest request, CancellationToken ct = default);
     Task<ProductDto?> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default);
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
@@ -51,6 +70,7 @@ public interface ICartService
 {
     Task<CartDto> GetCartAsync(string userId, CancellationToken ct = default);
     Task<CartDto> AddItemAsync(string userId, AddToCartRequest request, CancellationToken ct = default);
+    Task<CartDto> MergeGuestItemsAsync(string userId, MergeCartRequest request, CancellationToken ct = default);
     Task<CartDto> UpdateItemAsync(string userId, Guid itemId, UpdateCartItemRequest request, CancellationToken ct = default);
     Task<CartDto> RemoveItemAsync(string userId, Guid itemId, CancellationToken ct = default);
     Task ClearAsync(string userId, CancellationToken ct = default);
@@ -61,7 +81,8 @@ public interface IOrderService
     Task<OrderDto> CreateOrderAsync(string userId, CreateOrderRequest request, CancellationToken ct = default);
     Task<PagedResult<OrderDto>> GetMyOrdersAsync(string userId, int page, int pageSize, CancellationToken ct = default);
     Task<OrderDto?> GetByIdAsync(Guid id, string? userId, bool isAdmin, CancellationToken ct = default);
-    Task<PagedResult<OrderDto>> GetAllAsync(int page, int pageSize, CancellationToken ct = default);
+    Task<PagedResult<OrderDto>> GetAllAsync(int page, int pageSize, OrderStatus? status = null, string? search = null, CancellationToken ct = default);
+    Task<Dictionary<string, int>> GetStatusCountsAsync(CancellationToken ct = default);
     Task<OrderDto?> UpdateStatusAsync(Guid id, UpdateOrderStatusRequest request, CancellationToken ct = default);
 }
 
@@ -98,10 +119,11 @@ public interface ICouponService
 
 public interface IUserService
 {
-    Task<PagedResult<UserDto>> GetAllAsync(int page, int pageSize, CancellationToken ct = default);
+    Task<PagedResult<UserDto>> GetAllAsync(int page, int pageSize, string? search = null, CancellationToken ct = default);
     Task<UserDto?> GetByIdAsync(string id, CancellationToken ct = default);
     Task<bool> SetActiveAsync(string id, bool active, CancellationToken ct = default);
     Task<bool> AssignRoleAsync(string id, string role, CancellationToken ct = default);
+    Task<bool> RemoveRoleAsync(string id, string role, CancellationToken ct = default);
 }
 
 public interface IDashboardService

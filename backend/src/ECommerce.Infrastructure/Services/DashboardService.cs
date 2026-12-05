@@ -15,15 +15,49 @@ public class DashboardService : IDashboardService
         var totalUsers = await _db.Users.CountAsync(ct);
         var totalProducts = await _db.Products.CountAsync(p => !p.IsDeleted, ct);
         var totalOrders = await _db.Orders.CountAsync(o => !o.IsDeleted, ct);
-        var totalRevenue = await _db.Orders.Where(o => !o.IsDeleted).SumAsync(o => (decimal?)o.Total, ct) ?? 0;
+        var totalRevenue = await _db.Orders.Where(o => !o.IsDeleted && o.Status != Domain.Enums.OrderStatus.Cancelled && o.Status != Domain.Enums.OrderStatus.Refunded).SumAsync(o => (decimal?)o.Total, ct) ?? 0;
         var pendingOrders = await _db.Orders.CountAsync(o => !o.IsDeleted && o.Status == Domain.Enums.OrderStatus.Pending, ct);
         var lowStock = await _db.Products.CountAsync(p => !p.IsDeleted && p.StockQuantity <= 5, ct);
-        var recentOrders = await _db.Orders.Include(o => o.Items).Where(o => !o.IsDeleted).OrderByDescending(o => o.CreatedAt).Take(5).Select(o => new { o.Id, o.OrderNumber, o.Total, o.Status, o.CreatedAt }).ToListAsync(ct);
-        var topProducts = await _db.OrderItems.GroupBy(i => new { i.ProductId, i.ProductName })
+        var recentOrders = await _db.Orders.Where(o => !o.IsDeleted).OrderByDescending(o => o.CreatedAt).Take(6)
+            .Select(o => new { o.Id, o.OrderNumber, o.Total, o.Status, o.CreatedAt, ItemCount = o.Items.Sum(i => i.Quantity),
+                Customer = _db.Users.Where(u => u.Id == o.UserId).Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefault() })
+            .ToListAsync(ct);
+        var topProducts = await _db.OrderItems
+            .Where(i => !i.Order.IsDeleted && i.Order.Status != Domain.Enums.OrderStatus.Cancelled && i.Order.Status != Domain.Enums.OrderStatus.Refunded)
+            .GroupBy(i => new { i.ProductId, i.ProductName })
             .Select(g => new { g.Key.ProductId, g.Key.ProductName, Quantity = g.Sum(x => x.Quantity), Revenue = g.Sum(x => x.Total) })
             .OrderByDescending(x => x.Quantity).Take(5).ToListAsync(ct);
+        // Daily revenue/orders for the last 30 days, plus the 30 days before for a trend comparison.
+        var today = DateTime.UtcNow.Date;
+        var from = today.AddDays(-59);
+        var counted = _db.Orders.Where(o => !o.IsDeleted && o.Status != Domain.Enums.OrderStatus.Cancelled && o.Status != Domain.Enums.OrderStatus.Refunded);
+        var daily = await counted.Where(o => o.CreatedAt >= from)
+            .GroupBy(o => o.CreatedAt.Date).Select(g => new { Day = g.Key, Revenue = g.Sum(o => o.Total), Orders = g.Count() }).ToListAsync(ct);
+        var salesSeries = Enumerable.Range(0, 30).Select(i => today.AddDays(i - 29)).Select(d => new
+        {
+            date = d,
+            revenue = daily.Where(x => x.Day == d).Sum(x => x.Revenue),
+            orders = daily.Where(x => x.Day == d).Sum(x => x.Orders)
+        }).ToList();
+        var previousStart = today.AddDays(-59); var previousEnd = today.AddDays(-30);
+        var previousRevenue = daily.Where(x => x.Day >= previousStart && x.Day < previousEnd).Sum(x => x.Revenue);
+        var previousOrders = daily.Where(x => x.Day >= previousStart && x.Day < previousEnd).Sum(x => x.Orders);
+        var newCustomers = await _db.Users.CountAsync(u => u.CreatedAt >= today.AddDays(-29), ct);
+        var statusBreakdown = await _db.Orders.Where(o => !o.IsDeleted).GroupBy(o => o.Status)
+            .Select(g => new { status = g.Key, count = g.Count() }).ToListAsync(ct);
+        var lowStockProducts = await _db.Products.Where(p => !p.IsDeleted && p.StockQuantity <= 5).OrderBy(p => p.StockQuantity).Take(6)
+            .Select(p => new { p.Id, p.Name, p.SKU, p.StockQuantity, ImageUrl = p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault() })
+            .ToListAsync(ct);
         return new
         {
+            salesSeries,
+            revenue30 = salesSeries.Sum(x => x.revenue),
+            orders30 = salesSeries.Sum(x => x.orders),
+            previousRevenue30 = previousRevenue,
+            previousOrders30 = previousOrders,
+            newCustomers30 = newCustomers,
+            statusBreakdown,
+            lowStockProducts,
             totalUsers,
             totalProducts,
             totalOrders,

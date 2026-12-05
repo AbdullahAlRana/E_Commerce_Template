@@ -27,7 +27,8 @@ public class CouponService : ICouponService
 
     public async Task<CouponDto> CreateAsync(CreateCouponRequest request, CancellationToken ct = default)
     {
-        var c = new Coupon { Code = request.Code.ToUpper(), Type = request.Type, Value = request.Value, MinOrderAmount = request.MinOrderAmount, MaxDiscount = request.MaxDiscount, StartDate = request.StartDate, EndDate = request.EndDate, UsageLimit = request.UsageLimit, IsActive = request.IsActive };
+        Validate(request);
+        var c = new Coupon { Code = request.Code.Trim().ToUpperInvariant(), Type = request.Type, Value = request.Value, MinOrderAmount = request.MinOrderAmount, MaxDiscount = request.MaxDiscount, StartDate = request.StartDate, EndDate = request.EndDate, UsageLimit = request.UsageLimit, IsActive = request.IsActive };
         await _repo.AddAsync(c, ct);
         await _uow.SaveChangesAsync(ct);
         return Map(c);
@@ -37,10 +38,21 @@ public class CouponService : ICouponService
     {
         var c = await _repo.GetByIdAsync(id, ct);
         if (c == null) return null;
-        c.Code = request.Code.ToUpper(); c.Type = request.Type; c.Value = request.Value; c.MinOrderAmount = request.MinOrderAmount; c.MaxDiscount = request.MaxDiscount; c.StartDate = request.StartDate; c.EndDate = request.EndDate; c.UsageLimit = request.UsageLimit; c.IsActive = request.IsActive; c.UpdatedAt = DateTime.UtcNow;
+        Validate(request);
+        c.Code = request.Code.Trim().ToUpperInvariant(); c.Type = request.Type; c.Value = request.Value; c.MinOrderAmount = request.MinOrderAmount; c.MaxDiscount = request.MaxDiscount; c.StartDate = request.StartDate; c.EndDate = request.EndDate; c.UsageLimit = request.UsageLimit; c.IsActive = request.IsActive; c.UpdatedAt = DateTime.UtcNow;
         _repo.Update(c);
         await _uow.SaveChangesAsync(ct);
         return Map(c);
+    }
+
+    private static void Validate(CreateCouponRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Code)) throw new InvalidOperationException("Coupon code is required.");
+        if (request.Value <= 0) throw new InvalidOperationException("Coupon value must be greater than zero.");
+        if (request.Type == CouponType.Percentage && request.Value > 100) throw new InvalidOperationException("A percentage coupon can't exceed 100%.");
+        if (request.MaxDiscount is < 0 || request.MinOrderAmount is < 0) throw new InvalidOperationException("Coupon amounts can't be negative.");
+        if (request.UsageLimit is < 1) throw new InvalidOperationException("Usage limit must be at least 1.");
+        if (request.EndDate <= request.StartDate) throw new InvalidOperationException("End date must be after the start date.");
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
@@ -55,14 +67,14 @@ public class CouponService : ICouponService
     public async Task<(bool Valid, string? Message, decimal Discount)> ValidateAsync(ValidateCouponRequest request, CancellationToken ct = default)
     {
         var coupon = await _repo.GetByCodeAsync(request.Code, ct);
-        if (coupon == null) return (false, "Coupon not found.", 0);
-        if (!coupon.IsActive) return (false, "Coupon inactive.", 0);
-        if (coupon.StartDate > DateTime.UtcNow) return (false, "Coupon not yet active.", 0);
-        if (coupon.EndDate < DateTime.UtcNow) return (false, "Coupon expired.", 0);
-        if (coupon.UsageLimit.HasValue && coupon.UsedCount >= coupon.UsageLimit.Value) return (false, "Usage limit reached.", 0);
-        if (coupon.MinOrderAmount.HasValue && request.OrderAmount < coupon.MinOrderAmount.Value) return (false, "Minimum order amount not met.", 0);
-        decimal discount = coupon.Type == CouponType.Percentage ? request.OrderAmount * (coupon.Value / 100m) : coupon.Value;
-        if (coupon.MaxDiscount.HasValue) discount = Math.Min(discount, coupon.MaxDiscount.Value);
-        return (true, "Valid.", discount);
+        // One message for unknown, inactive, not-started, expired and used-up codes, so the endpoint
+        // can't be used to tell which codes exist.
+        var now = DateTime.UtcNow;
+        if (coupon == null || !coupon.IsActive || coupon.StartDate > now || coupon.EndDate < now
+            || (coupon.UsageLimit.HasValue && coupon.UsedCount >= coupon.UsageLimit.Value))
+            return (false, "This code is invalid or has expired.", 0);
+        if (coupon.MinOrderAmount.HasValue && request.OrderAmount < coupon.MinOrderAmount.Value)
+            return (false, $"This code needs an order of at least {coupon.MinOrderAmount.Value:0.00}.", 0);
+        return (true, "Code applied.", OrderService.CouponDiscount(coupon, Math.Max(0, request.OrderAmount)));
     }
 }
