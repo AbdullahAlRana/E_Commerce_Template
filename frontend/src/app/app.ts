@@ -6,10 +6,11 @@ import { AuthService } from './core/services/auth.service';
 import { CartService } from './core/services/cart.service';
 import { CartItem, CategoryNode } from './core/models';
 import { CategoryService } from './core/services/category.service';
+import { GlobalSearchComponent } from './shared/global-search.component';
 
 @Component({
   selector: 'app-root',
-  imports: [AsyncPipe, CurrencyPipe, RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [AsyncPipe, CurrencyPipe, RouterOutlet, RouterLink, RouterLinkActive, GlobalSearchComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })

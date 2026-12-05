@@ -45,3 +45,9 @@
 
 /* Keep header links on one line at narrower desktop widths. */
 .desktop-nav a, .mega-trigger { white-space: nowrap; }
+
+/* Header layout with search: logo | centred nav | search + account + bag. */
+@media (min-width: 801px) {
+  .header-main { grid-template-columns: auto 1fr auto; gap: 28px; }
+  .header-actions { gap: 16px; }
+}

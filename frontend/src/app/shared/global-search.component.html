@@ -1,0 +1,76 @@
+<button type="button" class="gs-icon" (click)="openMobile()" aria-label="Search products">
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+</button>
+
+<div class="gs" [class.is-open]="open()" [class.mobile]="mobileOpen()" role="search">
+  <form class="gs-box" (submit)="$event.preventDefault(); submit()">
+    @if (mobileOpen()) { <button type="button" class="gs-back" (click)="close(true)" aria-label="Close search">←</button> }
+    <svg class="gs-glass" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+    <input #field type="search" name="q" autocomplete="off" spellcheck="false" placeholder="Search products, categories…"
+           role="combobox" aria-autocomplete="list" aria-controls="gs-list" [attr.aria-expanded]="open()"
+           [attr.aria-activedescendant]="active() >= 0 ? 'gs-opt-' + active() : null"
+           [value]="query()" (input)="onInput($any($event.target).value)" (focus)="focus()" (keydown)="onKey($event)" />
+    @if (loading()) { <span class="gs-spin" aria-hidden="true"></span> }
+    @else if (query()) { <button type="button" class="gs-clear" (click)="clear()" aria-label="Clear search">×</button> }
+    @else { <kbd class="gs-kbd" aria-hidden="true">{{ isMac ? '⌘K' : 'Ctrl K' }}</kbd> }
+  </form>
+
+  @if (open()) {
+    <div class="gs-panel" id="gs-list" role="listbox" aria-label="Search suggestions">
+      @if (trimmed().length < 2) {
+        @if (recent().length) {
+          <div class="gs-head"><span>Recent searches</span><button type="button" (click)="clearRecent()">Clear</button></div>
+          @for (r of recent(); track r) {
+            <div class="gs-opt gs-recent" role="option" [id]="'gs-opt-' + optionIndex(recentOption(r))" [class.on]="active() === optionIndex(recentOption(r))" [attr.aria-selected]="active() === optionIndex(recentOption(r))"
+                 (mouseenter)="active.set(optionIndex(recentOption(r)))" (click)="choose(recentOption(r))">
+              <span class="gs-ico">↺</span><span class="gs-text">{{ r }}</span>
+              <button type="button" class="gs-x" (click)="removeRecent(r, $event)" [attr.aria-label]="'Remove ' + r">×</button>
+            </div>
+          }
+        }
+        @if (topCategories().length) {
+          <div class="gs-head"><span>Browse categories</span></div>
+          <div class="gs-chips">
+            @for (c of topCategories(); track c.id) { <button type="button" class="gs-chip" (click)="openCategory(c.id)">{{ c.name }}</button> }
+          </div>
+        }
+        @if (!recent().length && !topCategories().length) { <p class="gs-hint">Type at least two letters to search.</p> }
+      } @else {
+        @if (categoryHits().length) {
+          <div class="gs-head"><span>Categories</span></div>
+          @for (c of categoryHits(); track c.id) {
+            <div class="gs-opt" role="option" [id]="'gs-opt-' + optionIndex(categoryOption(c))" [class.on]="active() === optionIndex(categoryOption(c))" [attr.aria-selected]="active() === optionIndex(categoryOption(c))"
+                 (mouseenter)="active.set(optionIndex(categoryOption(c)))" (click)="choose(categoryOption(c))">
+              <span class="gs-ico folder">▦</span>
+              <span class="gs-text"><span class="gs-name">@for (p of parts(c.name); track $index) {@if (p.m) {<mark>{{ p.t }}</mark>} @else {<span>{{ p.t }}</span>}}</span>
+                @if (c.path !== c.name) { <small>{{ c.path }}</small> }</span>
+              <span class="gs-count">{{ c.count }}</span>
+            </div>
+          }
+        }
+        <div class="gs-head"><span>Products</span>@if (total() > results().length) { <span class="gs-muted">{{ results().length }} of {{ total() }}</span> }</div>
+        @if (loading() && !results().length) {
+          @for (i of [1,2,3]; track i) { <div class="gs-skel"><i></i><span></span></div> }
+        } @else {
+          @for (p of results(); track p.id) {
+            <div class="gs-opt gs-product" role="option" [id]="'gs-opt-' + optionIndex(productOption(p))" [class.on]="active() === optionIndex(productOption(p))" [attr.aria-selected]="active() === optionIndex(productOption(p))"
+                 (mouseenter)="active.set(optionIndex(productOption(p)))" (click)="choose(productOption(p))">
+              <img [src]="p.primaryImageUrl || fallback" alt="" loading="lazy" />
+              <span class="gs-text"><span class="gs-name">@for (x of parts(p.name); track $index) {@if (x.m) {<mark>{{ x.t }}</mark>} @else {<span>{{ x.t }}</span>}}</span>
+                <small>{{ p.categoryName }}@if (p.stockQuantity <= 0) { · Sold out }</small></span>
+              <span class="gs-price">{{ p.effectivePrice | currency }}@if (p.discountPrice && p.discountPrice < p.price) { <s>{{ p.price | currency }}</s> }</span>
+            </div>
+          } @empty {
+            <p class="gs-hint">No products match “{{ trimmed() }}”. Try a shorter or different word.</p>
+          }
+        }
+        <div class="gs-opt gs-all" role="option" [id]="'gs-opt-' + optionIndex(allOption())" [class.on]="active() === optionIndex(allOption())" [attr.aria-selected]="active() === optionIndex(allOption())"
+             (mouseenter)="active.set(optionIndex(allOption()))" (click)="choose(allOption())">
+          See all results for “{{ trimmed() }}” <span aria-hidden="true">→</span>
+        </div>
+      }
+      <div class="gs-foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>↵</kbd> to open</span><span><kbd>esc</kbd> to close</span></div>
+    </div>
+  }
+</div>
+@if (mobileOpen()) { <div class="gs-scrim" (click)="close()"></div> }

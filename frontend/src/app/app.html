@@ -35,6 +35,7 @@
       @if (auth.isAdmin) { <a routerLink="/admin">Studio</a> }
     </nav>
     <div class="header-actions">
+      <app-global-search [categories]="categories" />
       @if (auth.user(); as u) {
         <div class="pm" (keydown.escape)="closeProfileMenu(true)">
           <button type="button" class="pm-trigger" (click)="toggleProfileMenu()" aria-haspopup="menu" [attr.aria-expanded]="profileOpen" aria-label="Your account menu">

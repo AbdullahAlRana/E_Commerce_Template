@@ -32,7 +32,9 @@ public partial class ProductRepository : GenericRepository<Product>, IProductRep
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.ToLower();
-            q = q.Where(p => p.Name.ToLower().Contains(s) || (p.Description != null && p.Description.ToLower().Contains(s)) || p.SKU.ToLower().Contains(s));
+            // Match the product itself and also its category and brand, so "kitchen" finds kitchen products.
+            q = q.Where(p => p.Name.ToLower().Contains(s) || (p.Description != null && p.Description.ToLower().Contains(s)) || p.SKU.ToLower().Contains(s)
+                || p.Category.Name.ToLower().Contains(s) || (p.Brand != null && p.Brand.Name.ToLower().Contains(s)));
         }
         if (categoryId.HasValue)
         {
