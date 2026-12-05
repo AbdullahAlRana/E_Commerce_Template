@@ -1,24 +1,29 @@
 import { ChangeDetectionStrategy, Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
 import { UserService } from '../../../core/services/user.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { AccountService, CustomerDetails } from '../../../core/services/account.service';
 import { IconComponent } from '../ui/icon.component';
+import { DrawerComponent } from '../ui/drawer.component';
 import { PaginationComponent } from '../ui/pagination.component';
 import { ConfirmService, ToastService } from '../ui/feedback';
-import { debounce, initials } from '../ui/labels';
+import { debounce, initials, orderStatus } from '../ui/labels';
 
 interface StudioUser { id: string; email: string; firstName: string; lastName: string; phone?: string; roles: string[]; isActive: boolean; createdAt: string; }
 
 @Component({
   selector: 'app-admin-users',
   standalone: true,
-  imports: [DatePipe, FormsModule, IconComponent, PaginationComponent],
+  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, IconComponent, DrawerComponent, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-users.component.html'
 })
 export class AdminUsersComponent implements OnInit {
   private svc = inject(UserService);
+  private accounts = inject(AccountService);
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
   private auth = inject(AuthService);
@@ -35,6 +40,15 @@ export class AdminUsersComponent implements OnInit {
   busy = signal<string | null>(null);
   meId = this.auth.user()?.id;
   initials = initials;
+  orderStatus = orderStatus;
+
+  // customer panel
+  openId = signal<string | null>(null);
+  details = signal<CustomerDetails | null>(null);
+  editing = signal(false);
+  edit = signal({ firstName: '', lastName: '', phone: '' });
+  savingEdit = signal(false);
+  action = signal<string | null>(null);
 
   /** Role and status are filtered on the current page (the API pages and searches). */
   visible = computed(() => this.items().filter(u =>
@@ -54,23 +68,65 @@ export class AdminUsersComponent implements OnInit {
   onSearch(v: string) { this.search.set(v); this.searchLater(); }
   goTo(p: number) { this.page.set(p); this.load(); }
   setPageSize(s: number) { this.pageSize.set(s); this.page.set(1); this.load(); }
-  name(u: StudioUser) { return `${u.firstName} ${u.lastName}`.trim() || u.email; }
-  isAdmin(u: StudioUser) { return u.roles.includes('Admin'); }
+  name(u: { firstName: string; lastName: string; email: string }) { return `${u.firstName} ${u.lastName}`.trim() || u.email; }
+  isAdmin(u: { roles: string[] }) { return u.roles.includes('Admin'); }
 
   toggleMenu(id: string, e: Event) { e.stopPropagation(); this.menuFor.set(this.menuFor() === id ? null : id); }
   @HostListener('document:click') closeMenus() { this.menuFor.set(null); }
 
-  async setActive(u: StudioUser, active: boolean) {
+  // ---- customer panel
+  open(u: StudioUser) {
+    this.openId.set(u.id); this.details.set(null); this.editing.set(false);
+    this.loadDetails(u.id);
+  }
+  private loadDetails(id: string) {
+    this.accounts.customer(id).subscribe({
+      next: d => { if (this.openId() === id) this.details.set(d); },
+      error: err => { this.toast.error(err, 'Customer details could not be loaded.'); this.openId.set(null); }
+    });
+  }
+  close() { this.openId.set(null); }
+  startEdit() { const p = this.details()!.profile; this.edit.set({ firstName: p.firstName, lastName: p.lastName, phone: p.phone ?? '' }); this.editing.set(true); }
+  saveEdit() {
+    const id = this.openId(); const e = this.edit();
+    if (!id || !e.firstName.trim()) { this.toast.show('A first name is required.', 'error'); return; }
+    this.savingEdit.set(true);
+    this.accounts.updateCustomer(id, { firstName: e.firstName.trim(), lastName: e.lastName.trim(), phone: e.phone.trim() || null }).subscribe({
+      next: p => {
+        this.savingEdit.set(false); this.editing.set(false);
+        this.details.update(d => d ? { ...d, profile: p } : d);
+        this.patch(id, { firstName: p.firstName, lastName: p.lastName, phone: p.phone ?? undefined });
+        this.toast.success('Customer details saved.');
+      },
+      error: err => { this.savingEdit.set(false); this.toast.error(err, 'The details could not be saved.'); }
+    });
+  }
+
+  async run(kind: 'reset' | 'verify' | 'signout' | 'unlock') {
+    const d = this.details(); if (!d) return;
+    const p = d.profile, who = this.name(p);
+    if (kind === 'signout' && !await this.confirm.ask({ title: `Sign ${who} out everywhere?`, message: 'Every device they’re signed in on will need to sign in again. Use this if their account may be compromised.', confirmLabel: 'Sign out everywhere', danger: true })) return;
+    if (kind === 'reset' && !await this.confirm.ask({ title: 'Send a password reset link?', message: `We’ll email ${p.email} a link to choose a new password. Their current password keeps working until they do.`, confirmLabel: 'Send link' })) return;
+    this.action.set(kind);
+    const call: Observable<unknown> = kind === 'reset' ? this.accounts.sendPasswordReset(p.id) : kind === 'verify' ? this.accounts.verifyEmail(p.id) : kind === 'signout' ? this.accounts.signOutCustomer(p.id) : this.accounts.unlock(p.id);
+    const done = { reset: `Reset link sent to ${p.email}.`, verify: 'Email marked as verified.', signout: `${who} was signed out everywhere.`, unlock: 'Account unlocked.' }[kind];
+    call.subscribe({
+      next: () => { this.action.set(null); this.toast.success(done); if (kind === 'verify' || kind === 'unlock') this.loadDetails(p.id); },
+      error: err => { this.action.set(null); this.toast.error(err); }
+    });
+  }
+
+  async setActive(u: StudioUser | { id: string; firstName: string; lastName: string; email: string; roles: string[]; isActive: boolean }, active: boolean) {
     this.menuFor.set(null);
-    if (!active && !await this.confirm.ask({ title: `Deactivate ${this.name(u)}?`, message: 'They won’t be able to sign in until you reactivate the account. Their orders are kept.', confirmLabel: 'Deactivate', danger: true })) return;
+    if (!active && !await this.confirm.ask({ title: `Deactivate ${this.name(u)}?`, message: 'They’re signed out right away and can’t sign in until you reactivate the account. Their orders are kept.', confirmLabel: 'Deactivate', danger: true })) return;
     this.busy.set(u.id);
     this.svc.setActive(u.id, active).subscribe({
-      next: () => { this.patch(u.id, { isActive: active }); this.busy.set(null); this.toast.success(`${this.name(u)} ${active ? 'reactivated' : 'deactivated'}.`); },
+      next: () => { this.patch(u.id, { isActive: active }); this.patchDetails(u.id, { isActive: active }); this.busy.set(null); this.toast.success(`${this.name(u)} ${active ? 'reactivated' : 'deactivated'}.`); },
       error: err => { this.busy.set(null); this.toast.error(err); }
     });
   }
 
-  async setAdmin(u: StudioUser, admin: boolean) {
+  async setAdmin(u: { id: string; firstName: string; lastName: string; email: string; roles: string[] }, admin: boolean) {
     this.menuFor.set(null);
     const ok = await this.confirm.ask(admin
       ? { title: `Make ${this.name(u)} an admin?`, message: 'Admins can open the Studio and change products, orders, coupons and other accounts.', confirmLabel: 'Grant admin access' }
@@ -79,13 +135,15 @@ export class AdminUsersComponent implements OnInit {
     this.busy.set(u.id);
     (admin ? this.svc.assignRole(u.id, 'Admin') : this.svc.removeRole(u.id, 'Admin')).subscribe({
       next: () => {
-        this.patch(u.id, { roles: admin ? [...new Set([...u.roles, 'Admin'])] : u.roles.filter(r => r !== 'Admin') });
+        const roles = admin ? [...new Set([...u.roles, 'Admin'])] : u.roles.filter(r => r !== 'Admin');
+        this.patch(u.id, { roles }); this.patchDetails(u.id, { roles });
         this.busy.set(null); this.toast.success(admin ? `${this.name(u)} is now an admin.` : `${this.name(u)} is no longer an admin.`);
       },
       error: err => { this.busy.set(null); this.toast.error(err); }
     });
   }
 
-  copy(text: string) { navigator.clipboard?.writeText(text).then(() => this.toast.success('Email copied.')); }
+  copy(text: string) { navigator.clipboard?.writeText(text).then(() => this.toast.success('Copied to clipboard.')); }
   private patch(id: string, change: Partial<StudioUser>) { this.items.update(list => list.map(u => u.id === id ? { ...u, ...change } : u)); }
+  private patchDetails(id: string, change: Partial<CustomerDetails['profile']>) { this.details.update(d => d && d.profile.id === id ? { ...d, profile: { ...d.profile, ...change } } : d); }
 }

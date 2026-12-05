@@ -224,7 +224,7 @@ public class AuthService : IAuthService
     private static bool IsSafeReturnUrl(string? value)
         => !string.IsNullOrWhiteSpace(value) && value.StartsWith('/') && !value.StartsWith("//") && !value.StartsWith("/\\", StringComparison.Ordinal);
 
-    private async Task<AuthResponse> IssueTokensAsync(ApplicationUser user)
+    public async Task<AuthResponse> IssueTokensAsync(ApplicationUser user)
     {
         var roles = await _users.GetRolesAsync(user);
         var (access, expires) = _jwt.CreateAccessToken(user, roles);

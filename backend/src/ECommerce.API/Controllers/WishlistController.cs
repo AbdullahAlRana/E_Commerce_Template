@@ -17,6 +17,16 @@ public class WishlistController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct = default) => Ok(await _svc.GetProductIdsAsync(UserId, ct));
 
+    [HttpGet("products")]
+    public async Task<IActionResult> Products([FromServices] IProductService products, CancellationToken ct = default)
+    {
+        var ids = await _svc.GetProductIdsAsync(UserId, ct);
+        var items = new List<ECommerce.Application.DTOs.Products.ProductDto>();
+        foreach (var id in ids)
+            if (await products.GetByIdAsync(id, false, ct) is { } p) items.Add(p);
+        return Ok(items);
+    }
+
     [HttpPost("{productId:guid}")]
     public async Task<IActionResult> Add(Guid productId, CancellationToken ct = default) { await _svc.AddAsync(UserId, productId, ct); return NoContent(); }
 

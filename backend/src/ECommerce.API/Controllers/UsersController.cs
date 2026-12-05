@@ -12,7 +12,8 @@ namespace ECommerce.API.Controllers;
 public class UsersController : ControllerBase
 {
     private readonly IUserService _svc;
-    public UsersController(IUserService svc) => _svc = svc;
+    private readonly IAccountService _accounts;
+    public UsersController(IUserService svc, IAccountService accounts) { _svc = svc; _accounts = accounts; }
 
     private string CurrentUserId => User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
         ?? User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value ?? string.Empty;
@@ -27,6 +28,39 @@ public class UsersController : ControllerBase
         var r = await _svc.GetByIdAsync(id, ct);
         return r == null ? NotFound() : Ok(r);
     }
+
+    [HttpGet("{id}/details")]
+    public async Task<IActionResult> Details(string id, CancellationToken ct = default)
+    {
+        var r = await _accounts.GetCustomerDetailsAsync(id, ct);
+        return r == null ? NotFound() : Ok(r);
+    }
+
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Update(string id, ECommerce.Application.DTOs.Account.AdminUpdateUserRequest request, CancellationToken ct = default)
+    {
+        var r = await _accounts.AdminUpdateAsync(id, request, ct);
+        return r == null ? NotFound() : Ok(r);
+    }
+
+    [HttpPost("{id}/password-reset")]
+    public async Task<IActionResult> SendPasswordReset(string id, CancellationToken ct = default)
+        => await _accounts.SendPasswordResetAsync(id, ct) ? Ok(new { message = "Password reset link sent." }) : NotFound();
+
+    [HttpPost("{id}/verify-email")]
+    public async Task<IActionResult> VerifyEmail(string id, CancellationToken ct = default)
+        => await _accounts.MarkEmailVerifiedAsync(id, ct) ? NoContent() : NotFound();
+
+    [HttpPost("{id}/sign-out")]
+    public async Task<IActionResult> SignOut(string id, CancellationToken ct = default)
+    {
+        if (id == CurrentUserId) return BadRequest(new { message = "Use “Sign out of other devices” in your own account settings." });
+        return await _accounts.SignOutEverywhereAsync(id, ct) ? NoContent() : NotFound();
+    }
+
+    [HttpPost("{id}/unlock")]
+    public async Task<IActionResult> Unlock(string id, CancellationToken ct = default)
+        => await _accounts.UnlockAsync(id, ct) ? NoContent() : NotFound();
 
     [HttpPut("{id}/active")]
     public async Task<IActionResult> SetActive(string id, [FromQuery] bool active, CancellationToken ct = default)

@@ -57,6 +57,24 @@ export class AuthService {
     this.authenticatedSubject.next();
   }
   storeExternal(res: AuthResponse) { this.store(res); }
+  /** Replace the session with new tokens (after a password change or signing out other devices). */
+  applySession(res: AuthResponse) {
+    this.accessToken = res.accessToken; this.refreshToken = res.refreshToken; this.user.set(res.user);
+    localStorage.setItem('accessToken', res.accessToken); localStorage.setItem('refreshToken', res.refreshToken); localStorage.setItem('user', JSON.stringify(res.user));
+  }
+  /** Keep the cached user (shown in the header) in step with the latest profile. */
+  syncUser(p: { id: string; email: string; firstName: string; lastName: string; phone?: string | null; phoneNumberConfirmed: boolean; roles: string[] }) {
+    const current = this.user();
+    if (!current || current.id !== p.id) return;
+    const updated = { ...current, email: p.email, firstName: p.firstName, lastName: p.lastName, phone: p.phone ?? undefined, phoneNumberConfirmed: p.phoneNumberConfirmed, roles: p.roles };
+    this.user.set(updated); localStorage.setItem('user', JSON.stringify(updated));
+  }
+  /** End the session locally without the redirect (e.g. after deleting the account). */
+  clearSession() {
+    this.accessToken = null; this.refreshToken = null; this.user.set(null);
+    ['accessToken', 'refreshToken', 'user'].forEach(key => localStorage.removeItem(key));
+    this.signedOutSubject.next();
+  }
   /** Exchange the refresh token for a new token pair. Concurrent 401s share one request. */
   refresh(): Observable<AuthResponse> {
     if (!this.refreshInFlight) {

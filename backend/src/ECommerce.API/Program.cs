@@ -111,6 +111,21 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = builder.Configuration["Jwt:Audience"],
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
     };
+    // Reject tokens of deactivated users, and tokens issued before the security stamp last changed
+    // (password change, "sign out other devices", admin sign-out, email change).
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = async context =>
+        {
+            var userId = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? context.Principal?.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value;
+            var stamp = context.Principal?.FindFirst(ECommerce.Infrastructure.Services.JwtTokenService.SecurityStampClaim)?.Value;
+            var users = context.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = userId == null ? null : await users.FindByIdAsync(userId);
+            if (user == null || !user.IsActive || stamp == null || stamp != user.SecurityStamp)
+                context.Fail("This session is no longer valid.");
+        }
+    };
 });
 
 var externalAuthentication = builder.Services.AddAuthentication();

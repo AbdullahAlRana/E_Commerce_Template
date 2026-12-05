@@ -1,6 +1,7 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ProductService, CartService, ReviewService, WishlistService } from '../../core/services';
+import { AuthService } from '../../core/services/auth.service';
 import { Product, Review } from '../../core/models';
 import { CurrencyPipe, DatePipe, DecimalPipe, NgFor, NgIf } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +13,7 @@ import { FormsModule } from '@angular/forms';
   <div *ngIf="product" class="product-detail">
     <div class="detail-image"><span class="product-badge" *ngIf="product.isFeatured">Customer favorite</span><img [src]="product.primaryImageUrl || fallbackImage" [alt]="product.name"></div>
     <section class="detail-copy"><span class="eyebrow">{{product.categoryName || 'Everyday essentials'}}</span><h1>{{product.name}}</h1><div class="rating" *ngIf="product.reviewCount"><span>★</span> {{product.averageRating | number:'1.1-1'}} <span class="review-count">({{product.reviewCount}} reviews)</span></div><div class="detail-price">{{product.effectivePrice | currency}}<span *ngIf="product.discountPrice && product.discountPrice < product.price" class="old-price">{{product.price | currency}}</span></div><div class="stock-note"><span [class.out-of-stock]="!product.stockQuantity">●</span> {{product.stockQuantity ? (product.stockQuantity < 5 ? 'Only ' + product.stockQuantity + ' left in stock' : 'Ready to ship') : 'Currently unavailable'}}</div><p class="description">{{product.description || 'A considered piece for everyday living. Thoughtfully selected for quality, usefulness, and a little bit of joy.'}}</p>
-      <div class="purchase-row"><label class="quantity-select">Qty <input type="number" [(ngModel)]="qty" min="1" [max]="product.stockQuantity" aria-label="Quantity"></label><button (click)="addToCart()" [disabled]="!product.stockQuantity || adding" class="button-primary add-button">{{adding ? 'Adding…' : added ? 'Added to your bag ✓' : 'Add to bag'}}</button><button (click)="toggleWishlist()" class="button-secondary save-button" aria-label="Save to wishlist">{{saved ? '♥ Saved' : '♡'}}</button></div>
+      <div class="purchase-row"><label class="quantity-select">Qty <input type="number" [(ngModel)]="qty" min="1" [max]="product.stockQuantity" aria-label="Quantity"></label><button (click)="addToCart()" [disabled]="!product.stockQuantity || adding" class="button-primary add-button">{{adding ? 'Adding…' : added ? 'Added to your bag ✓' : 'Add to bag'}}</button><button (click)="toggleWishlist()" class="button-secondary save-button" [attr.aria-label]="saved ? 'Remove from wishlist' : 'Save to wishlist'" [attr.aria-pressed]="saved">{{saved ? '♥ Saved' : '♡'}}</button></div>
       <p *ngIf="message" [class.error-message]="messageError" class="status-message" role="status">{{message}}</p><div class="detail-promises"><div><span>↗</span><div><strong>Easy delivery</strong><small>Complimentary over $100</small></div></div><div><span>↺</span><div><strong>Made to feel easy</strong><small>Order updates from start to finish</small></div></div></div>
     </section>
   </div>
@@ -24,11 +25,14 @@ export class ProductDetailComponent implements OnInit {
   product: Product | null = null; reviews: Review[] = [];
   qty = 1; newRating = 5; newComment = ''; loading = true; adding = false; added = false; saved = false; reviewing = false; error = ''; message = ''; messageError = false; reviewMessage = '';
   readonly fallbackImage = 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=900&q=80';
+  private auth = inject(AuthService);
   constructor(private route: ActivatedRoute, private ps: ProductService, private cart: CartService, private rs: ReviewService, private ws: WishlistService) {}
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.ps.get(id).subscribe({ next: p => { this.product = p; this.loading = false; }, error: () => { this.error = 'We couldn’t find that product.'; this.loading = false; } });
     this.rs.byProduct(id).subscribe({ next: r => this.reviews = r, error: () => this.reviews = [] });
+    // Show whether it's already saved, so the button can toggle.
+    if (this.auth.isLoggedIn) this.ws.get().subscribe({ next: ids => this.saved = ids.includes(id), error: () => undefined });
   }
   addToCart() {
     if (!this.product) return;
@@ -38,7 +42,13 @@ export class ProductDetailComponent implements OnInit {
   }
   toggleWishlist() {
     if (!this.product) return;
-    this.ws.add(this.product.id).subscribe({ next: () => { this.saved = true; this.messageError = false; this.message = 'Saved to your wishlist.'; }, error: () => { this.message = 'Sign in to save favorites to your wishlist.'; this.messageError = true; } });
+    if (!this.auth.isLoggedIn) { this.message = 'Sign in to save favorites to your wishlist.'; this.messageError = true; return; }
+    const wasSaved = this.saved;
+    this.saved = !wasSaved;
+    (wasSaved ? this.ws.remove(this.product.id) : this.ws.add(this.product.id)).subscribe({
+      next: () => { this.messageError = false; this.message = wasSaved ? 'Removed from your wishlist.' : 'Saved to your wishlist.'; },
+      error: () => { this.saved = wasSaved; this.message = 'We couldn’t update your wishlist. Please try again.'; this.messageError = true; }
+    });
   }
   submitReview() {
     if (!this.product) return;

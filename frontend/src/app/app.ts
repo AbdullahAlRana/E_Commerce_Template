@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, HostListener } from '@angular/core';
 import { AsyncPipe, CurrencyPipe } from '@angular/common';
 import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter } from 'rxjs';
@@ -9,7 +9,8 @@ import { CartItem } from './core/models';
 @Component({
   selector: 'app-root',
   imports: [AsyncPipe, CurrencyPipe, RouterOutlet, RouterLink, RouterLinkActive],
-  templateUrl: './app.html'
+  templateUrl: './app.html',
+  styleUrl: './app.css'
 })
 export class App {
   year = new Date().getFullYear();
@@ -22,11 +23,23 @@ export class App {
 
   /** The Studio (/admin) has its own full-screen shell, so the storefront chrome is hidden there. */
   isStudio = false;
+  profileOpen = false;
+  get initials() {
+    const u = this.auth.user();
+    return ((u?.firstName?.[0] ?? '') + (u?.lastName?.[0] ?? '')).toUpperCase() || (u?.email?.[0] ?? '?').toUpperCase();
+  }
+  toggleProfileMenu() { this.profileOpen = !this.profileOpen; }
+  closeProfileMenu(returnFocus = false) {
+    this.profileOpen = false;
+    if (returnFocus) document.querySelector<HTMLElement>('.pm-trigger')?.focus();
+  }
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(e: MouseEvent) { if (this.profileOpen && !(e.target as HTMLElement).closest('.pm')) this.profileOpen = false; }
 
   constructor(public auth: AuthService, private cartService: CartService, router: Router) {
     this.cartService.load().subscribe({ error: () => undefined });
     this.isStudio = location.pathname.startsWith('/admin');
-    router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(e => this.isStudio = (e as NavigationEnd).urlAfterRedirects.startsWith('/admin'));
+    router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(e => { this.isStudio = (e as NavigationEnd).urlAfterRedirects.startsWith('/admin'); this.profileOpen = false; });
   }
 
   openCart() {

@@ -126,6 +126,25 @@ public interface IUserService
     Task<bool> RemoveRoleAsync(string id, string role, CancellationToken ct = default);
 }
 
+public interface IAccountService
+{
+    Task<ECommerce.Application.DTOs.Account.AccountProfileDto> GetAsync(string userId, CancellationToken ct = default);
+    Task<ECommerce.Application.DTOs.Account.AccountProfileDto> UpdateProfileAsync(string userId, ECommerce.Application.DTOs.Account.UpdateProfileRequest request, CancellationToken ct = default);
+    Task<ECommerce.Application.DTOs.Auth.AuthResponse> ChangePasswordAsync(string userId, ECommerce.Application.DTOs.Account.ChangePasswordRequest request, CancellationToken ct = default);
+    Task RequestEmailChangeAsync(string userId, ECommerce.Application.DTOs.Account.ChangeEmailRequest request, CancellationToken ct = default);
+    Task ConfirmEmailChangeAsync(ECommerce.Application.DTOs.Account.ConfirmEmailChangeRequest request, CancellationToken ct = default);
+    Task<ECommerce.Application.DTOs.Auth.AuthResponse> SignOutOtherSessionsAsync(string userId, CancellationToken ct = default);
+    Task<object> ExportAsync(string userId, CancellationToken ct = default);
+    Task DeleteAsync(string userId, ECommerce.Application.DTOs.Account.DeleteAccountRequest request, CancellationToken ct = default);
+    // Admin
+    Task<ECommerce.Application.DTOs.Account.CustomerDetailsDto?> GetCustomerDetailsAsync(string userId, CancellationToken ct = default);
+    Task<ECommerce.Application.DTOs.Account.AccountProfileDto?> AdminUpdateAsync(string userId, ECommerce.Application.DTOs.Account.AdminUpdateUserRequest request, CancellationToken ct = default);
+    Task<bool> SendPasswordResetAsync(string userId, CancellationToken ct = default);
+    Task<bool> MarkEmailVerifiedAsync(string userId, CancellationToken ct = default);
+    Task<bool> SignOutEverywhereAsync(string userId, CancellationToken ct = default);
+    Task<bool> UnlockAsync(string userId, CancellationToken ct = default);
+}
+
 public interface IDashboardService
 {
     Task<object> GetStatsAsync(CancellationToken ct = default);

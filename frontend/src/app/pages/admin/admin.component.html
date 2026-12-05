@@ -59,7 +59,10 @@
           @if (userMenu()) {
             <div class="menu" role="menu">
               <div class="menu-head"><strong>{{ userName() }}</strong><span>{{ auth.user()?.email }}</span></div>
-              <a role="menuitem" class="menu-item" routerLink="/profile"><s-icon name="users" [size]="16" />Your profile</a>
+              <a role="menuitem" class="menu-item" routerLink="/account"><s-icon name="dashboard" [size]="16" />Your account</a>
+              <a role="menuitem" class="menu-item" routerLink="/account/profile"><s-icon name="users" [size]="16" />Personal details</a>
+              <a role="menuitem" class="menu-item" routerLink="/account/security"><s-icon name="shield" [size]="16" />Sign-in &amp; security</a>
+              <a role="menuitem" class="menu-item" routerLink="/account/admin"><s-icon name="sparkle" [size]="16" />Admin tools</a>
               <a role="menuitem" class="menu-item" routerLink="/"><s-icon name="store" [size]="16" />Back to store</a>
               <button role="menuitem" type="button" class="menu-item danger" (click)="auth.logout()"><s-icon name="logout" [size]="16" />Sign out</button>
             </div>

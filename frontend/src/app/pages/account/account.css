@@ -1,0 +1,105 @@
+/* Customer Account area. Builds on the Studio design system (studio.css),
+   embedded inside the storefront page: no app grid, transparent background. */
+.studio.studio-embedded { display: block; min-height: 0; background: transparent; --s-bg: #fbfaf7; }
+.studio .acct { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 28px; align-items: start; }
+.studio .acct-side { position: sticky; top: 104px; display: flex; flex-direction: column; gap: 14px; }
+.studio .acct-id { display: flex; align-items: center; gap: 12px; padding: 16px; }
+.studio .acct-id .avatar { width: 48px; height: 48px; font-size: 16px; }
+.studio .acct-id strong { display: block; font-size: 15px; line-height: 1.3; }
+.studio .acct-id .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
+.studio .acct-nav { padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.studio .acct-nav-title { padding: 10px 10px 4px; color: var(--s-muted); font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.studio .acct-nav a, .studio .acct-nav button { display: flex; align-items: center; gap: 11px; height: 40px; padding: 0 11px; border: 0; border-radius: 9px; background: none; color: var(--s-text-2); font-size: 13.5px; font-weight: 500; text-align: left; width: 100%; white-space: nowrap; }
+.studio .acct-nav a:hover, .studio .acct-nav button:hover { background: var(--s-hover); color: var(--s-text); }
+.studio .acct-nav a.active { background: var(--s-brand-soft); color: var(--s-brand-strong); font-weight: 600; }
+.studio .acct-nav .nav-count { margin-left: auto; min-width: 22px; height: 20px; padding: 0 6px; display: grid; place-items: center; border-radius: 10px; background: var(--s-neutral-soft); font-size: 11px; font-weight: 700; color: var(--s-text-2); }
+.studio .acct-nav .nav-dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--s-warning); }
+.studio .acct-nav button.danger { color: var(--s-danger); }
+.studio .acct-nav button.danger:hover { background: var(--s-danger-soft); }
+.studio .acct-main { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.studio .acct-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.studio .acct-head h1 { font-size: 26px; letter-spacing: -.035em; }
+.studio .acct-head p { margin-top: 4px; color: var(--s-muted); }
+.studio .section-card h2 { font-size: 16px; }
+.studio .section-card .section-lead { margin: 4px 0 18px; color: var(--s-muted); font-size: 13px; }
+.studio .row-split { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--s-border); flex-wrap: wrap; }
+.studio .row-split:first-of-type { border-top: 0; padding-top: 0; }
+.studio .row-split strong { display: block; font-size: 13.5px; font-weight: 600; }
+.studio .row-split .sub { margin-top: 2px; }
+.studio .checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.studio .checklist li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; }
+.studio .checklist li:hover { background: var(--s-surface-2); }
+.studio .checklist .tick { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 2px solid var(--s-border-strong); border-radius: 50%; color: transparent; }
+.studio .checklist li.done .tick { border-color: var(--s-success); background: var(--s-success); color: #fff; }
+.studio .checklist li.done .check-text { color: var(--s-muted); text-decoration: line-through; }
+.studio .checklist .check-text { flex: 1; font-size: 13.5px; }
+.studio .progress { height: 8px; border-radius: 4px; background: var(--s-hover); overflow: hidden; }
+.studio .progress i { display: block; height: 100%; border-radius: inherit; background: var(--s-brand); transition: width .4s; }
+.studio .order-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 16px 18px; border: 1px solid var(--s-border); border-radius: 12px; background: var(--s-surface); transition: border-color .15s, box-shadow .15s; }
+.studio .order-card:hover { border-color: var(--s-border-strong); box-shadow: var(--s-shadow); }
+.studio .order-card-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.studio .order-thumbs { display: flex; margin-top: 12px; }
+.studio .order-thumbs .thumb { width: 40px; height: 40px; margin-right: -8px; border: 2px solid var(--s-surface); border-radius: 50%; }
+.studio .order-thumbs .more { width: 40px; height: 40px; display: grid; place-items: center; margin-left: 12px; border-radius: 50%; background: var(--s-neutral-soft); font-size: 11.5px; font-weight: 700; color: var(--s-text-2); }
+.studio .order-card-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.studio .order-card-side strong { font-size: 16px; }
+.studio .address-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+.studio .address-card { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 16px; border: 1px solid var(--s-border); border-radius: 12px; background: var(--s-surface); }
+.studio .address-card.is-default { border-color: var(--s-brand); box-shadow: 0 0 0 3px var(--s-brand-soft); }
+.studio .address-card .address { flex: 1; }
+.studio .address-card-foot { display: flex; align-items: center; gap: 4px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--s-border); }
+.studio .address-add { min-height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 1.5px dashed var(--s-border-strong); border-radius: 12px; background: transparent; color: var(--s-text-2); font-weight: 600; }
+.studio .address-add:hover { border-color: var(--s-brand); background: var(--s-brand-soft); color: var(--s-brand-strong); }
+.studio .wish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.studio .wish-card { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--s-border); border-radius: 12px; background: var(--s-surface); }
+.studio .wish-media { position: relative; display: block; aspect-ratio: 1 / 1.05; background: var(--s-surface-2); overflow: hidden; }
+.studio .wish-media img { width: 100%; height: 100%; object-fit: cover; transition: transform .35s; }
+.studio .wish-card:hover .wish-media img { transform: scale(1.04); }
+.studio .wish-remove { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .92); color: var(--s-danger); box-shadow: var(--s-shadow); }
+.studio .wish-flag { position: absolute; left: 8px; top: 8px; }
+.studio .wish-body { flex: 1; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px 14px; }
+.studio .wish-body strong { font-size: 13.5px; }
+.studio .wish-price { display: flex; align-items: baseline; gap: 7px; margin: 4px 0 10px; font-weight: 700; }
+.studio .wish-body .btn { margin-top: auto; }
+.studio .meter { display: flex; gap: 4px; margin-top: 2px; }
+.studio .meter i { flex: 1; height: 4px; border-radius: 2px; background: var(--s-border); transition: background .2s; }
+.studio .meter.s1 i:nth-child(-n+1) { background: var(--s-danger); }
+.studio .meter.s2 i:nth-child(-n+2) { background: var(--s-warning); }
+.studio .meter.s3 i:nth-child(-n+3) { background: #8fb14c; }
+.studio .meter.s4 i:nth-child(-n+4) { background: var(--s-success); }
+.studio .rules { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; font-size: 12px; color: var(--s-muted); }
+.studio .rules li { display: flex; align-items: center; gap: 6px; }
+.studio .rules li.ok { color: var(--s-success); }
+.studio .pw-field { position: relative; }
+.studio .pw-field .input { padding-right: 42px; }
+.studio .pw-field .icon-btn { position: absolute; right: 3px; top: 2px; }
+.studio .danger-zone { border-color: color-mix(in srgb, var(--s-danger) 35%, var(--s-border)); }
+.studio .danger-zone h2 { color: var(--s-danger); }
+.studio .inline-verify { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; flex-wrap: wrap; }
+.studio .inline-verify .input { max-width: 180px; letter-spacing: .3em; text-align: center; font-weight: 600; }
+.studio .notice-info { background: var(--s-info-soft); color: var(--s-info); }
+.studio .notice-warning { background: var(--s-warning-soft); color: var(--s-warning); }
+.studio .notice-success { background: var(--s-success-soft); color: var(--s-success); }
+.studio .notice { margin-bottom: 0; }
+.studio .notice .btn { margin-left: auto; }
+.studio .quick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.studio .quick { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--s-border); border-radius: 12px; background: var(--s-surface); transition: border-color .15s, transform .15s, box-shadow .15s; }
+.studio .quick:hover { border-color: var(--s-brand); transform: translateY(-1px); box-shadow: var(--s-shadow); }
+.studio .quick .kpi-icon { margin-bottom: 6px; }
+.studio .quick strong { font-size: 14px; }
+.studio .quick span { color: var(--s-muted); font-size: 12.5px; }
+.studio .kpi-grid.compact .kpi { padding: 14px 16px; }
+.studio .kpi-grid.compact .kpi-value { font-size: 23px; margin: 8px 0 2px; }
+@media (max-width: 900px) {
+  .studio .acct { grid-template-columns: 1fr; gap: 16px; }
+  .studio .acct-side { position: static; }
+  .studio .acct-nav { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+  .studio .acct-nav-title, .studio .acct-id { display: none; }
+  .studio .acct-nav a, .studio .acct-nav button { width: auto; flex: none; }
+  .studio .acct-nav .nav-count, .studio .acct-nav .nav-dot { margin-left: 4px; }
+}
+@media (max-width: 560px) {
+  .studio .order-card { grid-template-columns: 1fr; }
+  .studio .order-card-side { flex-direction: row; align-items: center; justify-content: space-between; }
+  .studio .rules { grid-template-columns: 1fr; }
+}

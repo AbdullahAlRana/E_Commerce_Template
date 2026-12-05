@@ -1,0 +1,98 @@
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { CurrencyPipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { AccountService } from '../../core/services/account.service';
+import { CartService } from '../../core/services/cart.service';
+import { Product } from '../../core/models';
+import { IconComponent } from '../admin/ui/icon.component';
+import { ToastService } from '../admin/ui/feedback';
+import { AccountState } from './account-state';
+
+@Component({
+  selector: 'app-account-wishlist',
+  standalone: true,
+  imports: [CurrencyPipe, RouterLink, IconComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <header class="acct-head"><div><h1>Wishlist</h1><p>Pieces you’ve saved for later.</p></div>
+      @if (items().length > 1) { <button type="button" class="btn btn-ghost" (click)="addAll()" [disabled]="busy() === 'all'"><s-icon name="cart" [size]="16" />Add all to bag</button> }</header>
+
+    @if (loading()) {
+      <div class="wish-grid">@for (i of [1,2,3,4]; track i) { <div class="skeleton" style="height:300px"></div> }</div>
+    } @else if (!items().length) {
+      <div class="card empty">
+        <div class="empty-icon"><s-icon name="star" [size]="22" /></div>
+        <h3>Nothing saved yet</h3><p>Tap “Save” on any product to keep it here for later.</p>
+        <a routerLink="/products" class="btn btn-primary">Explore the collection</a>
+      </div>
+    } @else {
+      <div class="wish-grid">
+        @for (p of items(); track p.id) {
+          <article class="wish-card">
+            <a class="wish-media" [routerLink]="['/products', p.id]">
+              <img [src]="p.primaryImageUrl || fallback" [alt]="p.name" loading="lazy" />
+              @if (p.stockQuantity <= 0) { <span class="badge badge-neutral wish-flag">Sold out</span> }
+              @else if (p.discountPrice && p.discountPrice < p.price) { <span class="badge badge-danger wish-flag">Sale</span> }
+            </a>
+            <button type="button" class="wish-remove" [attr.aria-label]="'Remove ' + p.name" title="Remove" (click)="remove(p)"><s-icon name="close" [size]="15" /></button>
+            <div class="wish-body">
+              <a [routerLink]="['/products', p.id]"><strong>{{ p.name }}</strong></a>
+              @if (p.categoryName) { <span class="sub">{{ p.categoryName }}</span> }
+              <div class="wish-price">{{ p.effectivePrice | currency }}@if (p.discountPrice && p.discountPrice < p.price) { <span class="sub strike">{{ p.price | currency }}</span> }</div>
+              <button type="button" class="btn btn-primary btn-sm" [disabled]="p.stockQuantity <= 0 || busy() === p.id" (click)="addToBag(p)">
+                <s-icon name="cart" [size]="15" />{{ p.stockQuantity <= 0 ? 'Out of stock' : 'Move to bag' }}</button>
+            </div>
+          </article>
+        }
+      </div>
+    }
+  `
+})
+export class AccountWishlistComponent implements OnInit {
+  private api = inject(AccountService);
+  private cart = inject(CartService);
+  private toast = inject(ToastService);
+  private state = inject(AccountState);
+  items = signal<Product[]>([]);
+  loading = signal(true);
+  busy = signal<string | null>(null);
+  readonly fallback = 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=600&q=70';
+
+  ngOnInit() {
+    this.api.wishlistProducts().subscribe({
+      next: list => { this.items.set(list); this.loading.set(false); },
+      error: err => { this.loading.set(false); this.toast.error(err, 'Your wishlist could not be loaded.'); }
+    });
+  }
+
+  remove(p: Product, quiet = false) {
+    const before = this.items();
+    this.items.set(before.filter(x => x.id !== p.id));
+    this.api.removeFromWishlist(p.id).subscribe({
+      next: () => { this.state.refresh(); if (!quiet) this.toast.success(`${p.name} removed.`, { label: 'Undo', run: () => this.restore(p) }); },
+      error: err => { this.items.set(before); this.toast.error(err); }
+    });
+  }
+  private restore(p: Product) {
+    this.api.addToWishlist(p.id).subscribe({ next: () => { this.items.update(l => [p, ...l]); this.state.refresh(); }, error: err => this.toast.error(err) });
+  }
+
+  addToBag(p: Product) {
+    this.busy.set(p.id);
+    this.cart.add(p.id, 1).subscribe({
+      next: () => { this.busy.set(null); this.remove(p, true); this.toast.success(`${p.name} moved to your bag.`); },
+      error: err => { this.busy.set(null); this.toast.error(err, 'That item couldn’t be added to your bag.'); }
+    });
+  }
+
+  addAll() {
+    const available = this.items().filter(p => p.stockQuantity > 0);
+    if (!available.length) { this.toast.show('None of these are in stock right now.', 'error'); return; }
+    this.busy.set('all');
+    let done = 0, ok = 0;
+    available.forEach(p => this.cart.add(p.id, 1).subscribe({
+      next: () => { ok++; finish(); }, error: () => finish()
+    }));
+    const finish = () => { if (++done < available.length) return; this.busy.set(null); this.toast.success(`Added ${ok} item${ok === 1 ? '' : 's'} to your bag.`); };
+  }
+}

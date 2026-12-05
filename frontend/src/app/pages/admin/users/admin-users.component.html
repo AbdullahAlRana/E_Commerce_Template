@@ -23,32 +23,32 @@
           @for (i of [1,2,3,4]; track i) { <tr><td colspan="6"><div class="skeleton sk-row"></div></td></tr> }
         } @else {
           @for (u of visible(); track u.id) {
-            <tr [class.is-dim]="!u.isActive">
+            <tr class="clickable" [class.is-dim]="!u.isActive" [class.is-selected]="openId() === u.id" (click)="open(u)">
               <td>
                 <div class="cell-person">
                   <span class="avatar" [class.avatar-admin]="isAdmin(u)">{{ initials(name(u)) }}</span>
-                  <span><strong>{{ name(u) }}@if (u.id === meId) { <span class="badge badge-neutral you">You</span> }</strong>
-                    <button type="button" class="sub link-plain" (click)="copy(u.email)" title="Copy email">{{ u.email }}</button></span>
+                  <span><strong>{{ name(u) }}@if (u.id === meId) { <span class="badge badge-neutral you">You</span> }</strong><span class="sub">{{ u.email }}</span></span>
                 </div>
               </td>
               <td>{{ u.phone || '—' }}</td>
               <td>@if (isAdmin(u)) { <span class="badge badge-brand"><s-icon name="shield" [size]="12" />Admin</span> } @else { <span class="badge badge-neutral">Customer</span> }</td>
               <td>{{ u.createdAt | date:'MMM d, y' }}</td>
               <td><span class="badge badge-dot" [class.badge-success]="u.isActive" [class.badge-danger]="!u.isActive">{{ u.isActive ? 'Active' : 'Deactivated' }}</span></td>
-              <td class="col-actions">
+              <td class="col-actions" (click)="$event.stopPropagation()">
                 <div class="menu-anchor">
                   <button type="button" class="icon-btn" aria-haspopup="menu" [attr.aria-expanded]="menuFor() === u.id" [attr.aria-label]="'Actions for ' + name(u)" [disabled]="busy() === u.id" (click)="toggleMenu(u.id, $event)">
                     @if (busy() === u.id) { <span class="spinner dark"></span> } @else { <s-icon name="more" [size]="18" /> }
                   </button>
                   @if (menuFor() === u.id) {
                     <div class="menu menu-right" role="menu" (click)="$event.stopPropagation()">
+                      <button role="menuitem" type="button" class="menu-item" (click)="menuFor.set(null); open(u)"><s-icon name="eye" [size]="15" />View customer</button>
                       <a role="menuitem" class="menu-item" [href]="'mailto:' + u.email"><s-icon name="link" [size]="15" />Email customer</a>
                       @if (u.id !== meId) {
                         @if (isAdmin(u)) { <button role="menuitem" type="button" class="menu-item" (click)="setAdmin(u, false)"><s-icon name="shield" [size]="15" />Remove admin access</button> }
                         @else { <button role="menuitem" type="button" class="menu-item" (click)="setAdmin(u, true)"><s-icon name="shield" [size]="15" />Make admin</button> }
                         @if (u.isActive) { <button role="menuitem" type="button" class="menu-item danger" (click)="setActive(u, false)"><s-icon name="ban" [size]="15" />Deactivate account</button> }
                         @else { <button role="menuitem" type="button" class="menu-item" (click)="setActive(u, true)"><s-icon name="check" [size]="15" />Reactivate account</button> }
-                      } @else { <span class="menu-note">You can’t change your own access.</span> }
+                      } @else { <span class="menu-note">Manage your own access from your account settings.</span> }
                     </div>
                   }
                 </div>
@@ -67,3 +67,96 @@
   </div>
   <studio-pagination [page]="page()" [pageSize]="pageSize()" [total]="total()" (pageChange)="goTo($event)" (pageSizeChange)="setPageSize($event)" />
 </div>
+
+<studio-drawer [open]="!!openId()" [wide]="true" eyebrow="Customer" [title]="details() ? name(details()!.profile) : 'Loading…'" (closed)="close()">
+  @if (details(); as d) {
+    <div class="profile-hero">
+      <span class="avatar" [class.avatar-admin]="isAdmin(d.profile)">{{ initials(name(d.profile)) }}</span>
+      <div>
+        <h3>{{ name(d.profile) }}</h3>
+        <button type="button" class="sub link-plain" (click)="copy(d.profile.email)" title="Copy email">{{ d.profile.email }}</button>
+        <div class="badges">
+          <span class="badge badge-dot" [class.badge-success]="d.profile.isActive" [class.badge-danger]="!d.profile.isActive">{{ d.profile.isActive ? 'Active' : 'Deactivated' }}</span>
+          @if (isAdmin(d.profile)) { <span class="badge badge-brand"><s-icon name="shield" [size]="12" />Admin</span> }
+          <span class="badge" [class.badge-success]="d.profile.emailConfirmed" [class.badge-warning]="!d.profile.emailConfirmed">{{ d.profile.emailConfirmed ? 'Email verified' : 'Email not verified' }}</span>
+          @if (d.profile.lockedOut) { <span class="badge badge-danger"><s-icon name="alert" [size]="12" />Locked out</span> }
+          @for (l of d.profile.externalLogins; track l) { <span class="badge badge-neutral">{{ l }}</span> }
+        </div>
+      </div>
+    </div>
+
+    <div class="mini-stats">
+      <div><span>Orders</span><strong>{{ d.profile.stats.orders }}</strong></div>
+      <div><span>Spent</span><strong>{{ d.profile.stats.totalSpent | currency:'USD':'symbol':'1.0-0' }}</strong></div>
+      <div><span>Open orders</span><strong>{{ d.profile.stats.openOrders }}</strong></div>
+      <div><span>Joined</span><strong>{{ d.profile.createdAt | date:'MMM y' }}</strong></div>
+    </div>
+
+    <section class="panel">
+      <div class="card-head" style="margin-bottom:10px"><h3 style="margin:0">Details</h3>
+        @if (!editing()) { <button type="button" class="btn btn-ghost btn-sm" (click)="startEdit()"><s-icon name="edit" [size]="14" />Edit</button> }</div>
+      @if (editing()) {
+        <div class="field-row">
+          <div class="field"><label for="cu-first">First name</label><input id="cu-first" class="input" [ngModel]="edit().firstName" (ngModelChange)="edit.set({ ...edit(), firstName: $event })" /></div>
+          <div class="field"><label for="cu-last">Last name</label><input id="cu-last" class="input" [ngModel]="edit().lastName" (ngModelChange)="edit.set({ ...edit(), lastName: $event })" /></div>
+        </div>
+        <div class="field" style="margin-top:12px"><label for="cu-phone">Phone <span class="optional">With country code</span></label>
+          <input id="cu-phone" class="input" type="tel" placeholder="+14155552671" [ngModel]="edit().phone" (ngModelChange)="edit.set({ ...edit(), phone: $event })" />
+          <span class="field-hint">Changing the number means the customer has to verify it again.</span></div>
+        <div class="panel-actions">
+          <button type="button" class="btn btn-ghost" (click)="editing.set(false)">Cancel</button>
+          <button type="button" class="btn btn-primary" (click)="saveEdit()" [disabled]="savingEdit()">@if (savingEdit()) { <span class="spinner"></span> }Save</button>
+        </div>
+      } @else {
+        <dl class="totals" style="margin:0">
+          <div><dt>Name</dt><dd>{{ name(d.profile) }}</dd></div>
+          <div><dt>Phone</dt><dd>{{ d.profile.phone || '—' }} @if (d.profile.phone) { <span class="badge" [class.badge-success]="d.profile.phoneNumberConfirmed" [class.badge-neutral]="!d.profile.phoneNumberConfirmed">{{ d.profile.phoneNumberConfirmed ? 'Verified' : 'Unverified' }}</span> }</dd></div>
+          <div><dt>Sign-in</dt><dd>{{ d.profile.hasPassword ? 'Password' : 'No password' }}@if (d.profile.externalLogins.length) { · {{ d.profile.externalLogins.join(', ') }} }</dd></div>
+          <div><dt>Wishlist · reviews</dt><dd>{{ d.profile.stats.wishlistItems }} · {{ d.profile.stats.reviews }}</dd></div>
+        </dl>
+      }
+    </section>
+
+    <section class="panel">
+      <h3>Account actions</h3>
+      <div class="action-list">
+        <button type="button" class="btn btn-ghost" (click)="run('reset')" [disabled]="!!action() || !d.profile.isActive"><s-icon name="link" [size]="15" />Email a password reset link</button>
+        @if (!d.profile.emailConfirmed) { <button type="button" class="btn btn-ghost" (click)="run('verify')" [disabled]="!!action()"><s-icon name="check" [size]="15" />Mark email as verified</button> }
+        @if (d.profile.lockedOut) { <button type="button" class="btn btn-ghost" (click)="run('unlock')" [disabled]="!!action()"><s-icon name="refresh" [size]="15" />Unlock account (too many failed sign-ins)</button> }
+        @if (d.profile.id !== meId) {
+          <button type="button" class="btn btn-ghost" (click)="run('signout')" [disabled]="!!action()"><s-icon name="logout" [size]="15" />Sign out of all devices</button>
+          @if (isAdmin(d.profile)) { <button type="button" class="btn btn-ghost" (click)="setAdmin(d.profile, false)"><s-icon name="shield" [size]="15" />Remove admin access</button> }
+          @else { <button type="button" class="btn btn-ghost" (click)="setAdmin(d.profile, true)"><s-icon name="shield" [size]="15" />Make admin</button> }
+          @if (d.profile.isActive) { <button type="button" class="btn btn-ghost danger" (click)="setActive(d.profile, false)"><s-icon name="ban" [size]="15" />Deactivate account</button> }
+          @else { <button type="button" class="btn btn-ghost" (click)="setActive(d.profile, true)"><s-icon name="check" [size]="15" />Reactivate account</button> }
+        } @else { <p class="sub">This is you. Manage your own sign-in from <a routerLink="/account/security" class="link">your account</a>.</p> }
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="card-head" style="margin-bottom:10px"><h3 style="margin:0">Recent orders</h3></div>
+      <ul class="line-items">
+        @for (o of d.recentOrders; track o.id) {
+          <li>
+            <span class="line-main"><a class="link mono" routerLink="/admin/orders" [queryParams]="{ open: o.id }">{{ o.orderNumber }}</a><span class="sub">{{ o.createdAt | date:'MMM d, y' }} · {{ o.items.length }} {{ o.items.length === 1 ? 'item' : 'items' }}</span></span>
+            <span class="badge badge-dot" [class]="'badge badge-dot badge-' + orderStatus(o.status).tone">{{ orderStatus(o.status).label }}</span>
+            <strong>{{ o.total | currency }}</strong>
+          </li>
+        } @empty { <li class="mini-empty">No orders yet.</li> }
+      </ul>
+    </section>
+
+    <section class="panel">
+      <h3>Saved addresses</h3>
+      @for (a of d.addresses; track a.id) {
+        <address class="address" style="margin-bottom:10px"><strong>{{ a.fullName }}</strong>@if (a.isDefault) { <span class="badge badge-brand" style="margin-left:6px">Default</span> }<br />{{ a.street }}, {{ a.city }}, {{ a.state }} {{ a.zipCode }}, {{ a.country }}<br /><span class="sub">{{ a.phone }}</span></address>
+      } @empty { <p class="muted">No saved addresses.</p> }
+    </section>
+  } @else {
+    <div class="skeleton sk-row"></div><div class="skeleton sk-chart" style="margin-top:12px"></div>
+  }
+  <div drawer-footer class="drawer-actions">
+    <button type="button" class="btn btn-ghost" (click)="close()">Close</button>
+    @if (details(); as d) { <span class="spacer"></span><a class="btn btn-ghost" [href]="'mailto:' + d.profile.email"><s-icon name="link" [size]="15" />Email</a> }
+  </div>
+</studio-drawer>

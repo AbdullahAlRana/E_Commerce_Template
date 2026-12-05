@@ -9,16 +9,48 @@
     <nav class="desktop-nav" aria-label="Main navigation">
       <a routerLink="/products" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Shop all</a>
       <a routerLink="/products" [queryParams]="{ featured: true }">Featured</a>
-      @if (auth.user()) { <a routerLink="/orders">Orders</a> }
+      @if (auth.user()) { <a routerLink="/account/orders" routerLinkActive="active">Orders</a> }
       @if (auth.isAdmin) { <a routerLink="/admin">Studio</a> }
     </nav>
     <div class="header-actions">
-      <a class="icon-link account-link" [routerLink]="auth.user() ? '/profile' : '/login'" aria-label="Account"><span class="action-icon">♙</span><span class="action-label">{{ auth.user() ? 'Account' : 'Sign in' }}</span></a>
-      @if (auth.user()) { <button class="icon-link logout-link" (click)="auth.logout()">Sign out</button> }
+      @if (auth.user(); as u) {
+        <div class="pm" (keydown.escape)="closeProfileMenu(true)">
+          <button type="button" class="pm-trigger" (click)="toggleProfileMenu()" aria-haspopup="menu" [attr.aria-expanded]="profileOpen" aria-label="Your account menu">
+            <span class="pm-avatar" [class.admin]="auth.isAdmin">{{ initials }}</span><span class="action-label pm-name">{{ u.firstName || 'Account' }}</span>
+            <svg class="pm-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          @if (profileOpen) {
+            <div class="pm-menu" role="menu" aria-label="Account">
+              <div class="pm-head">
+                <span class="pm-avatar lg" [class.admin]="auth.isAdmin">{{ initials }}</span>
+                <span><strong>{{ u.firstName }} {{ u.lastName }}</strong><small>{{ u.email }}</small>@if (auth.isAdmin) { <em class="pm-role">Store admin</em> }</span>
+              </div>
+              <a role="menuitem" routerLink="/account" (click)="closeProfileMenu()"><span class="pm-ico">◧</span>Account overview</a>
+              <a role="menuitem" routerLink="/account/orders" (click)="closeProfileMenu()"><span class="pm-ico">▤</span>Orders</a>
+              <a role="menuitem" routerLink="/account/wishlist" (click)="closeProfileMenu()"><span class="pm-ico">☆</span>Wishlist</a>
+              <a role="menuitem" routerLink="/account/addresses" (click)="closeProfileMenu()"><span class="pm-ico">⌂</span>Addresses</a>
+              <div class="pm-sep"></div>
+              <a role="menuitem" routerLink="/account/profile" (click)="closeProfileMenu()"><span class="pm-ico">✎</span>Personal details</a>
+              <a role="menuitem" routerLink="/account/security" (click)="closeProfileMenu()"><span class="pm-ico">⚿</span>Sign-in &amp; security</a>
+              <a role="menuitem" routerLink="/account/privacy" (click)="closeProfileMenu()"><span class="pm-ico">◎</span>Privacy &amp; data</a>
+              @if (auth.isAdmin) {
+                <div class="pm-sep"></div>
+                <a role="menuitem" routerLink="/admin" (click)="closeProfileMenu()" class="pm-admin"><span class="pm-ico">✦</span>Open Studio</a>
+                <a role="menuitem" routerLink="/admin/orders" [queryParams]="{ status: 0 }" (click)="closeProfileMenu()"><span class="pm-ico">▣</span>Pending orders</a>
+                <a role="menuitem" routerLink="/account/admin" (click)="closeProfileMenu()"><span class="pm-ico">⚙</span>Admin tools</a>
+              }
+              <div class="pm-sep"></div>
+              <button role="menuitem" type="button" class="pm-out" (click)="closeProfileMenu(); auth.logout()"><span class="pm-ico">⏻</span>Sign out</button>
+            </div>
+          }
+        </div>
+      } @else {
+        <a class="icon-link account-link" routerLink="/login" aria-label="Sign in"><span class="action-icon">♙</span><span class="action-label">Sign in</span></a>
+      }
       <button class="icon-link bag-link" type="button" (click)="openCart()" aria-label="Open shopping bag"><span class="action-icon">⌑</span><span class="action-label">Bag</span></button>
     </div>
   </div>
-  <div class="mobile-nav"><a routerLink="/products">Shop</a><a routerLink="/wishlist">Saved</a><button type="button" (click)="openCart()">Bag</button></div>
+  <div class="mobile-nav"><a routerLink="/products">Shop</a><a [routerLink]="auth.user() ? '/account/wishlist' : '/login'">Saved</a><a [routerLink]="auth.user() ? '/account' : '/login'">Account</a><button type="button" (click)="openCart()">Bag</button></div>
 </header>
 <main class="page-width page-main"><router-outlet /></main>
 <footer class="site-footer"><div class="page-width footer-inner"><a routerLink="/" class="wordmark footer-wordmark"><span class="wordmark-mark">e</span><span>everyday<span class="wordmark-accent">.</span></span></a><p>Good things for everyday living.</p><div><a routerLink="/products">Explore the collection</a><span>© {{ year }} Everyday Shop</span></div></div></footer>
