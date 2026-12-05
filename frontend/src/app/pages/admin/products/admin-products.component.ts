@@ -11,6 +11,7 @@ import { Brand, Category, Product } from '../../../core/models';
 import { IconComponent } from '../ui/icon.component';
 import { DrawerComponent } from '../ui/drawer.component';
 import { PaginationComponent } from '../ui/pagination.component';
+import { RichEditorComponent } from '../ui/rich-editor.component';
 import { ConfirmService, ToastService } from '../ui/feedback';
 import { debounce, stockTone } from '../ui/labels';
 
@@ -23,7 +24,7 @@ const emptyForm = (): ProductForm => ({ name: '', sku: '', description: '', pric
 @Component({
   selector: 'app-admin-products',
   standalone: true,
-  imports: [CurrencyPipe, FormsModule, IconComponent, DrawerComponent, PaginationComponent],
+  imports: [CurrencyPipe, FormsModule, IconComponent, DrawerComponent, PaginationComponent, RichEditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-products.component.html'
 })
@@ -101,6 +102,11 @@ export class AdminProductsComponent implements OnInit {
     this.brandsSvc.getAll({ pageSize: 100 }).subscribe({ next: r => this.brands.set(r.items), error: () => undefined });
     this.load();
     if (q.get('new')) { this.openCreate(); this.router.navigate([], { queryParams: {}, replaceUrl: true }); }
+    const editId = q.get('edit');
+    if (editId) {
+      this.svc.get(editId).subscribe({ next: p => this.openEdit(p), error: () => this.toast.show('That product could not be found.', 'error') });
+      this.router.navigate([], { queryParams: {}, replaceUrl: true });
+    }
   }
 
   load() {

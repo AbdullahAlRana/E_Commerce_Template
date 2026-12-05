@@ -599,3 +599,4 @@
 .studio .topbar-crumbs a:hover { color: var(--s-brand); text-decoration: underline; text-underline-offset: 2px; }
 .studio .topbar-crumbs [aria-current] { color: var(--s-text-2); }
 @media (max-width: 640px) { .studio .topbar-crumbs { display: none; } }
+

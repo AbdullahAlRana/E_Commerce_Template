@@ -1,0 +1,32 @@
+/* Rich text editor chrome (toolbar, menus, editing area). Loaded only with the editor. */
+/* --- rich text editor --- */
+.studio .rte { border: 1px solid var(--s-border-strong); border-radius: 10px; background: var(--s-surface); transition: border-color .15s, box-shadow .15s; }
+.studio .rte.focused { border-color: var(--s-brand); box-shadow: 0 0 0 3px var(--s-brand-soft); }
+.studio .rte-bar { position: sticky; top: -20px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 6px; border-bottom: 1px solid var(--s-border); background: var(--s-surface-2); border-radius: 10px 10px 0 0; }
+.studio .rte-select { height: 30px; padding: 0 22px 0 8px; border: 1px solid var(--s-border); border-radius: 7px; background: var(--s-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%237b837b' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 7px center; appearance: none; color: var(--s-text); font-size: 12.5px; }
+.studio .rte-btn { width: 30px; height: 30px; display: inline-grid; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--s-text-2); font-size: 14px; cursor: pointer; }
+.studio .rte-btn:hover { background: var(--s-hover); color: var(--s-text); }
+.studio .rte-btn.on { background: var(--s-brand-soft); color: var(--s-brand-strong); }
+.studio .rte-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--s-border); }
+.studio .rte-a { position: relative; font-weight: 700; line-height: 1; padding-bottom: 3px; }
+.studio .rte-a i { position: absolute; left: -2px; right: -2px; bottom: -2px; height: 3px; border-radius: 2px; }
+.studio .rte-pop { position: relative; display: inline-flex; }
+.studio .rte-menu { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; padding: 8px; border: 1px solid var(--s-border); border-radius: 10px; background: var(--s-surface); box-shadow: var(--s-shadow-lg); }
+.studio .rte-menu.swatches { display: grid; grid-template-columns: repeat(8, 22px); gap: 6px; width: max-content; }
+.studio .rte-menu-label { grid-column: 1 / -1; color: var(--s-muted); font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; }
+.studio .swatch { width: 22px; height: 22px; border: 1px solid rgba(0,0,0,.12); border-radius: 6px; cursor: pointer; }
+.studio .swatch.none { display: grid; place-items: center; background: var(--s-surface); color: var(--s-muted); font-size: 13px; line-height: 1; }
+.studio .rte-menu.list { display: flex; flex-direction: column; min-width: 210px; }
+.studio .rte-menu.list button { padding: 7px 10px; border: 0; border-radius: 7px; background: none; color: var(--s-text-2); font-size: 13px; text-align: left; }
+.studio .rte-menu.list button:hover { background: var(--s-hover); color: var(--s-text); }
+.studio .rte-menu.list button.danger { color: var(--s-danger); }
+.studio .rte-body { padding: 14px 16px; cursor: text; }
+.studio .rte-body .ProseMirror { outline: none; min-height: inherit; }
+.studio .rte-body .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--s-muted); pointer-events: none; }
+.studio .rte-body .ProseMirror .selectedCell { background: var(--s-brand-soft); }
+.studio .rte-body .ProseMirror img.ProseMirror-selectednode { outline: 3px solid var(--s-brand); }
+.studio .rte-foot { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border-top: 1px solid var(--s-border); color: var(--s-muted); font-size: 11.5px; flex-wrap: wrap; }
+.studio[data-theme="dark"] .rte-body .prose-content { color: var(--s-text-2); }
+.studio[data-theme="dark"] .rte-body .prose-content :is(h2, h3, strong, b, th) { color: var(--s-text); }
+.studio[data-theme="dark"] .rte-body .prose-content :is(th, blockquote) { background: var(--s-surface-2); }
+.studio[data-theme="dark"] .rte-body .prose-content tr:nth-child(even) td { background: transparent; }

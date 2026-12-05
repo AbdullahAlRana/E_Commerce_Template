@@ -1,0 +1,226 @@
+<app-breadcrumbs [items]="crumbs()" />
+
+@if (loading()) {
+  <div class="pd-grid">
+    <div class="sk sk-image"></div>
+    <div class="pd-info"><div class="sk sk-line w30"></div><div class="sk sk-title"></div><div class="sk sk-line w40"></div><div class="sk sk-block"></div></div>
+  </div>
+} @else if (notFound()) {
+  <section class="pd-missing">
+    <span class="eyebrow">Not available</span>
+    <h1>We couldn’t find that product.</h1>
+    <p>It may have sold out for good or moved. Have a look at what’s new instead.</p>
+    <a routerLink="/products" class="button-primary">Browse the collection</a>
+  </section>
+} @else if (product(); as p) {
+  @if (auth.isAdmin) {
+    <div class="admin-bar" role="region" aria-label="Admin tools">
+      <span class="admin-tag">Admin</span>
+      <span>{{ p.isActive ? 'Live in the store' : 'Hidden from shoppers' }} · {{ p.stockQuantity }} in stock · SKU {{ p.sku }}</span>
+      <span class="spacer"></span>
+      <a routerLink="/admin/products" [queryParams]="{ edit: p.id }" class="admin-btn primary">Edit product</a>
+      <a routerLink="/admin/products" [queryParams]="{ category: p.categoryId }" class="admin-btn">Category in Studio</a>
+    </div>
+  }
+  @if (!p.isActive) { <div class="pd-notice">This product is hidden. Only admins can see this page.</div> }
+
+  <div class="pd-grid">
+    <!-- Gallery -->
+    <section class="gallery" aria-label="Product images">
+      <div class="stage" (mousemove)="onZoomMove($event)" (mouseleave)="zoom.set(null)" (click)="openLightbox()" role="button" tabindex="0" (keydown.enter)="openLightbox()" [attr.aria-label]="'Open image ' + (active() + 1) + ' of ' + images().length + ' full screen'">
+        @if (savings(); as s) { <span class="pd-badge sale">−{{ s.pct }}%</span> } @else if (p.isFeatured) { <span class="pd-badge">Customer favourite</span> }
+        <img [src]="images()[active()]" [alt]="p.name" [class.zoomed]="zoom()" [style.transform-origin]="zoom() ? zoom()!.x + '% ' + zoom()!.y + '%' : 'center'" />
+        @if (images().length > 1) {
+          <button type="button" class="nav prev" (click)="$event.stopPropagation(); select(active() - 1)" aria-label="Previous image">‹</button>
+          <button type="button" class="nav next" (click)="$event.stopPropagation(); select(active() + 1)" aria-label="Next image">›</button>
+          <span class="counter">{{ active() + 1 }} / {{ images().length }}</span>
+        }
+        <span class="zoom-hint">Click to enlarge</span>
+      </div>
+      @if (images().length > 1) {
+        <div class="thumbs" role="tablist" aria-label="Choose image">
+          @for (img of images(); track img; let i = $index) {
+            <button type="button" role="tab" class="thumb" [class.on]="i === active()" [attr.aria-selected]="i === active()" (click)="select(i)" [attr.aria-label]="'Image ' + (i + 1)"><img [src]="img" alt="" loading="lazy" /></button>
+          }
+        </div>
+      }
+    </section>
+
+    <!-- Buy box -->
+    <section class="pd-info">
+      <div class="pd-meta">
+        @if (p.brandName) { <span class="brand">{{ p.brandName }}</span> }
+        @if (p.categoryName) { <a class="cat" routerLink="/products" [queryParams]="{ category: p.categoryId }">{{ p.categoryName }}</a> }
+      </div>
+      <h1>{{ p.name }}</h1>
+      <button type="button" class="rating-link" (click)="scrollToReviews()">
+        <span class="stars" [attr.aria-label]="ratingSummary().avg.toFixed(1) + ' out of 5'">@for (on of stars(ratingSummary().avg); track $index) { <i [class.on]="on">★</i> }</span>
+        @if (ratingSummary().total) { <span>{{ ratingSummary().avg.toFixed(1) }} · {{ ratingSummary().total }} {{ ratingSummary().total === 1 ? 'review' : 'reviews' }}</span> } @else { <span>Be the first to review</span> }
+      </button>
+
+      <div class="price-row">
+        <span class="price">{{ p.effectivePrice | currency }}</span>
+        @if (savings(); as s) { <span class="was">{{ p.price | currency }}</span><span class="save">Save {{ s.amount | currency }}</span> }
+      </div>
+      <p class="tax-note">Taxes calculated at checkout.</p>
+
+      <div class="stock" [class]="'stock stock-' + stock().tone"><i></i><strong>{{ stock().label }}</strong><span>{{ stock().note }}</span></div>
+
+      <div class="buy" #buyBox>
+        <div class="qty" [class.disabled]="p.stockQuantity <= 0">
+          <button type="button" (click)="setQty(qty() - 1)" [disabled]="qty() <= 1 || p.stockQuantity <= 0" aria-label="Decrease quantity">−</button>
+          <input type="number" min="1" [max]="p.stockQuantity" [ngModel]="qty()" (ngModelChange)="setQty(+$event)" aria-label="Quantity" [disabled]="p.stockQuantity <= 0" />
+          <button type="button" (click)="setQty(qty() + 1)" [disabled]="qty() >= p.stockQuantity || p.stockQuantity <= 0" aria-label="Increase quantity">+</button>
+        </div>
+        <button type="button" class="button-primary add" (click)="addToCart()" [disabled]="p.stockQuantity <= 0 || adding()">
+          {{ p.stockQuantity <= 0 ? 'Out of stock' : adding() ? 'Adding…' : added() ? 'Added ✓' : 'Add to bag' }}
+        </button>
+        <button type="button" class="icon-action" [class.on]="saved()" (click)="toggleWishlist()" [attr.aria-pressed]="saved()" [attr.aria-label]="saved() ? 'Remove from wishlist' : 'Save to wishlist'" [title]="saved() ? 'Saved' : 'Save'">{{ saved() ? '♥' : '♡' }}</button>
+      </div>
+      @if (p.stockQuantity > 0) { <button type="button" class="button-secondary buy-now" (click)="addToCart(true)" [disabled]="adding()">Buy now</button> }
+      @if (message(); as m) {
+        <p class="pd-message" [class.error]="m.error" role="status">{{ m.text }} @if (!m.error && added()) { <a routerLink="/cart">View bag →</a> }</p>
+      }
+
+      @if (freeShipping(); as f) {
+        <div class="ship">
+          @if (f.done) { <span><strong>Free delivery</strong> on this order.</span> }
+          @else { <span>Add <strong>{{ f.remaining | currency }}</strong> more for free delivery.</span> }
+          <div class="ship-bar"><i [style.width.%]="f.pct"></i></div>
+        </div>
+      }
+
+      <ul class="promises">
+        <li><span>↗</span><div><strong>Fast, tracked delivery</strong><small>Free over $100 · ships in 1–2 days</small></div></li>
+        <li><span>↺</span><div><strong>30-day returns</strong><small>Change your mind? Send it back unused.</small></div></li>
+        <li><span>✓</span><div><strong>Secure checkout</strong><small>Your details are always protected</small></div></li>
+      </ul>
+      <button type="button" class="share" (click)="share()">Share this product</button>
+    </section>
+  </div>
+
+  <!-- Details tabs -->
+  <section class="pd-tabs">
+    <div class="tablist" role="tablist" aria-label="Product information">
+      <button type="button" role="tab" id="tab-description" [attr.aria-selected]="tab() === 'description'" aria-controls="panel" [class.on]="tab() === 'description'" (click)="tab.set('description')">Description</button>
+      <button type="button" role="tab" id="tab-details" [attr.aria-selected]="tab() === 'details'" aria-controls="panel" [class.on]="tab() === 'details'" (click)="tab.set('details')">Details</button>
+      <button type="button" role="tab" id="tab-delivery" [attr.aria-selected]="tab() === 'delivery'" aria-controls="panel" [class.on]="tab() === 'delivery'" (click)="tab.set('delivery')">Delivery &amp; returns</button>
+    </div>
+    <div class="tabpanel" id="panel" role="tabpanel" [attr.aria-labelledby]="'tab-' + tab()">
+      @switch (tab()) {
+        @case ('description') {
+          @if (p.description) { <app-rich-content [html]="p.description" /> }
+          @else { <p class="muted">A considered piece for everyday living, selected for quality, usefulness and a little bit of joy.</p> }
+          @if (auth.isAdmin && !p.description) { <p class="admin-hint">Admin: <a routerLink="/admin/products" [queryParams]="{ edit: p.id }">add a description</a> with headings, lists and tables.</p> }
+        }
+        @case ('details') {
+          <dl class="specs">
+            <div><dt>SKU</dt><dd class="mono">{{ p.sku }}</dd></div>
+            @if (p.brandName) { <div><dt>Brand</dt><dd>{{ p.brandName }}</dd></div> }
+            @if (p.categoryPath?.length) { <div><dt>Category</dt><dd>@for (c of p.categoryPath; track c.id; let last = $last) { <a routerLink="/products" [queryParams]="{ category: c.id }">{{ c.name }}</a>@if (!last) { <span class="sep">›</span> } }</dd></div> }
+            <div><dt>Availability</dt><dd>{{ stock().label }}</dd></div>
+            <div><dt>Listed</dt><dd>{{ p.createdAt | date:'MMMM y' }}</dd></div>
+          </dl>
+        }
+        @case ('delivery') {
+          <div class="delivery">
+            <div><h3>Delivery</h3><p>Orders ship within 1–2 business days with tracking. Delivery is free on orders over $100; otherwise a flat $10 applies. You’ll get an email when your order ships.</p></div>
+            <div><h3>Returns</h3><p>Not quite right? Return unused items in their original packaging within 30 days of delivery for a full refund to your original payment method.</p></div>
+            <div><h3>Questions</h3><p>Reply to your order confirmation email and quote your order number — real people read every message.</p></div>
+          </div>
+        }
+      }
+    </div>
+  </section>
+
+  <!-- Reviews -->
+  <section class="reviews" id="reviews">
+    <div class="section-heading"><div><span class="eyebrow">From the community</span><h2>Customer reviews</h2></div></div>
+    <div class="reviews-grid">
+      <aside class="summary surface">
+        <div class="avg"><strong>{{ ratingSummary().total ? ratingSummary().avg.toFixed(1) : '–' }}</strong>
+          <span class="stars">@for (on of stars(ratingSummary().avg); track $index) { <i [class.on]="on">★</i> }</span>
+          <small>{{ ratingSummary().total }} {{ ratingSummary().total === 1 ? 'review' : 'reviews' }}</small></div>
+        <ul class="dist">
+          @for (b of ratingSummary().bars; track b.star) { <li><span>{{ b.star }}★</span><div class="bar"><i [style.width.%]="b.pct"></i></div><span class="n">{{ b.n }}</span></li> }
+        </ul>
+
+        <div class="write">
+          <h3>Share your thoughts</h3>
+          @if (!auth.user()) {
+            <p class="muted">Bought this? <a routerLink="/login" [queryParams]="{ returnUrl: '/products/' + p.id }">Sign in</a> to leave a review.</p>
+          } @else if (alreadyReviewed()) {
+            <p class="muted">Thanks — you’ve already reviewed this product.</p>
+          } @else {
+            <div class="star-pick" role="radiogroup" aria-label="Your rating" (mouseleave)="hoverRating.set(0)">
+              @for (s of [1,2,3,4,5]; track s) {
+                <button type="button" role="radio" [attr.aria-checked]="newRating() === s" [class.on]="(hoverRating() || newRating()) >= s" (mouseenter)="hoverRating.set(s)" (click)="newRating.set(s)" [attr.aria-label]="s + (s === 1 ? ' star' : ' stars')">★</button>
+              }
+              <span class="pick-label">{{ ['', 'Not for me', 'Could be better', 'It’s nice', 'Really good', 'Loved it'][hoverRating() || newRating()] }}</span>
+            </div>
+            <textarea class="field" rows="3" maxlength="2000" [ngModel]="newComment()" (ngModelChange)="newComment.set($event)" placeholder="What did you like? How do you use it?" aria-label="Your review"></textarea>
+            <div class="write-foot"><small class="muted">{{ newComment().length }}/2000</small><button type="button" class="button-primary" (click)="submitReview()" [disabled]="reviewing()">{{ reviewing() ? 'Posting…' : 'Post review' }}</button></div>
+          }
+          @if (reviewMessage(); as m) { <p class="pd-message" [class.error]="m.error" role="status">{{ m.text }}</p> }
+        </div>
+      </aside>
+
+      <div class="review-list">
+        @if (reviews().length > 1) {
+          <label class="sort">Sort by <select class="field" [ngModel]="reviewSort()" (ngModelChange)="reviewSort.set($event)"><option value="newest">Newest</option><option value="highest">Highest rated</option><option value="lowest">Lowest rated</option></select></label>
+        }
+        @for (r of sortedReviews(); track r.id) {
+          <article class="review">
+            <div class="review-head"><span class="avatar">{{ r.userName[0] || '?' }}</span><div><strong>{{ r.userName }}</strong><small>{{ r.createdAt | date:'mediumDate' }}</small></div>
+              <span class="stars small" [attr.aria-label]="r.rating + ' out of 5'">@for (on of stars(r.rating); track $index) { <i [class.on]="on">★</i> }</span></div>
+            @if (r.comment) { <p>{{ r.comment }}</p> }
+          </article>
+        } @empty {
+          <div class="no-reviews"><strong>No reviews yet</strong><p class="muted">Tried it? Your review helps other shoppers decide.</p></div>
+        }
+      </div>
+    </div>
+  </section>
+
+  @if (related().length) {
+    <section class="more">
+      <div class="section-heading"><div><span class="eyebrow">You might also like</span><h2>More from {{ p.categoryName || 'the collection' }}</h2></div>
+        <a routerLink="/products" [queryParams]="{ category: p.categoryId }" class="text-link">View all →</a></div>
+      <div class="rail">@for (r of related(); track r.id) {
+        <a [routerLink]="['/products', r.id]" class="product-card"><div class="product-image-wrap">@if (r.discountPrice && r.discountPrice < r.price) { <span class="product-badge">Sale</span> }<img [src]="r.primaryImageUrl || fallback" [alt]="r.name" class="product-image" loading="lazy" /></div>
+          <div class="product-title">{{ r.name }}</div><div class="product-price">{{ r.effectivePrice | currency }}@if (r.discountPrice && r.discountPrice < r.price) { <span class="product-price-old">{{ r.price | currency }}</span> }</div></a>
+      }</div>
+    </section>
+  }
+  @if (recent().length) {
+    <section class="more">
+      <div class="section-heading"><div><span class="eyebrow">Picking up where you left off</span><h2>Recently viewed</h2></div>
+        <button type="button" class="text-link plain" (click)="clearRecent()">Clear</button></div>
+      <div class="rail small">@for (r of recent(); track r.id) {
+        <a [routerLink]="['/products', r.id]" class="product-card"><div class="product-image-wrap"><img [src]="r.image || fallback" [alt]="r.name" class="product-image" loading="lazy" /></div>
+          <div class="product-title">{{ r.name }}</div><div class="product-price">{{ r.price | currency }}@if (r.oldPrice) { <span class="product-price-old">{{ r.oldPrice | currency }}</span> }</div></a>
+      }</div>
+    </section>
+  }
+
+  <!-- Mobile: keep buying one tap away -->
+  @if (showSticky() && p.stockQuantity > 0) {
+    <div class="sticky-buy">
+      <img [src]="images()[0]" alt="" />
+      <div><strong>{{ p.name }}</strong><span>{{ p.effectivePrice | currency }}</span></div>
+      <button type="button" class="button-primary" (click)="addToCart()" [disabled]="adding()">{{ added() ? 'Added ✓' : 'Add to bag' }}</button>
+    </div>
+  }
+
+  @if (lightbox()) {
+    <div class="lightbox" role="dialog" aria-modal="true" aria-label="Product images" (click)="closeLightbox()">
+      <button type="button" class="lb-close" (click)="closeLightbox()" aria-label="Close">×</button>
+      <img [src]="images()[active()]" [alt]="p.name" (click)="$event.stopPropagation()" />
+      @if (images().length > 1) {
+        <button type="button" class="lb-nav prev" (click)="$event.stopPropagation(); select(active() - 1)" aria-label="Previous image">‹</button>
+        <button type="button" class="lb-nav next" (click)="$event.stopPropagation(); select(active() + 1)" aria-label="Next image">›</button>
+        <span class="lb-count">{{ active() + 1 }} / {{ images().length }}</span>
+      }
+    </div>
+  }
+}

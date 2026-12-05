@@ -113,9 +113,8 @@
         @if (submitted() && errors()['name']) { <span class="field-error">{{ errors()['name'] }}</span> }
       </div>
       <div class="field">
-        <label for="p-desc">Description <span class="optional">Optional</span></label>
-        <textarea id="p-desc" class="input" rows="4" name="description" [ngModel]="form().description" (ngModelChange)="patch({ description: $event })" placeholder="What makes it special? Materials, size, care…"></textarea>
-        <span class="field-hint">{{ form().description.length }} characters</span>
+        <label>Description <span class="optional">Headings, lists, tables, links and images are supported</span></label>
+        <studio-rich-editor [value]="form().description" (valueChange)="patch({ description: $event })" placeholder="What makes it special? Materials, dimensions, care, what’s in the box…" [minHeight]="260" />
       </div>
     </section>
 

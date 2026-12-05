@@ -78,7 +78,7 @@ public class ProductService : IProductService
         var p = new Product
         {
             Name = request.Name,
-            Description = request.Description,
+            Description = RichTextSanitizer.Clean(request.Description),
             SKU = request.SKU,
             Price = request.Price,
             DiscountPrice = request.DiscountPrice,
@@ -103,7 +103,7 @@ public class ProductService : IProductService
         var tracked = await _repo.Query().Include(x => x.Images).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (tracked == null) return null;
         tracked.Name = request.Name;
-        tracked.Description = request.Description;
+        tracked.Description = RichTextSanitizer.Clean(request.Description);
         tracked.SKU = request.SKU;
         tracked.Price = request.Price;
         tracked.DiscountPrice = request.DiscountPrice;
