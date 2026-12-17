@@ -98,4 +98,6 @@ export class AuthService {
   }
   get isLoggedIn() { return !!this.accessToken; }
   get isAdmin() { return this.user()?.roles?.includes('Admin') ?? false; }
+  get isEmployee() { return this.user()?.roles?.includes('Employee') ?? false; }
+  get isStaff() { return this.isAdmin || this.isEmployee; }
 }

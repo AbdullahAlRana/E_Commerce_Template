@@ -9,7 +9,7 @@
       <input type="search" placeholder="Search by name, email or phone" [ngModel]="search()" (ngModelChange)="onSearch($event)" aria-label="Search customers" />
     </label>
     <select class="input" [ngModel]="role()" (ngModelChange)="role.set($event)" aria-label="Role">
-      <option value="">All roles</option><option value="Admin">Admins</option><option value="Customer">Customers</option>
+      <option value="">All roles</option><option value="Admin">Admins</option><option value="Employee">Employees</option><option value="Customer">Customers</option>
     </select>
     <select class="input" [ngModel]="status()" (ngModelChange)="status.set($event)" aria-label="Status">
       <option value="">Any status</option><option value="active">Active</option><option value="inactive">Deactivated</option>
@@ -31,7 +31,7 @@
                 </div>
               </td>
               <td>{{ u.phone || '—' }}</td>
-              <td>@if (isAdmin(u)) { <span class="badge badge-brand"><s-icon name="shield" [size]="12" />Admin</span> } @else { <span class="badge badge-neutral">Customer</span> }</td>
+              <td>@if (isAdmin(u)) { <span class="badge badge-brand"><s-icon name="shield" [size]="12" />Admin</span> } @else if (isEmployee(u)) { <span class="badge badge-neutral">Employee</span> } @else { <span class="badge badge-neutral">Customer</span> }</td>
               <td>{{ u.createdAt | date:'MMM d, y' }}</td>
               <td><span class="badge badge-dot" [class.badge-success]="u.isActive" [class.badge-danger]="!u.isActive">{{ u.isActive ? 'Active' : 'Deactivated' }}</span></td>
               <td class="col-actions" (click)="$event.stopPropagation()">
@@ -46,6 +46,8 @@
                       @if (u.id !== meId) {
                         @if (isAdmin(u)) { <button role="menuitem" type="button" class="menu-item" (click)="setAdmin(u, false)"><s-icon name="shield" [size]="15" />Remove admin access</button> }
                         @else { <button role="menuitem" type="button" class="menu-item" (click)="setAdmin(u, true)"><s-icon name="shield" [size]="15" />Make admin</button> }
+                        @if (isEmployee(u)) { <button role="menuitem" type="button" class="menu-item" (click)="setEmployee(u, false)"><s-icon name="users" [size]="15" />Remove employee access</button> }
+                        @else if (!isAdmin(u)) { <button role="menuitem" type="button" class="menu-item" (click)="setEmployee(u, true)"><s-icon name="users" [size]="15" />Make employee</button> }
                         @if (u.isActive) { <button role="menuitem" type="button" class="menu-item danger" (click)="setActive(u, false)"><s-icon name="ban" [size]="15" />Deactivate account</button> }
                         @else { <button role="menuitem" type="button" class="menu-item" (click)="setActive(u, true)"><s-icon name="check" [size]="15" />Reactivate account</button> }
                       } @else { <span class="menu-note">Manage your own access from your account settings.</span> }
@@ -87,7 +89,7 @@
 
     <div class="mini-stats">
       <div><span>Orders</span><strong>{{ d.profile.stats.orders }}</strong></div>
-      <div><span>Spent</span><strong>{{ d.profile.stats.totalSpent | currency:'USD':'symbol':'1.0-0' }}</strong></div>
+      <div><span>Spent</span><strong>{{ d.profile.stats.totalSpent | currency:currencyCode():'symbol':'1.0-0' }}</strong></div>
       <div><span>Open orders</span><strong>{{ d.profile.stats.openOrders }}</strong></div>
       <div><span>Joined</span><strong>{{ d.profile.createdAt | date:'MMM y' }}</strong></div>
     </div>

@@ -23,9 +23,13 @@ public class AccountService : IAccountService
     private readonly IOrderService _orders;
     private readonly IAddressService _addresses;
     private readonly IConfiguration _config;
+    private readonly IStoreSettingsService _settings;
 
-    public AccountService(UserManager<ApplicationUser> users, AppDbContext db, AuthService auth, IEmailSender email, IOrderService orders, IAddressService addresses, IConfiguration config)
-    { _users = users; _db = db; _auth = auth; _email = email; _orders = orders; _addresses = addresses; _config = config; }
+    public AccountService(UserManager<ApplicationUser> users, AppDbContext db, AuthService auth, IEmailSender email, IOrderService orders, IAddressService addresses, IConfiguration config, IStoreSettingsService settings)
+    { _users = users; _db = db; _auth = auth; _email = email; _orders = orders; _addresses = addresses; _config = config; _settings = settings; }
+
+    /// <summary>Store name from Studio → Settings, used in account emails.</summary>
+    private async Task<string> StoreNameAsync(CancellationToken ct) => (await _settings.GetAsync(ct)).StoreName;
 
     // ------------------------------------------------------------------ self-service
 
@@ -52,7 +56,7 @@ public class AccountService : IAccountService
         Ensure(result, mapCurrent: true);
         // ChangePassword rotates the security stamp, which ends every other session; keep this one signed in.
         await _users.UpdateSecurityStampAsync(user);
-        await NotifyAsync(user, "Your password was changed", "<p>The password for your Everyday Shop account was just changed.</p><p>If this wasn’t you, reset your password right away.</p>", ct);
+        await NotifyAsync(user, "Your password was changed", $"<p>The password for your {HtmlEncoder.Default.Encode(await StoreNameAsync(ct))} account was just changed.</p><p>If this wasn’t you, reset your password right away.</p>", ct);
         return await _auth.IssueTokensAsync(user);
     }
 
@@ -66,7 +70,7 @@ public class AccountService : IAccountService
         var token = await _users.GenerateChangeEmailTokenAsync(user, newEmail);
         var link = FrontendLink("/account/confirm-email", ("userId", user.Id), ("email", newEmail), ("token", token));
         await _email.SendAsync(newEmail, "Confirm your new email address",
-            $"<p>Confirm that you want to use this address for your Everyday Shop account.</p><p><a href=\"{HtmlEncoder.Default.Encode(link)}\">Confirm new email</a></p><p>If you didn’t ask for this, ignore this email.</p>", ct);
+            $"<p>Confirm that you want to use this address for your {HtmlEncoder.Default.Encode(await StoreNameAsync(ct))} account.</p><p><a href=\"{HtmlEncoder.Default.Encode(link)}\">Confirm new email</a></p><p>If you didn’t ask for this, ignore this email.</p>", ct);
         await NotifyAsync(user, "Email change requested", $"<p>Someone asked to change your account email to {HtmlEncoder.Default.Encode(newEmail)}. Nothing changes until the new address is confirmed.</p><p>If this wasn’t you, change your password.</p>", ct);
     }
 
@@ -138,7 +142,7 @@ public class AccountService : IAccountService
             await tx.CommitAsync(ct);
         });
         if (!string.IsNullOrEmpty(originalEmail))
-            await _email.SendAsync(originalEmail, "Your account was deleted", "<p>Your Everyday Shop account and saved details have been deleted. Thank you for shopping with us.</p>", ct);
+            await _email.SendAsync(originalEmail, "Your account was deleted", $"<p>Your {HtmlEncoder.Default.Encode(await StoreNameAsync(ct))} account and saved details have been deleted. Thank you for shopping with us.</p>", ct);
     }
 
     // ------------------------------------------------------------------ admin

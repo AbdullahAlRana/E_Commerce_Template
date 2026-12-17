@@ -8,7 +8,19 @@ public enum OrderStatus
     Shipped = 3,
     Delivered = 4,
     Cancelled = 5,
-    Refunded = 6
+    Refunded = 6,
+    /// <summary>The parcel has left the last depot and is with the delivery person.</summary>
+    OutForDelivery = 7
+}
+
+public enum ReturnStatus
+{
+    Requested = 0,
+    Approved = 1,
+    Rejected = 2,
+    PickedUp = 3,
+    Completed = 4,
+    Cancelled = 5
 }
 
 public enum PaymentStatus
@@ -25,7 +37,9 @@ public enum PaymentMethod
     CreditCard = 1,
     DebitCard = 2,
     PayPal = 3,
-    Stripe = 4
+    Stripe = 4,
+    Cash = 5,
+    CardTerminal = 6
 }
 
 public enum CouponType
@@ -37,5 +51,6 @@ public enum CouponType
 public enum UserRole
 {
     Customer = 0,
-    Admin = 1
+    Admin = 1,
+    Employee = 2
 }

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { UserService } from '../../../core/services/user.service';
+import { StoreSettingsService } from '../../../core/services/store-settings.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { AccountService, CustomerDetails } from '../../../core/services/account.service';
 import { IconComponent } from '../ui/icon.component';
@@ -27,12 +28,14 @@ export class AdminUsersComponent implements OnInit {
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
   private auth = inject(AuthService);
+  /** Store currency from Studio → Settings. */
+  readonly currencyCode = inject(StoreSettingsService).currency;
 
   items = signal<StudioUser[]>([]);
   total = signal(0);
   loading = signal(true);
   search = signal('');
-  role = signal<'' | 'Admin' | 'Customer'>('');
+  role = signal<'' | 'Admin' | 'Employee' | 'Customer'>('');
   status = signal<'' | 'active' | 'inactive'>('');
   page = signal(1);
   pageSize = signal(20);
@@ -52,7 +55,7 @@ export class AdminUsersComponent implements OnInit {
 
   /** Role and status are filtered on the current page (the API pages and searches). */
   visible = computed(() => this.items().filter(u =>
-    (!this.role() || (this.role() === 'Admin' ? u.roles.includes('Admin') : !u.roles.includes('Admin'))) &&
+    (!this.role() || (this.role() === 'Customer' ? u.roles.includes('Customer') && !u.roles.includes('Admin') && !u.roles.includes('Employee') : u.roles.includes(this.role()!))) &&
     (!this.status() || (this.status() === 'active') === u.isActive)));
 
   private searchLater = debounce(() => { this.page.set(1); this.load(); }, 300);
@@ -70,6 +73,7 @@ export class AdminUsersComponent implements OnInit {
   setPageSize(s: number) { this.pageSize.set(s); this.page.set(1); this.load(); }
   name(u: { firstName: string; lastName: string; email: string }) { return `${u.firstName} ${u.lastName}`.trim() || u.email; }
   isAdmin(u: { roles: string[] }) { return u.roles.includes('Admin'); }
+  isEmployee(u: { roles: string[] }) { return u.roles.includes('Employee'); }
 
   toggleMenu(id: string, e: Event) { e.stopPropagation(); this.menuFor.set(this.menuFor() === id ? null : id); }
   @HostListener('document:click') closeMenus() { this.menuFor.set(null); }
@@ -138,6 +142,23 @@ export class AdminUsersComponent implements OnInit {
         const roles = admin ? [...new Set([...u.roles, 'Admin'])] : u.roles.filter(r => r !== 'Admin');
         this.patch(u.id, { roles }); this.patchDetails(u.id, { roles });
         this.busy.set(null); this.toast.success(admin ? `${this.name(u)} is now an admin.` : `${this.name(u)} is no longer an admin.`);
+      },
+      error: err => { this.busy.set(null); this.toast.error(err); }
+    });
+  }
+
+  async setEmployee(u: { id: string; firstName: string; lastName: string; email: string; roles: string[] }, employee: boolean) {
+    this.menuFor.set(null);
+    const ok = await this.confirm.ask(employee
+      ? { title: `Make ${this.name(u)} an employee?`, message: 'Employees can use the POS, manage products and categories, and process orders. Financial dashboards, coupons, and account management remain admin-only.', confirmLabel: 'Grant employee access' }
+      : { title: `Remove employee access for ${this.name(u)}?`, message: 'They will lose access to the POS and staff tools.', confirmLabel: 'Remove access', danger: true });
+    if (!ok) return;
+    this.busy.set(u.id);
+    (employee ? this.svc.assignRole(u.id, 'Employee') : this.svc.removeRole(u.id, 'Employee')).subscribe({
+      next: () => {
+        const roles = employee ? [...new Set([...u.roles, 'Employee'])] : u.roles.filter(r => r !== 'Employee');
+        this.patch(u.id, { roles }); this.patchDetails(u.id, { roles });
+        this.busy.set(null); this.toast.success(employee ? `${this.name(u)} is now an employee. They must sign in again to activate staff access.` : `${this.name(u)} no longer has employee access. Their current sessions were signed out.`);
       },
       error: err => { this.busy.set(null); this.toast.error(err); }
     });

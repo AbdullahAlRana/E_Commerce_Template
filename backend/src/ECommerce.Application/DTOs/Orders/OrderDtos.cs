@@ -1,5 +1,7 @@
+using System.ComponentModel.DataAnnotations;
 using ECommerce.Domain.Enums;
 using ECommerce.Application.DTOs.Addresses;
+using ECommerce.Application.DTOs.Returns;
 
 namespace ECommerce.Application.DTOs.Orders;
 
@@ -37,6 +39,23 @@ public class OrderDto
     public string? CouponCode { get; set; }
     public List<OrderItemDto> Items { get; set; } = new();
     public DateTime CreatedAt { get; set; }
+
+    // Doorstep delivery assignment (partner, delivery person, tracking).
+    public Guid? DeliveryPartnerId { get; set; }
+    public string? DeliveryPartnerName { get; set; }
+    public string? DeliveryManName { get; set; }
+    public string? DeliveryManPhone { get; set; }
+    public string? TrackingNumber { get; set; }
+    /// <summary>Partner tracking page for this parcel, when the partner provides one.</summary>
+    public string? TrackingUrl { get; set; }
+    public DateTime? ExpectedDeliveryAt { get; set; }
+    public DateTime? ShippedAt { get; set; }
+    public DateTime? OutForDeliveryAt { get; set; }
+    public DateTime? DeliveredAt { get; set; }
+    public string? DeliveredTo { get; set; }
+    /// <summary>Total refunded through completed returns on this order.</summary>
+    public decimal RefundedAmount { get; set; }
+    public List<ReturnRequestDto> Returns { get; set; } = new();
 }
 
 public class CreateOrderRequest
@@ -52,4 +71,16 @@ public class UpdateOrderStatusRequest
 {
     public OrderStatus Status { get; set; }
     public PaymentStatus? PaymentStatus { get; set; }
+}
+
+/// <summary>Staff assignment of the courier and delivery person carrying an order to the door.</summary>
+public class UpdateDeliveryRequest
+{
+    public Guid? DeliveryPartnerId { get; set; }
+    [StringLength(120)] public string? DeliveryManName { get; set; }
+    [StringLength(40)] public string? DeliveryManPhone { get; set; }
+    [StringLength(80)] public string? TrackingNumber { get; set; }
+    public DateTime? ExpectedDeliveryAt { get; set; }
+    /// <summary>Who received the parcel, recorded once the order is delivered.</summary>
+    [StringLength(120)] public string? DeliveredTo { get; set; }
 }

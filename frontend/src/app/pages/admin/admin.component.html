@@ -15,13 +15,13 @@
     </button>
 
     <nav class="side-nav">
-      @for (group of groups; track group.title) {
+      @for (group of visibleGroups; track group.title) {
         <div class="side-group">
-          <span class="side-group-title">{{ group.title }}</span>
+          <span class="side-group-title">{{ i18n.label(group.title) }}</span>
           @for (item of group.items; track item.link) {
-            <a [routerLink]="item.link" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: !!item.exact }" class="side-link" [attr.title]="collapsed() ? item.label : null">
+            <a [routerLink]="item.link" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: !!item.exact }" class="side-link" [attr.title]="collapsed() ? i18n.label(item.label) : null">
               <s-icon [name]="item.icon" />
-              <span class="side-label">{{ item.label }}</span>
+              <span class="side-label">{{ i18n.label(item.label) }}</span>
               @if (item.badge && item.badge() > 0) { <span class="side-badge">{{ item.badge() > 99 ? '99+' : item.badge() }}</span> }
             </a>
           }
@@ -44,10 +44,10 @@
       <div class="topbar-title">
         <nav class="topbar-crumbs" aria-label="Breadcrumb"><ol>
           @for (c of crumbs(); track $index; let last = $last) {
-            <li>@if (c.link && !last) { <a [routerLink]="c.link">{{ c.label }}</a> } @else { <span [attr.aria-current]="last ? 'page' : null">{{ c.label }}</span> }</li>
+            <li>@if (c.link && !last) { <a [routerLink]="c.link">{{ i18n.label(c.label) }}</a> } @else { <span [attr.aria-current]="last ? 'page' : null">{{ i18n.label(c.label) }}</span> }</li>
           }
         </ol></nav>
-        <h1>{{ pageTitle() }}</h1>
+        <h1>{{ i18n.label(pageTitle()) }}</h1>
         @if (pageSubtitle()) { <p>{{ pageSubtitle() }}</p> }
       </div>
       <div class="topbar-actions">

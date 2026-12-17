@@ -1,0 +1,92 @@
+<section class="page-head">
+  <div class="page-head-meta"><span class="count-pill">{{ items().length }} {{ items().length === 1 ? 'partner' : 'partners' }}</span></div>
+  <div class="page-actions"><button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Add partner</button></div>
+</section>
+
+<div class="card card-flush">
+  <div class="toolbar">
+    <label class="search-field">
+      <s-icon name="search" [size]="16" />
+      <input type="search" placeholder="Search partners or phone" [ngModel]="search()" (ngModelChange)="search.set($event)" aria-label="Search delivery partners" />
+    </label>
+    <select class="input" [ngModel]="status()" (ngModelChange)="status.set($event)" aria-label="Status">
+      <option value="">All partners</option><option value="active">Active</option><option value="hidden">Hidden</option>
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Partner</th><th>Contact</th><th>Tracking page</th><th>Active</th><th class="col-actions"></th></tr></thead>
+      <tbody>
+        @if (loading() && !items().length) {
+          @for (i of [1,2,3]; track i) { <tr><td colspan="5"><div class="skeleton sk-row"></div></td></tr> }
+        } @else {
+          @for (p of filtered(); track p.id) {
+            <tr [class.is-dim]="!p.isActive">
+              <td><button type="button" class="cell-product" (click)="openEdit(p)">
+                <span class="thumb"><span class="tile-initial sm">{{ p.name[0] }}</span></span>
+                <strong>{{ p.name }}</strong></button></td>
+              <td>
+                @if (p.phone) { <a class="link" [href]="'tel:' + p.phone">{{ p.phone }}</a> }
+                @if (p.email) { <div class="sub">{{ p.email }}</div> }
+                @if (!p.phone && !p.email) { <span class="muted">—</span> }
+              </td>
+              <td><span class="ellipsis mono muted">{{ p.trackingUrlTemplate || '—' }}</span></td>
+              <td><button type="button" class="switch" role="switch" [attr.aria-checked]="p.isActive" (click)="toggleActive(p)" [attr.aria-label]="(p.isActive ? 'Hide ' : 'Activate ') + p.name"><span class="switch-knob"></span></button></td>
+              <td class="col-actions"><div class="row-actions">
+                <button type="button" class="icon-btn" aria-label="Edit" (click)="openEdit(p)"><s-icon name="edit" [size]="16" /></button>
+                <button type="button" class="icon-btn danger" aria-label="Delete" (click)="remove(p)"><s-icon name="trash" [size]="16" /></button></div></td>
+            </tr>
+          } @empty {
+            <tr><td colspan="5"><div class="empty">
+              <div class="empty-icon"><s-icon name="truck" [size]="22" /></div>
+              @if (search() || status()) { <h3>No partners match</h3><p>Try a different search.</p> }
+              @else { <h3>Add your first delivery partner</h3><p>Partners appear when assigning an order to a courier and delivery person.</p><button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Add partner</button> }
+            </div></td></tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<studio-drawer [open]="drawerOpen()" [eyebrow]="editing() ? 'Edit partner' : 'New partner'" [title]="form().name || 'Untitled partner'" (closed)="closeDrawer()">
+  <form class="form" (ngSubmit)="save()" novalidate>
+    <section class="form-section">
+      <div class="field" [class.invalid]="submitted() && nameError()">
+        <label for="dp-name">Name</label>
+        <input id="dp-name" class="input" name="name" [ngModel]="form().name" (ngModelChange)="patch({ name: $event })" placeholder="e.g. CitySwift Couriers" maxlength="120" />
+        @if (submitted() && nameError()) { <span class="field-error">{{ nameError() }}</span> }
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="dp-phone">Phone <span class="optional">Optional</span></label>
+          <input id="dp-phone" class="input" type="tel" name="phone" [ngModel]="form().phone" (ngModelChange)="patch({ phone: $event })" placeholder="+1 555 010 0199" maxlength="40" />
+        </div>
+        <div class="field">
+          <label for="dp-email">Email <span class="optional">Optional</span></label>
+          <input id="dp-email" class="input" type="email" name="email" [ngModel]="form().email" (ngModelChange)="patch({ email: $event })" maxlength="256" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="dp-track">Tracking page <span class="optional">Optional</span></label>
+        <input id="dp-track" class="input" name="trackingUrlTemplate" [ngModel]="form().trackingUrlTemplate" (ngModelChange)="patch({ trackingUrlTemplate: $event })" placeholder="https://track.example/{tracking}" maxlength="300" />
+        <span class="field-hint">Use <code>{{ '{tracking}' }}</code> where the tracking number goes, so customers can follow their parcel.</span>
+      </div>
+      <div class="field">
+        <label for="dp-notes">Notes <span class="optional">Optional</span></label>
+        <textarea id="dp-notes" class="input" rows="3" name="notes" [ngModel]="form().notes" (ngModelChange)="patch({ notes: $event })"></textarea>
+      </div>
+    </section>
+    <section class="form-section">
+      <label class="toggle-row">
+        <span><strong>Active</strong><small>Hidden partners aren’t offered when assigning orders.</small></span>
+        <button type="button" class="switch" role="switch" [attr.aria-checked]="form().isActive" (click)="patch({ isActive: !form().isActive })"><span class="switch-knob"></span></button>
+      </label>
+    </section>
+  </form>
+  <div drawer-footer class="drawer-actions">
+    <button type="button" class="btn btn-ghost" (click)="closeDrawer()">Cancel</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving()">@if (saving()) { <span class="spinner"></span>Saving… } @else { {{ editing() ? 'Save changes' : 'Create partner' }} }</button>
+  </div>
+</studio-drawer>

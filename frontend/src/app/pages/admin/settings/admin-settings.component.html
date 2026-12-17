@@ -1,0 +1,121 @@
+<form class="settings" (ngSubmit)="save()" novalidate>
+  <div class="settings-main">
+    <!-- General -->
+    <section class="card s-card">
+      <header class="s-head"><span class="s-ic"><s-icon name="store" [size]="18" /></span><div><h3>{{ 'settings.general' | t }}</h3></div></header>
+      <div class="field">
+        <label for="st-name">{{ 'settings.storeName' | t }}</label>
+        <input id="st-name" class="input" name="storeName" maxlength="80" required [ngModel]="form().storeName" (ngModelChange)="patch({ storeName: $event })" />
+        <span class="field-hint">{{ 'settings.storeNameHint' | t }}</span>
+      </div>
+    </section>
+
+    <!-- Language & currency -->
+    <section class="card s-card">
+      <header class="s-head"><span class="s-ic"><s-icon name="link" [size]="18" /></span><div><h3>{{ 'settings.regional' | t }}</h3></div></header>
+      <div class="field">
+        <label>{{ 'settings.language' | t }}</label>
+        <div class="lang-grid" role="radiogroup">
+          @for (l of languages; track l.code) {
+            <button type="button" role="radio" class="lang" [class.on]="form().language === l.code" [attr.aria-checked]="form().language === l.code" (click)="patch({ language: l.code })">
+              <b [attr.dir]="l.dir">{{ l.native }}</b><small>{{ l.name }}</small>
+            </button>
+          }
+        </div>
+        <span class="field-hint">{{ 'settings.languageHint' | t }}</span>
+      </div>
+      <div class="field">
+        <label for="st-cur">{{ 'settings.currency' | t }}</label>
+        <div class="cur-row">
+          <select id="st-cur" class="input" name="currency" [ngModel]="form().currency" (ngModelChange)="patch({ currency: $event })">
+            @for (c of currencies; track c.code) { <option [value]="c.code">{{ c.code }} — {{ c.name }}</option> }
+            @if (!currencies.some(x => x.code === form().currency)) { <option [value]="form().currency">{{ form().currency }}</option> }
+          </select>
+          <span class="cur-preview" [title]="'settings.preview' | t">{{ money(1234.5) }}</span>
+        </div>
+        <span class="field-hint">{{ 'settings.currencyHint' | t }}</span>
+      </div>
+      <div class="device">
+        <label for="st-dev">{{ 'settings.deviceLanguage' | t }}</label>
+        <select id="st-dev" class="input input-sm" name="deviceLanguage" [ngModel]="deviceLanguage()" (ngModelChange)="applyDeviceLanguage($event)">
+          <option value="">{{ 'lang.storeDefault' | t:{ name: storeLanguageName() } }}</option>
+          @for (l of languages; track l.code) { <option [value]="l.code">{{ l.native }}</option> }
+        </select>
+      </div>
+    </section>
+
+    <!-- Tax -->
+    <section class="card s-card">
+      <header class="s-head"><span class="s-ic"><s-icon name="dollar" [size]="18" /></span><div><h3>{{ 'settings.tax' | t }}</h3><p>{{ 'settings.taxHint' | t }}</p></div></header>
+      <div class="field-row">
+        <div class="field">
+          <label for="st-tax">{{ 'settings.taxRate' | t }}</label>
+          <div class="input-affix suffix"><span>%</span><input id="st-tax" class="input" type="number" min="0" max="100" step="0.01" name="taxRate" [ngModel]="taxPercent()" (ngModelChange)="setTaxPercent($event)" /></div>
+        </div>
+        <div class="field">
+          <label for="st-taxl">{{ 'settings.taxLabel' | t }}</label>
+          <input id="st-taxl" class="input" name="taxLabel" maxlength="24" [ngModel]="form().taxLabel" (ngModelChange)="patch({ taxLabel: $event })" />
+          <span class="field-hint">{{ 'settings.taxLabelHint' | t }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Delivery -->
+    <section class="card s-card">
+      <header class="s-head"><span class="s-ic"><s-icon name="truck" [size]="18" /></span><div><h3>{{ 'settings.shipping' | t }}</h3></div></header>
+      <div class="field-row">
+        <div class="field">
+          <label for="st-ship">{{ 'settings.shippingRate' | t }}</label>
+          <div class="input-affix"><span>{{ symbol() }}</span><input id="st-ship" class="input" type="number" min="0" step="0.01" name="shippingFlatRate" [ngModel]="form().shippingFlatRate" (ngModelChange)="patch({ shippingFlatRate: +$event || 0 })" /></div>
+        </div>
+        <div class="field">
+          <label for="st-free"><button type="button" class="switch switch-sm" role="switch" [attr.aria-checked]="freeShippingOn()" (click)="toggleFreeShipping()"><span class="switch-knob"></span></button>
+            <span class="switch-label">{{ 'settings.freeShippingOn' | t }}</span></label>
+          <div class="input-affix" [class.disabled]="!freeShippingOn()"><span>{{ symbol() }}</span><input id="st-free" class="input" type="number" min="0" step="0.01" name="freeShippingThreshold" [disabled]="!freeShippingOn()" [ngModel]="form().freeShippingThreshold" (ngModelChange)="patch({ freeShippingThreshold: +$event || 0 })" /></div>
+          <span class="field-hint">{{ 'settings.freeShippingHint' | t }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- POS & loyalty -->
+    <section class="card s-card">
+      <header class="s-head"><span class="s-ic"><s-icon name="receipt" [size]="18" /></span><div><h3>{{ 'settings.posSection' | t }}</h3></div></header>
+      <div class="field-row">
+        <div class="field">
+          <label for="st-loy">{{ 'settings.loyalty' | t }}</label>
+          <div class="input-affix"><span>{{ symbol() }}</span><input id="st-loy" class="input" type="number" min="0.01" step="0.01" name="loyaltySpendPerPoint" [ngModel]="form().loyaltySpendPerPoint" (ngModelChange)="patch({ loyaltySpendPerPoint: +$event || 0 })" /></div>
+          <span class="field-hint">{{ 'settings.loyaltyHint' | t:{ amount: money(form().loyaltySpendPerPoint) } }}</span>
+        </div>
+        <div class="field">
+          <label for="st-low">{{ 'settings.lowStock' | t }}</label>
+          <div class="input-affix suffix"><span>{{ 'settings.units' | t }}</span><input id="st-low" class="input" type="number" min="0" step="1" name="lowStockThreshold" [ngModel]="form().lowStockThreshold" (ngModelChange)="patch({ lowStockThreshold: +$event || 0 })" /></div>
+          <span class="field-hint">{{ 'settings.lowStockHint' | t }}</span>
+        </div>
+      </div>
+      <div class="field">
+        <label for="st-foot">{{ 'settings.receiptFooter' | t }} <span class="optional">{{ 'settings.optional' | t }}</span></label>
+        <textarea id="st-foot" class="input" rows="2" maxlength="240" name="receiptFooter" [ngModel]="form().receiptFooter" (ngModelChange)="patch({ receiptFooter: $event })"></textarea>
+        <span class="field-hint">{{ 'settings.receiptFooterHint' | t }}</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- Summary / preview -->
+  <aside class="settings-side">
+    <div class="card s-card sticky">
+      <h3 class="side-title">{{ 'settings.example' | t }}</h3>
+      <dl class="example">
+        <div><dt>{{ 'settings.subtotal' | t }}</dt><dd>{{ money(example().subtotal) }}</dd></div>
+        <div><dt>{{ 'settings.delivery' | t }}</dt><dd>{{ example().shipping ? money(example().shipping) : ('settings.free' | t) }}</dd></div>
+        <div><dt>{{ form().taxLabel || ('settings.tax' | t) }} ({{ taxPercent() }}%)</dt><dd>{{ money(example().tax) }}</dd></div>
+        <div class="tot"><dt>{{ 'settings.total' | t }}</dt><dd>{{ money(example().total) }}</dd></div>
+      </dl>
+      @if (original().updatedAt) { <p class="updated">{{ 'settings.lastUpdated' | t:{ date: (original().updatedAt | date:'medium') ?? '' } }}</p> }
+      @if (dirty()) { <p class="unsaved"><span></span>{{ 'settings.unsaved' | t }}</p> }
+      <div class="side-actions">
+        <button type="submit" class="btn btn-primary" [disabled]="!dirty() || saving() || loading()"><s-icon name="check" [size]="16" />{{ saving() ? ('settings.saving' | t) : ('settings.save' | t) }}</button>
+        <button type="button" class="btn btn-ghost" [disabled]="!dirty() || saving()" (click)="reset()">{{ 'settings.reset' | t }}</button>
+      </div>
+    </div>
+  </aside>
+</form>

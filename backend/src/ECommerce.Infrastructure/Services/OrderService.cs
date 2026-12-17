@@ -21,10 +21,11 @@ public class OrderService : IOrderService
     private readonly AppDbContext _db;
     private readonly IEmailSender _email;
     private readonly Microsoft.Extensions.Logging.ILogger<OrderService> _log;
+    private readonly IStoreSettingsService _settings;
 
     public OrderService(IOrderRepository orders, ICartRepository carts, IAddressRepository addresses, ICouponRepository coupons, IUnitOfWork uow, AppDbContext db,
-        IEmailSender email, Microsoft.Extensions.Logging.ILogger<OrderService> log)
-    { _orders = orders; _carts = carts; _addresses = addresses; _coupons = coupons; _uow = uow; _db = db; _email = email; _log = log; }
+        IEmailSender email, Microsoft.Extensions.Logging.ILogger<OrderService> log, IStoreSettingsService settings)
+    { _orders = orders; _carts = carts; _addresses = addresses; _coupons = coupons; _uow = uow; _db = db; _email = email; _log = log; _settings = settings; }
 
     /// <summary>Best effort: an email failure must never undo or fail the order itself.</summary>
     private async Task NotifyAsync(Order o, string subject, string intro, CancellationToken ct)
@@ -34,10 +35,13 @@ public class OrderService : IOrderService
             var to = await _db.Users.AsNoTracking().Where(u => u.Id == o.UserId).Select(u => new { u.Email, u.FirstName }).FirstOrDefaultAsync(ct);
             if (string.IsNullOrEmpty(to?.Email) || to.Email.EndsWith("@deleted.invalid")) return;
             var enc = System.Text.Encodings.Web.HtmlEncoder.Default;
-            var lines = string.Join("", o.Items.Select(i => $"<tr><td>{enc.Encode(i.ProductName)} × {i.Quantity}</td><td style=\"text-align:right\">{i.Total:C}</td></tr>"));
+            var settings = await _settings.GetAsync(ct);
+            var currency = settings.Currency;
+            string Money(decimal v) => $"{v.ToString("N2", System.Globalization.CultureInfo.InvariantCulture)} {currency}";
+            var lines = string.Join("", o.Items.Select(i => $"<tr><td>{enc.Encode(i.ProductName)} × {i.Quantity}</td><td style=\"text-align:right\">{Money(i.Total)}</td></tr>"));
             var body = $"<p>Hi {enc.Encode(to.FirstName)},</p><p>{intro}</p><p><strong>Order {enc.Encode(o.OrderNumber)}</strong></p>"
-                + $"<table style=\"border-collapse:collapse;min-width:320px\">{lines}<tr><td><strong>Total</strong></td><td style=\"text-align:right\"><strong>{o.Total:C}</strong></td></tr></table>"
-                + "<p>You can follow your order any time from your account.</p><p>— Everyday Shop</p>";
+                + $"<table style=\"border-collapse:collapse;min-width:320px\">{lines}<tr><td><strong>Total</strong></td><td style=\"text-align:right\"><strong>{Money(o.Total)}</strong></td></tr></table>"
+                + $"<p>You can follow your order any time from your account.</p><p>— {enc.Encode(settings.StoreName)}</p>";
             await _email.SendAsync(to.Email, subject, body, ct);
         }
         catch (Exception ex) { _log.LogWarning(ex, "Could not send the order email for {OrderNumber}.", o.OrderNumber); }
@@ -63,7 +67,32 @@ public class OrderService : IOrderService
         Notes = o.Notes,
         CouponCode = o.CouponCode,
         Items = o.Items.Select(i => new OrderItemDto { Id = i.Id, ProductId = i.ProductId, ProductName = i.ProductName, ProductSlug = i.Product != null ? i.Product.Slug : null, ProductImage = i.ProductImage, UnitPrice = i.UnitPrice, Quantity = i.Quantity, Total = i.Total }).ToList(),
-        CreatedAt = o.CreatedAt
+        CreatedAt = o.CreatedAt,
+        DeliveryPartnerId = o.DeliveryPartnerId,
+        DeliveryPartnerName = o.DeliveryPartner?.Name,
+        DeliveryManName = o.DeliveryManName,
+        DeliveryManPhone = o.DeliveryManPhone,
+        TrackingNumber = o.TrackingNumber,
+        TrackingUrl = o.TrackingNumber != null && !string.IsNullOrWhiteSpace(o.DeliveryPartner?.TrackingUrlTemplate)
+            ? o.DeliveryPartner.TrackingUrlTemplate.Replace("{tracking}", Uri.EscapeDataString(o.TrackingNumber))
+            : null,
+        ExpectedDeliveryAt = o.ExpectedDeliveryAt,
+        ShippedAt = o.ShippedAt,
+        OutForDeliveryAt = o.OutForDeliveryAt,
+        DeliveredAt = o.DeliveredAt,
+        DeliveredTo = o.DeliveredTo,
+        RefundedAmount = o.Returns.Where(r => r.Status == ReturnStatus.Completed).Sum(r => r.RefundAmount ?? 0),
+        Returns = o.Returns.OrderByDescending(r => r.CreatedAt).Select(r => new ECommerce.Application.DTOs.Returns.ReturnRequestDto
+        {
+            Id = r.Id, OrderId = r.OrderId, OrderNumber = r.Order?.OrderNumber ?? o.OrderNumber, UserId = r.UserId,
+            CustomerName = o.ShippingAddress?.FullName, CustomerPhone = o.ShippingAddress?.Phone,
+            Status = r.Status, Reason = r.Reason, AdminNote = r.AdminNote,
+            PickupPartnerId = r.PickupPartnerId, PickupPartnerName = r.PickupPartner?.Name,
+            PickupManName = r.PickupManName, PickupManPhone = r.PickupManPhone,
+            RefundAmount = r.RefundAmount, CompletedAt = r.CompletedAt,
+            Items = r.Items.Select(i => new ECommerce.Application.DTOs.Returns.ReturnItemDto { Id = i.Id, OrderItemId = i.OrderItemId, ProductId = i.ProductId, ProductName = i.ProductName, Quantity = i.Quantity, UnitPrice = i.UnitPrice }).ToList(),
+            CreatedAt = r.CreatedAt, UpdatedAt = r.UpdatedAt
+        }).ToList()
     };
 
     // Retry-on-failure is enabled, so explicit transactions must run inside the execution strategy.
@@ -138,8 +167,9 @@ public class OrderService : IOrderService
                 }
             }
         }
-        var shippingCost = subTotal > 100 ? 0 : 10;
-        var tax = Math.Round((subTotal - discount) * 0.1m, 2); // 10% tax
+        var settings = await _settings.GetAsync(ct);
+        var shippingCost = settings.FreeShippingThreshold is decimal free && subTotal > free ? 0 : settings.ShippingFlatRate;
+        var tax = Math.Round((subTotal - discount) * settings.TaxRate, 2, MidpointRounding.AwayFromZero);
         var total = subTotal - discount + shippingCost + tax;
 
         var order = new Order
@@ -201,7 +231,11 @@ public class OrderService : IOrderService
     }
 
     private Task<Order?> LoadAsync(Guid id, CancellationToken ct)
-        => _orders.Query().Include(x => x.Items).ThenInclude(i => i.Product).Include(x => x.ShippingAddress).FirstOrDefaultAsync(x => x.Id == id, ct);
+        => _orders.Query().Include(x => x.Items).ThenInclude(i => i.Product).Include(x => x.ShippingAddress)
+            .Include(x => x.DeliveryPartner)
+            .Include(x => x.Returns).ThenInclude(r => r.Items)
+            .Include(x => x.Returns).ThenInclude(r => r.PickupPartner)
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
 
     public async Task<PagedResult<OrderDto>> GetMyOrdersAsync(string userId, int page, int pageSize, CancellationToken ct = default)
     {
@@ -215,6 +249,12 @@ public class OrderService : IOrderService
         if (o == null) return null;
         if (!isAdmin && o.UserId != userId) return null;
         var dto = Map(o);
+        if (!string.IsNullOrWhiteSpace(o.PosTransactionId))
+        {
+            dto.CustomerName = o.PosCustomerName ?? "Walk-in customer";
+            dto.CustomerEmail = o.PosCustomerEmail;
+            return dto;
+        }
         if (isAdmin)
         {
             var c = await _db.Users.AsNoTracking().Where(u => u.Id == o.UserId).Select(u => new { u.Email, Name = (u.FirstName + " " + u.LastName).Trim() }).FirstOrDefaultAsync(ct);
@@ -225,7 +265,9 @@ public class OrderService : IOrderService
 
     public async Task<PagedResult<OrderDto>> GetAllAsync(int page, int pageSize, OrderStatus? status = null, string? search = null, CancellationToken ct = default)
     {
-        var q = _db.Orders.AsNoTracking().Include(o => o.Items).ThenInclude(i => i.Product).Include(o => o.ShippingAddress).Where(o => !o.IsDeleted);
+        var q = _db.Orders.AsNoTracking().Include(o => o.Items).ThenInclude(i => i.Product).Include(o => o.ShippingAddress)
+            .Include(o => o.DeliveryPartner).Include(o => o.Returns).ThenInclude(r => r.Items)
+            .Where(o => !o.IsDeleted);
         if (status.HasValue) q = q.Where(o => o.Status == status.Value);
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -241,7 +283,8 @@ public class OrderService : IOrderService
         var dtos = items.Select(o =>
         {
             var dto = Map(o);
-            if (customers.TryGetValue(o.UserId, out var c)) { dto.CustomerEmail = c.Email; dto.CustomerName = string.IsNullOrEmpty(c.Name) ? c.Email : c.Name; }
+            if (!string.IsNullOrWhiteSpace(o.PosTransactionId)) { dto.CustomerEmail = o.PosCustomerEmail; dto.CustomerName = o.PosCustomerName ?? "Walk-in customer"; }
+            else if (customers.TryGetValue(o.UserId, out var c)) { dto.CustomerEmail = c.Email; dto.CustomerName = string.IsNullOrEmpty(c.Name) ? c.Email : c.Name; }
             return dto;
         }).ToList();
         return new PagedResult<OrderDto> { Items = dtos, Page = page, PageSize = pageSize, TotalCount = total };
@@ -264,6 +307,7 @@ public class OrderService : IOrderService
             var message = dto.Status switch
             {
                 OrderStatus.Shipped => ("is on its way", "Good news — your order has shipped and is on its way to you."),
+                OrderStatus.OutForDelivery => ("is out for delivery", "Your order is out for delivery and should reach you today."),
                 OrderStatus.Delivered => ("was delivered", "Your order has been delivered. We hope you love it!"),
                 OrderStatus.Cancelled => ("was cancelled", "Your order has been cancelled. If you paid, the refund follows your payment method’s usual timing."),
                 OrderStatus.Refunded => ("was refunded", "Your order has been refunded. It may take a few days to appear on your statement."),
@@ -295,6 +339,12 @@ public class OrderService : IOrderService
                     .ExecuteUpdateAsync(s => s.SetProperty(p => p.StockQuantity, p => p.StockQuantity + quantity), ct);
             }
         }
+        if (request.Status != o.Status)
+        {
+            if (request.Status == OrderStatus.Shipped) o.ShippedAt = DateTime.UtcNow;
+            if (request.Status == OrderStatus.OutForDelivery) o.OutForDeliveryAt = DateTime.UtcNow;
+            if (request.Status == OrderStatus.Delivered) o.DeliveredAt = DateTime.UtcNow;
+        }
         o.Status = request.Status;
         if (request.PaymentStatus.HasValue) o.PaymentStatus = request.PaymentStatus.Value;
         o.UpdatedAt = DateTime.UtcNow;
@@ -302,4 +352,27 @@ public class OrderService : IOrderService
         await tx.CommitAsync(ct);
         return await GetByIdAsync(id, null, true, ct);
     }
+
+    public async Task<OrderDto?> UpdateDeliveryAsync(Guid id, UpdateDeliveryRequest request, CancellationToken ct = default)
+    {
+        var o = await _db.Orders.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct);
+        if (o == null) return null;
+        if (request.DeliveryPartnerId.HasValue)
+        {
+            var partner = await _db.DeliveryPartners.FirstOrDefaultAsync(p => p.Id == request.DeliveryPartnerId.Value && !p.IsDeleted && p.IsActive, ct)
+                ?? throw new InvalidOperationException("That delivery partner is not available.");
+            o.DeliveryPartnerId = partner.Id;
+        }
+        else o.DeliveryPartnerId = null;
+        o.DeliveryManName = Clean(request.DeliveryManName);
+        o.DeliveryManPhone = Clean(request.DeliveryManPhone);
+        o.TrackingNumber = Clean(request.TrackingNumber);
+        o.ExpectedDeliveryAt = request.ExpectedDeliveryAt;
+        if (!string.IsNullOrWhiteSpace(request.DeliveredTo)) o.DeliveredTo = request.DeliveredTo.Trim();
+        o.UpdatedAt = DateTime.UtcNow;
+        await _uow.SaveChangesAsync(ct);
+        return await GetByIdAsync(id, null, true, ct);
+    }
+
+    private static string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
 }

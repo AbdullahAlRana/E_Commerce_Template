@@ -1,0 +1,28 @@
+.info { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; align-items: start; }
+.side { position: sticky; top: 100px; display: flex; flex-direction: column; gap: 2px; }
+.side-title { margin: 14px 0 6px; color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.side-title:first-child { margin-top: 0; }
+.side a { padding: 7px 10px; border-radius: 8px; color: #4b5149; font-size: 13.5px; }
+.side a:hover { background: #f0f1ec; color: var(--ink); }
+.side a.on { background: var(--accent); color: var(--brand-dark); font-weight: 650; }
+.body { max-width: 720px; }
+.body h1 { margin: 8px 0 10px; }
+.intro { color: #4a524b; font-size: 16px; line-height: 1.7; }
+.body h2 { margin: 30px 0 8px; font-size: 18px; }
+.body section p { margin: 0 0 10px; color: #3f463f; font-size: 14.5px; line-height: 1.75; }
+.admin-note { padding: 10px 14px; border: 1px dashed #c9b37a; border-radius: 10px; background: #fbf5e6; color: #7a5a14; font-size: 13px; }
+.faq { display: grid; gap: 10px; margin-top: 22px; }
+.faq details { border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.faq summary { padding: 16px 18px; color: var(--ink); font-size: 14.5px; font-weight: 650; cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; color: var(--muted); font-size: 18px; font-weight: 400; transition: transform .2s; }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq details p { margin: 0; padding: 0 18px 16px; color: #4a524b; font-size: 14px; line-height: 1.7; }
+.still { display: flex; flex-direction: column; gap: 4px; margin-top: 36px; padding: 18px 20px; border-radius: 12px; background: #f1f4ef; font-size: 13.5px; }
+.still a { color: var(--brand); text-decoration: underline; }
+@media (max-width: 800px) {
+  .info { grid-template-columns: 1fr; gap: 20px; }
+  .side { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; }
+  .side-title { display: none; }
+  .side a { border: 1px solid var(--line); background: #fff; font-size: 12.5px; }
+}

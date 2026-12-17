@@ -13,16 +13,16 @@
     <a routerLink="/products" class="button-primary">Browse the collection</a>
   </section>
 } @else if (product(); as p) {
-  @if (auth.isAdmin) {
+  @if (auth.isStaff) {
     <div class="admin-bar" role="region" aria-label="Admin tools">
-      <span class="admin-tag">Admin</span>
+      <span class="admin-tag">{{ auth.isAdmin ? 'Admin' : 'Staff' }}</span>
       <span>{{ p.isActive ? 'Live in the store' : 'Hidden from shoppers' }} · {{ p.stockQuantity }} in stock · SKU {{ p.sku }}</span>
       <span class="spacer"></span>
       <a routerLink="/admin/products" [queryParams]="{ edit: p.id }" class="admin-btn primary">Edit product</a>
       <a routerLink="/admin/products" [queryParams]="{ category: p.categoryId }" class="admin-btn">Category in Studio</a>
     </div>
   }
-  @if (!p.isActive) { <div class="pd-notice">This product is hidden. Only admins can see this page.</div> }
+  @if (!p.isActive) { <div class="pd-notice">This product is hidden. Only store staff can see this page.</div> }
 
   <div class="pd-grid">
     <!-- Gallery -->
@@ -91,7 +91,7 @@
       }
 
       <ul class="promises">
-        <li><span>↗</span><div><strong>Fast, tracked delivery</strong><small>Free over $100 · ships in 1–2 days</small></div></li>
+        <li><span>↗</span><div><strong>Fast, tracked delivery</strong><small>{{ deliveryPromise() }}</small></div></li>
         <li><span>↺</span><div><strong>30-day returns</strong><small>Change your mind? Send it back unused.</small></div></li>
         <li><span>✓</span><div><strong>Secure checkout</strong><small>Your details are always protected</small></div></li>
       </ul>
@@ -111,7 +111,7 @@
         @case ('description') {
           @if (p.description) { <app-rich-content [html]="p.description" /> }
           @else { <p class="muted">A considered piece for everyday living, selected for quality, usefulness and a little bit of joy.</p> }
-          @if (auth.isAdmin && !p.description) { <p class="admin-hint">Admin: <a routerLink="/admin/products" [queryParams]="{ edit: p.id }">add a description</a> with headings, lists and tables.</p> }
+          @if (auth.isStaff && !p.description) { <p class="admin-hint">Staff: <a routerLink="/admin/products" [queryParams]="{ edit: p.id }">add a description</a> with headings, lists and tables.</p> }
         }
         @case ('details') {
           <dl class="specs">
@@ -124,7 +124,7 @@
         }
         @case ('delivery') {
           <div class="delivery">
-            <div><h3>Delivery</h3><p>Orders ship within 1–2 business days with tracking. Delivery is free on orders over $100; otherwise a flat $10 applies. You’ll get an email when your order ships.</p></div>
+            <div><h3>Delivery</h3><p>{{ deliveryTab() }}</p></div>
             <div><h3>Returns</h3><p>Not quite right? Return unused items in their original packaging within 30 days of delivery for a full refund to your original payment method.</p></div>
             <div><h3>Questions</h3><p>Reply to your order confirmation email and quote your order number — real people read every message.</p></div>
           </div>

@@ -11,7 +11,7 @@ import { ToastService } from '../admin/ui/feedback';
 import { orderStatus } from '../admin/ui/labels';
 
 type Filter = 'all' | 'open' | 'delivered' | 'closed';
-const OPEN = [0, 1, 2, 3];
+const OPEN = [0, 1, 2, 3, 7];
 
 @Component({
   selector: 'app-account-orders',

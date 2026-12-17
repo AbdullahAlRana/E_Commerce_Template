@@ -26,6 +26,10 @@ Development startup applies pending EF Core migrations before seeding roles and 
 API: http://localhost:5062 (Swagger is not enabled; use `/api/*`)
 Development admin seed: `admin@ecommerce.com` / `Admin@1234` (Development only)
 
+Store administrators can grant the `Employee` role from Studio → Customers. Employees can manage products, stock, categories, brands, fulfilment orders, and the point of sale. The finance dashboard, coupons, and user management remain administrator-only. Role changes revoke the account's existing sessions; the employee must sign in again.
+
+Point of sale: `/pos`. In production, open the register online once on each register device so its app shell and catalog are cached. The POS stores offline tickets in that browser's IndexedDB and syncs them when the API is available. Sync preserves the captured sale price; if recorded stock is short, it prevents negative inventory and writes the variance into the order for reconciliation. Card payments are recorded only after approval on a separate terminal; this app does not process or store card numbers. Store-wide preferences — store name, default language, currency, tax rate and label, delivery fees and free-delivery threshold, and POS/loyalty settings (Studio → Settings, administrator only) — are saved through `PUT /api/settings` and apply to the storefront, checkout, POS and order emails. Each device can override the store language from the footer language picker.
+
 ## Frontend
 
 ```bash
@@ -80,11 +84,12 @@ Keep provider credentials in a secret store. The API fails at startup when a sel
 
 ## Features
 
-- Auth (JWT + refresh), roles (Admin/Customer)
+- Auth (JWT + refresh), roles (Admin/Employee/Customer)
 - Products, Categories, Brands with search/filter/pagination
 - Cart, Checkout, Orders with status tracking
 - Reviews, Ratings, Wishlist
 - Addresses, Coupons
 - Admin dashboard & CRUD management
+- Employee store operations and an offline-capable point-of-sale register
 - Image upload
 - Tailwind CSS UI

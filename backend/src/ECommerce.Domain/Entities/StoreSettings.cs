@@ -1,0 +1,24 @@
+namespace ECommerce.Domain.Entities;
+
+/// <summary>Store-wide settings edited by administrators. There is exactly one row (Id = 1).</summary>
+public sealed class StoreSettings
+{
+    public const int SingletonId = 1;
+    public int Id { get; set; } = SingletonId;
+    public string StoreName { get; set; } = "Everyday";
+    /// <summary>ISO 4217 currency code used for all prices, orders and receipts.</summary>
+    public string Currency { get; set; } = "USD";
+    /// <summary>Default UI language (BCP 47 code such as "en" or "bn").</summary>
+    public string Language { get; set; } = "en";
+    /// <summary>Tax rate as a fraction between 0 and 1.</summary>
+    public decimal TaxRate { get; set; } = 0.1m;
+    public string TaxLabel { get; set; } = "Tax";
+    public decimal ShippingFlatRate { get; set; } = 10m;
+    /// <summary>Orders with a subtotal above this ship free. Null disables free shipping.</summary>
+    public decimal? FreeShippingThreshold { get; set; } = 100m;
+    /// <summary>Eligible spend needed for one loyalty point.</summary>
+    public decimal LoyaltySpendPerPoint { get; set; } = 100m;
+    public int LowStockThreshold { get; set; } = 5;
+    public string? ReceiptFooter { get; set; } = "Thank you for shopping with us!";
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}

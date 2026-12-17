@@ -28,7 +28,7 @@ import { AccountState } from './account-state';
         <a class="card kpi" routerLink="/account/orders"><div class="kpi-top"><span class="kpi-label">Orders</span><span class="kpi-icon"><s-icon name="receipt" [size]="16" /></span></div>
           <div class="kpi-value">{{ p.stats.orders }}</div><span class="sub">{{ p.stats.openOrders ? p.stats.openOrders + ' on the way' : 'None in progress' }}</span></a>
         <div class="card kpi"><div class="kpi-top"><span class="kpi-label">Total spent</span><span class="kpi-icon"><s-icon name="dollar" [size]="16" /></span></div>
-          <div class="kpi-value">{{ p.stats.totalSpent | currency:'USD':'symbol':'1.0-0' }}</div><span class="sub">@if (p.stats.lastOrderAt) { Last order {{ p.stats.lastOrderAt | date:'MMM d' }} } @else { No orders yet }</span></div>
+          <div class="kpi-value">{{ p.stats.totalSpent | currency:undefined:'symbol':'1.0-0' }}</div><span class="sub">@if (p.stats.lastOrderAt) { Last order {{ p.stats.lastOrderAt | date:'MMM d' }} } @else { No orders yet }</span></div>
         <a class="card kpi" routerLink="/account/wishlist"><div class="kpi-top"><span class="kpi-label">Wishlist</span><span class="kpi-icon"><s-icon name="star" [size]="16" /></span></div>
           <div class="kpi-value">{{ p.stats.wishlistItems }}</div><span class="sub">Saved for later</span></a>
         <a class="card kpi" routerLink="/account/addresses"><div class="kpi-top"><span class="kpi-label">Addresses</span><span class="kpi-icon"><s-icon name="truck" [size]="16" /></span></div>

@@ -1,3 +1,4 @@
+import { StoreSettingsService } from '../../../core/services/store-settings.service';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -29,6 +30,7 @@ const emptyForm = (): ProductForm => ({ name: '', sku: '', description: '', pric
   templateUrl: './admin-products.component.html'
 })
 export class AdminProductsComponent implements OnInit {
+  readonly currencySymbol = inject(StoreSettingsService).currencySymbol;
   private svc = inject(ProductService);
   private categoriesSvc = inject(CategoryService);
   private brandsSvc = inject(BrandService);

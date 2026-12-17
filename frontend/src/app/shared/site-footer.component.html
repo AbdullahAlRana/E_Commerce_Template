@@ -1,0 +1,101 @@
+<footer class="footer" aria-labelledby="footer-heading">
+  <h2 id="footer-heading" class="sr-only">Site footer</h2>
+
+  <!-- Promises strip -->
+  <div class="perks">
+    <div class="page-width perks-inner">
+      <div><span aria-hidden="true">↗</span><p>@if (settings().freeShippingThreshold != null) { <strong>Free delivery over {{ settings().freeShippingThreshold | currency }}</strong> } @else { <strong>{{ settings().shippingFlatRate | currency }} flat delivery</strong> }<small>Tracked, ships in 1–2 days</small></p></div>
+      <div><span aria-hidden="true">↺</span><p><strong>{{ site.returnDays }}-day returns</strong><small>Easy, no-fuss refunds</small></p></div>
+      <div><span aria-hidden="true">✓</span><p><strong>Secure checkout</strong><small>Your details stay protected</small></p></div>
+      <div><span aria-hidden="true">☺</span><p><strong>Real people to help</strong><small>{{ site.supportHours }}</small></p></div>
+    </div>
+  </div>
+
+  <div class="page-width main">
+    <!-- Brand + newsletter -->
+    <section class="brand">
+      <a routerLink="/" class="wordmark" [attr.aria-label]="site.name + ' home'"><span class="wordmark-mark">e</span><span>everyday<span class="wordmark-accent">.</span></span></a>
+      <p class="tagline">{{ site.tagline }}</p>
+      <form class="news" (ngSubmit)="subscribe()" novalidate>
+        <label for="footer-email" class="news-title">Get new arrivals and offers first</label>
+        <div class="news-row">
+          <input id="footer-email" name="email" type="email" autocomplete="email" placeholder="Your email address" [(ngModel)]="email" [disabled]="status() === 'sending'" />
+          <button type="submit" class="news-btn" [disabled]="status() === 'sending'">{{ status() === 'sending' ? 'Joining…' : 'Subscribe' }}</button>
+        </div>
+        <label class="consent"><input type="checkbox" name="consent" [(ngModel)]="consent" /> <span>I’d like to receive emails. Unsubscribe any time. See our <a routerLink="/legal/privacy">Privacy policy</a>.</span></label>
+        @if (message()) { <p class="news-msg" [class.ok]="status() === 'done'" role="status" aria-live="polite">{{ message() }}</p> }
+      </form>
+      @if (socials.length) {
+        <div class="social" aria-label="Follow us">
+          @for (s of socials; track s.name) {
+            <a [href]="s.url" target="_blank" rel="noopener noreferrer" [attr.aria-label]="s.name"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path [attr.d]="s.path" /></svg></a>
+          }
+        </div>
+      }
+    </section>
+
+    <!-- Link columns (accordion on phones) -->
+    <nav class="cols" aria-label="Footer">
+      <div class="col" [class.open]="openCol() === 'shop'">
+        <button type="button" class="col-head" (click)="toggle('shop')" [attr.aria-expanded]="openCol() === 'shop'">Shop<span aria-hidden="true">+</span></button>
+        <ul>
+          <li><a routerLink="/products">Shop all</a></li>
+          <li><a routerLink="/products" [queryParams]="{ featured: true }">Featured</a></li>
+          @for (c of categories().slice(0, 5); track c.id) { <li><a routerLink="/products" [queryParams]="{ category: c.id }">{{ c.name }}</a></li> }
+        </ul>
+      </div>
+      <div class="col" [class.open]="openCol() === 'help'">
+        <button type="button" class="col-head" (click)="toggle('help')" [attr.aria-expanded]="openCol() === 'help'">Help<span aria-hidden="true">+</span></button>
+        <ul>
+          <li><a routerLink="/account/orders">Track an order</a></li>
+          <li><a routerLink="/help/shipping">Delivery</a></li>
+          <li><a routerLink="/help/returns">Returns &amp; refunds</a></li>
+          <li><a routerLink="/help/faq">FAQs</a></li>
+          <li><a routerLink="/contact">Contact us</a></li>
+        </ul>
+      </div>
+      <div class="col" [class.open]="openCol() === 'account'">
+        <button type="button" class="col-head" (click)="toggle('account')" [attr.aria-expanded]="openCol() === 'account'">Your account<span aria-hidden="true">+</span></button>
+        <ul>
+          <li><a routerLink="/account">Account overview</a></li>
+          <li><a routerLink="/account/orders">Orders</a></li>
+          <li><a routerLink="/account/wishlist">Wishlist</a></li>
+          <li><a routerLink="/account/addresses">Addresses</a></li>
+          <li><a routerLink="/cart">Your bag</a></li>
+        </ul>
+      </div>
+      <div class="col contact" [class.open]="openCol() === 'contact'">
+        <button type="button" class="col-head" (click)="toggle('contact')" [attr.aria-expanded]="openCol() === 'contact'">Get in touch<span aria-hidden="true">+</span></button>
+        <ul>
+          <li><a [href]="'mailto:' + site.supportEmail">{{ site.supportEmail }}</a></li>
+          <li><a [href]="tel">{{ site.supportPhone }}</a></li>
+          <li class="plain">{{ site.supportHours }}</li>
+          <li class="plain">{{ site.address }}</li>
+        </ul>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Bottom bar -->
+  <div class="bottom">
+    <div class="page-width bottom-inner">
+      <p>© {{ year }} {{ site.legalName }}. All rights reserved.</p>
+      <ul class="legal">
+        <li><a routerLink="/legal/privacy">Privacy</a></li>
+        <li><a routerLink="/legal/terms">Terms</a></li>
+        <li><a routerLink="/legal/cookies">Cookies</a></li>
+        <li><a routerLink="/help/accessibility">Accessibility</a></li>
+      </ul>
+      <ul class="pay" aria-label="Accepted payment methods">
+        @for (p of site.payments; track p) { <li>{{ p }}</li> }
+      </ul>
+      <label class="lang-pick"><span aria-hidden="true">🌐</span><span class="visually-hidden">{{ 'lang.label' | t }}</span>
+        <select [attr.aria-label]="'lang.label' | t" [ngModel]="i18n.deviceOverride ?? ''" (ngModelChange)="i18n.useOnThisDevice($event || null)">
+          <option value="">{{ 'lang.storeDefault' | t:{ name: storeLanguage } }}</option>
+          @for (l of i18n.languages; track l.code) { <option [value]="l.code">{{ l.native }}</option> }
+        </select>
+      </label>
+      <button type="button" class="top" (click)="toTop()" aria-label="Back to top">↑</button>
+    </div>
+  </div>
+</footer>

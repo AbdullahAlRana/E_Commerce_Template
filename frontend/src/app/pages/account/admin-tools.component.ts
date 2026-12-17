@@ -25,7 +25,7 @@ interface TeamMember { id: string; email: string; firstName: string; lastName: s
         <a class="card kpi" routerLink="/admin/orders" [queryParams]="{ status: 0 }"><div class="kpi-top"><span class="kpi-label">Waiting to confirm</span><span class="kpi-icon"><s-icon name="receipt" [size]="16" /></span></div>
           <div class="kpi-value">{{ s.pendingOrders }}</div><span class="sub">{{ s.pendingOrders ? 'Pending orders' : 'All caught up' }}</span></a>
         <div class="card kpi"><div class="kpi-top"><span class="kpi-label">Revenue · 30 days</span><span class="kpi-icon"><s-icon name="dollar" [size]="16" /></span></div>
-          <div class="kpi-value">{{ s.revenue30 | currency:'USD':'symbol':'1.0-0' }}</div><span class="sub">{{ s.orders30 }} orders</span></div>
+          <div class="kpi-value">{{ s.revenue30 | currency:undefined:'symbol':'1.0-0' }}</div><span class="sub">{{ s.orders30 }} orders</span></div>
         <a class="card kpi" routerLink="/admin/products" [queryParams]="{ stock: 'low' }"><div class="kpi-top"><span class="kpi-label">Low stock</span><span class="kpi-icon"><s-icon name="box" [size]="16" /></span></div>
           <div class="kpi-value">{{ s.lowStock }}</div><span class="sub">5 or fewer left</span></a>
         <a class="card kpi" routerLink="/admin/users"><div class="kpi-top"><span class="kpi-label">New customers</span><span class="kpi-icon"><s-icon name="users" [size]="16" /></span></div>

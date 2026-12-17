@@ -23,12 +23,12 @@ public class BrandsController : ControllerBase
         return r == null ? NotFound() : Ok(r);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Employee")]
     [HttpPost]
     public async Task<IActionResult> Create(CreateBrandRequest request, CancellationToken ct = default)
         => Ok(await _svc.CreateAsync(request, ct));
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Employee")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, UpdateBrandRequest request, CancellationToken ct = default)
     {
@@ -36,7 +36,7 @@ public class BrandsController : ControllerBase
         return r == null ? NotFound() : Ok(r);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Employee")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct = default)
         => (await _svc.DeleteAsync(id, ct)) ? NoContent() : NotFound();

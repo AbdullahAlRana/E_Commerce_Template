@@ -16,12 +16,12 @@ public class ProductsController : ControllerBase
     public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? search = null,
         [FromQuery] Guid? categoryId = null, [FromQuery] Guid? brandId = null, [FromQuery] decimal? minPrice = null, [FromQuery] decimal? maxPrice = null,
         [FromQuery] bool? featured = null, [FromQuery] string? sort = null, [FromQuery] bool? active = null, [FromQuery] string? stock = null, CancellationToken ct = default)
-        => Ok(await _svc.GetAllAsync(page, pageSize, search, categoryId, brandId, minPrice, maxPrice, featured, sort, User.IsInRole("Admin"), active, stock, ct));
+        => Ok(await _svc.GetAllAsync(page, pageSize, search, categoryId, brandId, minPrice, maxPrice, featured, sort, User.IsInRole("Admin") || User.IsInRole("Employee"), active, stock, ct));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct = default)
     {
-        var r = await _svc.GetByIdAsync(id, User.IsInRole("Admin"), ct);
+        var r = await _svc.GetByIdAsync(id, User.IsInRole("Admin") || User.IsInRole("Employee"), ct);
         return r == null ? NotFound() : Ok(r);
     }
 
@@ -29,7 +29,7 @@ public class ProductsController : ControllerBase
     [HttpGet("by-slug/{slug}")]
     public async Task<IActionResult> GetBySlug(string slug, CancellationToken ct = default)
     {
-        var r = await _svc.GetBySlugAsync(slug, User.IsInRole("Admin"), ct);
+        var r = await _svc.GetBySlugAsync(slug, User.IsInRole("Admin") || User.IsInRole("Employee"), ct);
         return r == null ? NotFound() : Ok(r);
     }
 
@@ -37,12 +37,12 @@ public class ProductsController : ControllerBase
     public async Task<IActionResult> Related(Guid id, [FromQuery] int take = 8, CancellationToken ct = default)
         => Ok(await _svc.GetRelatedAsync(id, take, ct));
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Employee")]
     [HttpPost]
     public async Task<IActionResult> Create(CreateProductRequest request, CancellationToken ct = default)
         => Ok(await _svc.CreateAsync(request, ct));
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Employee")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, UpdateProductRequest request, CancellationToken ct = default)
     {
@@ -50,7 +50,7 @@ public class ProductsController : ControllerBase
         return r == null ? NotFound() : Ok(r);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Employee")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct = default)
         => (await _svc.DeleteAsync(id, ct)) ? NoContent() : NotFound();

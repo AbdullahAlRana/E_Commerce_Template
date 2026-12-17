@@ -44,3 +44,5 @@ public interface ICouponRepository : IRepository<Coupon>
 {
     Task<Coupon?> GetByCodeAsync(string code, CancellationToken ct = default);
 }
+
+public interface IDeliveryPartnerRepository : IRepository<DeliveryPartner> { }

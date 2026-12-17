@@ -55,7 +55,12 @@ public class UserService : IUserService
         if (u == null) return false;
         if (role == "Admin" && await _users.IsInRoleAsync(u, role) && (await _users.GetUsersInRoleAsync("Admin")).Count <= 1)
             throw new InvalidOperationException("The store needs at least one administrator.");
-        if (await _users.IsInRoleAsync(u, role)) await _users.RemoveFromRoleAsync(u, role);
+        if (await _users.IsInRoleAsync(u, role))
+        {
+            var result = await _users.RemoveFromRoleAsync(u, role);
+            if (!result.Succeeded) throw new InvalidOperationException(string.Join(" ", result.Errors.Select(e => e.Description)));
+            await RevokeSessionsAsync(u);
+        }
         return true;
     }
 
@@ -63,8 +68,21 @@ public class UserService : IUserService
     {
         var u = await _users.FindByIdAsync(id);
         if (u == null) return false;
-        if (role is not ("Admin" or "Customer")) throw new InvalidOperationException("Unknown role.");
-        if (!await _users.IsInRoleAsync(u, role)) await _users.AddToRoleAsync(u, role);
+        if (role is not ("Admin" or "Employee" or "Customer")) throw new InvalidOperationException("Unknown role.");
+        if (!await _users.IsInRoleAsync(u, role))
+        {
+            var result = await _users.AddToRoleAsync(u, role);
+            if (!result.Succeeded) throw new InvalidOperationException(string.Join(" ", result.Errors.Select(e => e.Description)));
+            await RevokeSessionsAsync(u);
+        }
         return true;
+    }
+
+    private async Task RevokeSessionsAsync(ApplicationUser user)
+    {
+        user.RefreshToken = null;
+        user.RefreshTokenExpiry = null;
+        var result = await _users.UpdateSecurityStampAsync(user);
+        if (!result.Succeeded) throw new InvalidOperationException("The account role changed but its existing sessions could not be revoked.");
     }
 }

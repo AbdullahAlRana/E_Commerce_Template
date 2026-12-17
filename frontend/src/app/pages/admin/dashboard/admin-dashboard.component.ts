@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, LOCALE_ID, OnInit, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { StoreSettingsService } from '../../../core/services/store-settings.service';
 import { DashboardService } from '../../../core/services/dashboard.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { IconComponent } from '../ui/icon.component';
@@ -29,6 +30,10 @@ const TONE_COLORS: Record<string, string> = { warning: 'var(--s-warning)', info:
 export class AdminDashboardComponent implements OnInit {
   private ds = inject(DashboardService);
   private toast = inject(ToastService);
+  private storeSettings = inject(StoreSettingsService);
+  private locale = inject(LOCALE_ID);
+  /** Store currency from Studio → Settings. */
+  readonly currencyCode = computed(() => this.storeSettings.settings().currency);
   stats = signal<Stats | null>(null);
   loading = signal(true);
   failed = signal(false);
@@ -110,6 +115,6 @@ export class AdminDashboardComponent implements OnInit {
     return { up: pct >= 0, label: `${pct >= 0 ? '+' : ''}${pct.toFixed(Math.abs(pct) < 10 ? 1 : 0)}%` };
   }
   private niceCeil(v: number) { const p = Math.pow(10, Math.floor(Math.log10(v))); return Math.ceil(v / p) * p; }
-  private money(v: number) { return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v); }
-  compact(v: number) { return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(v); }
+  private money(v: number) { return new Intl.NumberFormat(this.locale, { style: 'currency', currency: this.storeSettings.settings().currency, maximumFractionDigits: 0 }).format(v); }
+  compact(v: number) { return new Intl.NumberFormat(this.locale, { notation: 'compact', maximumFractionDigits: 1 }).format(v); }
 }

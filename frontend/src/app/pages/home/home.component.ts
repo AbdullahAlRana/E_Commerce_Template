@@ -1,6 +1,7 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ProductService } from '../../core/services/product.service';
+import { StoreSettingsService } from '../../core/services/store-settings.service';
 import { Product } from '../../core/models';
 import { CurrencyPipe, NgFor, NgIf } from '@angular/common';
 
@@ -13,7 +14,7 @@ import { CurrencyPipe, NgFor, NgIf } from '@angular/common';
     <div class="hero-copy"><span class="eyebrow">A little more everyday</span><h1>Make room for<br><span>good things.</span></h1><p>Considered essentials for the spaces you live in and the moments you make.</p><a routerLink="/products" class="button-primary">Explore the collection <span aria-hidden="true">→</span></a><div class="hero-note"><span>✳</span> Thoughtfully selected, made to be kept.</div></div>
     <div class="hero-art" role="img" aria-label="Warm, sunlit still life of home essentials"><div class="hero-sun"></div><div class="hero-arch"></div><div class="hero-vase vase-one"></div><div class="hero-vase vase-two"></div><div class="hero-stem stem-one"></div><div class="hero-stem stem-two"></div><div class="hero-art-label">THE SLOW LIVING EDIT<br><span>Objects for a softer pace</span></div></div>
   </section>
-  <section class="value-row" aria-label="Our promises"><div><span>01</span><strong>Thoughtful quality</strong><small>Chosen to last beyond a season</small></div><div><span>02</span><strong>Easy delivery</strong><small>Complimentary over $100</small></div><div><span>03</span><strong>Here to help</strong><small>Real people, every step</small></div></section>
+  <section class="value-row" aria-label="Our promises"><div><span>01</span><strong>Thoughtful quality</strong><small>Chosen to last beyond a season</small></div><div><span>02</span><strong>Easy delivery</strong><small *ngIf="freeOver() != null">Complimentary over {{ freeOver() | currency }}</small><small *ngIf="freeOver() == null">Flat {{ flatRate() | currency }} delivery</small></div><div><span>03</span><strong>Here to help</strong><small>Real people, every step</small></div></section>
   <section class="featured-section"><div class="section-heading"><div><span class="eyebrow">The good stuff</span><h2>Picked for you</h2><p>A few everyday favorites to get you started.</p></div><a routerLink="/products" class="text-link">View everything <span aria-hidden="true">→</span></a></div>
     <div *ngIf="loading" class="loading-row" aria-live="polite">Finding your next favorite…</div>
     <div *ngIf="error" class="empty-state"><p>{{error}}</p><button class="button-secondary" (click)="load()">Try again</button></div>
@@ -28,6 +29,10 @@ import { CurrencyPipe, NgFor, NgIf } from '@angular/common';
   `]
 })
 export class HomeComponent implements OnInit {
+  private settings = inject(StoreSettingsService);
+  /** Free-delivery threshold and flat fee from Studio → Settings. */
+  freeOver = () => this.settings.settings().freeShippingThreshold;
+  flatRate = () => this.settings.settings().shippingFlatRate;
   products: Product[] = [];
   loading = true;
   error = '';

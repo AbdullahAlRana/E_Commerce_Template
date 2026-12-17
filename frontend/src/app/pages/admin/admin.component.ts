@@ -1,3 +1,4 @@
+import { I18nService } from '../../core/i18n/i18n.service';
 import { ChangeDetectionStrategy, Component, ViewEncapsulation, DestroyRef, ElementRef, HostListener, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -35,6 +36,7 @@ export class AdminComponent implements OnInit {
   theme = signal<'light' | 'dark'>((localStorage.getItem('studio.theme') as 'light' | 'dark') || (matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   mobileNav = signal(false);
   userMenu = signal(false);
+  readonly i18n = inject(I18nService);
   pageTitle = signal('Dashboard');
   pageSubtitle = signal('');
   /** Studio › Section group › Page, shown above the page title. */
@@ -50,6 +52,7 @@ export class AdminComponent implements OnInit {
   userInitials = computed(() => initials(this.userName()));
 
   readonly groups: { title: string; items: NavItem[] }[] = [
+    { title: 'Point of sale', items: [{ label: 'Register', icon: 'receipt', link: '/pos' }] },
     { title: 'Overview', items: [{ label: 'Dashboard', icon: 'dashboard', link: '/admin', exact: true }] },
     { title: 'Catalog', items: [
       { label: 'Products', icon: 'box', link: '/admin/products' },
@@ -58,10 +61,18 @@ export class AdminComponent implements OnInit {
     ] },
     { title: 'Sales', items: [
       { label: 'Orders', icon: 'receipt', link: '/admin/orders', badge: () => this.pendingOrders() },
+      { label: 'Deliveries', icon: 'truck', link: '/admin/deliveries' },
       { label: 'Coupons', icon: 'ticket', link: '/admin/coupons' }
     ] },
-    { title: 'People', items: [{ label: 'Customers', icon: 'users', link: '/admin/users' }] }
+    { title: 'People', items: [{ label: 'Customers', icon: 'users', link: '/admin/users' }] },
+    { title: 'Store', items: [{ label: 'Settings', icon: 'command', link: '/admin/settings' }] }
   ];
+  get visibleGroups() {
+    if (this.auth.isAdmin) return this.groups;
+    return this.groups
+      .filter(g => g.title === 'Point of sale' || g.title === 'Catalog' || g.title === 'Sales')
+      .map(g => g.title === 'Sales' ? { ...g, items: g.items.filter(i => i.label === 'Orders' || i.label === 'Deliveries') } : g);
+  }
 
   private readonly commands: Command[] = [
     ...this.groups.flatMap(g => g.items.map(i => ({ label: `Go to ${i.label}`, hint: g.title, icon: i.icon, run: () => this.router.navigate([i.link]) }))),
@@ -74,7 +85,8 @@ export class AdminComponent implements OnInit {
   ];
   filteredCommands = computed(() => {
     const q = this.paletteQuery().trim().toLowerCase();
-    return q ? this.commands.filter(c => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q)) : this.commands;
+    const available = this.auth.isAdmin ? this.commands : this.commands.filter(c => !['Go to Dashboard', 'Go to Coupons', 'Go to Customers', 'Create a coupon'].includes(c.label));
+    return q ? available.filter(c => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q)) : available;
   });
 
   ngOnInit() {
@@ -95,7 +107,7 @@ export class AdminComponent implements OnInit {
     while (r.firstChild) r = r.firstChild;
     const data = r.snapshot.data;
     this.pageTitle.set(data['title'] ?? 'Studio');
-    this.pageSubtitle.set(data['subtitle'] ?? '');
+    this.pageSubtitle.set(data['subtitleKey'] ? this.i18n.t(data['subtitleKey']) : data['subtitle'] ?? '');
     const url = this.router.url.split('?')[0];
     const group = this.groups.find(g => g.items.some(i => i.link === url));
     this.crumbs.set(url === '/admin' ? [{ label: 'Studio' }] : [{ label: 'Studio', link: '/admin' }, ...(group ? [{ label: group.title }] : []), { label: this.pageTitle() }]);

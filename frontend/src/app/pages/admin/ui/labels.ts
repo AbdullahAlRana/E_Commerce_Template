@@ -6,17 +6,27 @@ export const ORDER_STATUSES: { value: number; key: string; label: string; tone: 
   { value: 1, key: 'Confirmed', label: 'Confirmed', tone: 'info' },
   { value: 2, key: 'Processing', label: 'Processing', tone: 'info' },
   { value: 3, key: 'Shipped', label: 'Shipped', tone: 'brand' },
+  { value: 7, key: 'OutForDelivery', label: 'Out for delivery', tone: 'brand' },
   { value: 4, key: 'Delivered', label: 'Delivered', tone: 'success' },
   { value: 5, key: 'Cancelled', label: 'Cancelled', tone: 'danger' },
   { value: 6, key: 'Refunded', label: 'Refunded', tone: 'neutral' }
 ];
+export const RETURN_STATUSES: { value: number; key: string; label: string; tone: Tone }[] = [
+  { value: 0, key: 'Requested', label: 'Requested', tone: 'warning' },
+  { value: 1, key: 'Approved', label: 'Approved', tone: 'info' },
+  { value: 2, key: 'Rejected', label: 'Rejected', tone: 'danger' },
+  { value: 3, key: 'Picked up', label: 'Picked up', tone: 'brand' },
+  { value: 4, key: 'Completed', label: 'Completed', tone: 'success' },
+  { value: 5, key: 'Cancelled', label: 'Cancelled', tone: 'neutral' }
+];
+export const returnStatus = (v: number) => RETURN_STATUSES.find(s => s.value === v) ?? RETURN_STATUSES[0];
 export const PAYMENT_STATUSES: { value: number; label: string; tone: Tone }[] = [
   { value: 0, label: 'Unpaid', tone: 'warning' },
   { value: 1, label: 'Paid', tone: 'success' },
   { value: 2, label: 'Failed', tone: 'danger' },
   { value: 3, label: 'Refunded', tone: 'neutral' }
 ];
-export const PAYMENT_METHODS = ['Cash on delivery', 'Credit card', 'Debit card', 'PayPal', 'Stripe'];
+export const PAYMENT_METHODS = ['Cash on delivery', 'Credit card', 'Debit card', 'PayPal', 'Stripe', 'Cash', 'Card terminal'];
 
 export const orderStatus = (v: number) => ORDER_STATUSES.find(s => s.value === v) ?? ORDER_STATUSES[0];
 export const paymentStatus = (v: number) => PAYMENT_STATUSES.find(s => s.value === v) ?? PAYMENT_STATUSES[0];

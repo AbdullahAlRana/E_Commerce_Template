@@ -47,12 +47,14 @@ public static class DependencyInjection
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<IWishlistRepository, WishlistRepository>();
         services.AddScoped<ICouponRepository, CouponRepository>();
+        services.AddScoped<IDeliveryPartnerRepository, DeliveryPartnerRepository>();
 
         // Services
         services.AddScoped<JwtTokenService>();
         services.AddScoped<AuthService>();
         services.AddScoped<IAuthService>(sp => sp.GetRequiredService<AuthService>());
         services.AddScoped<IAccountService, AccountService>();
+        services.AddScoped<INewsletterService, NewsletterService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IBrandService, BrandService>();
         services.AddScoped<IProductService, ProductService>();
@@ -62,8 +64,12 @@ public static class DependencyInjection
         services.AddScoped<IReviewService, ReviewService>();
         services.AddScoped<IWishlistService, WishlistService>();
         services.AddScoped<ICouponService, CouponService>();
+        services.AddScoped<IDeliveryPartnerService, DeliveryPartnerService>();
+        services.AddScoped<IReturnService, ReturnService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IDashboardService, DashboardService>();
+        services.AddMemoryCache();
+        services.AddScoped<IStoreSettingsService, StoreSettingsService>();
 
         return services;
     }

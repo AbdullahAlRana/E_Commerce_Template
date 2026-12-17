@@ -17,13 +17,17 @@ public class AuthService : IAuthService
     private readonly IConfiguration _config;
     private readonly IEmailSender _emailSender;
     private readonly ISmsSender _smsSender;
+    private readonly IStoreSettingsService _settings;
 
     public AuthService(UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn, JwtTokenService jwt,
-        IConfiguration config, IEmailSender emailSender, ISmsSender smsSender)
+        IConfiguration config, IEmailSender emailSender, ISmsSender smsSender, IStoreSettingsService settings)
     {
         _users = users; _signIn = signIn; _jwt = jwt; _config = config;
-        _emailSender = emailSender; _smsSender = smsSender;
+        _emailSender = emailSender; _smsSender = smsSender; _settings = settings;
     }
+
+    /// <summary>Store name from Studio → Settings, used in sign-in emails and texts.</summary>
+    private async Task<string> StoreNameAsync(CancellationToken ct) => (await _settings.GetAsync(ct)).StoreName;
 
     public async Task<RegistrationResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
     {
@@ -147,7 +151,7 @@ public class AuthService : IAuthService
         var user = _users.Users.FirstOrDefault(candidate => candidate.PhoneNumber == phoneNumber && candidate.PhoneNumberConfirmed && candidate.IsActive);
         if (user == null) return;
         var code = await _users.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultPhoneProvider);
-        await _smsSender.SendAsync(phoneNumber, $"Your Everyday Shop sign-in code is {code}. It expires shortly. Do not share this code.", ct);
+        await _smsSender.SendAsync(phoneNumber, $"Your {await StoreNameAsync(ct)} sign-in code is {code}. It expires shortly. Do not share this code.", ct);
     }
 
     public async Task<AuthResponse> LoginWithPhoneAsync(string phoneNumber, string code, CancellationToken ct = default)
@@ -172,7 +176,7 @@ public class AuthService : IAuthService
         string code;
         try { code = await _users.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultPhoneProvider); }
         finally { user.PhoneNumberConfirmed = confirmed; }
-        await _smsSender.SendAsync(phoneNumber, $"Your Everyday Shop phone verification code is {code}. It expires shortly. Do not share this code.", ct);
+        await _smsSender.SendAsync(phoneNumber, $"Your {await StoreNameAsync(ct)} phone verification code is {code}. It expires shortly. Do not share this code.", ct);
     }
 
     public async Task ConfirmPhoneAsync(string userId, string phoneNumber, string code, CancellationToken ct = default)
@@ -204,7 +208,7 @@ public class AuthService : IAuthService
     {
         var token = await _users.GenerateEmailConfirmationTokenAsync(user);
         var link = BuildFrontendLink("/verify-email", ("email", user.Email!), ("token", token), ("returnUrl", returnUrl));
-        var body = $"<p>Thanks for joining Everyday Shop.</p><p><a href=\"{HtmlEncoder.Default.Encode(link)}\">Verify your email address</a></p><p>If you didn’t create this account, you can ignore this email.</p>";
+        var body = $"<p>Thanks for joining {HtmlEncoder.Default.Encode(await StoreNameAsync(ct))}.</p><p><a href=\"{HtmlEncoder.Default.Encode(link)}\">Verify your email address</a></p><p>If you didn’t create this account, you can ignore this email.</p>";
         await _emailSender.SendAsync(user.Email!, "Verify your email address", body, ct);
     }
 

@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { StoreSettingsService } from '../../../core/services/store-settings.service';
+import { ChangeDetectionStrategy, Component, LOCALE_ID, OnInit, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -23,6 +24,9 @@ const empty = (): CouponForm => ({ code: '', type: 0, value: 10, minOrderAmount:
   templateUrl: './admin-coupons.component.html'
 })
 export class AdminCouponsComponent implements OnInit {
+  readonly currencySymbol = inject(StoreSettingsService).currencySymbol;
+  private storeSettings = inject(StoreSettingsService);
+  private locale = inject(LOCALE_ID);
   private svc = inject(CouponService);
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
@@ -63,7 +67,7 @@ export class AdminCouponsComponent implements OnInit {
   preview = computed(() => {
     const f = this.form();
     if (!f.value) return '';
-    const money = (v: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(v);
+    const money = (v: number) => new Intl.NumberFormat(this.locale, { style: 'currency', currency: this.storeSettings.settings().currency }).format(v);
     let s = f.type === 0 ? `${f.value}% off` : `${money(f.value)} off`;
     s += f.minOrderAmount ? ` orders of ${money(f.minOrderAmount)} or more` : ' any order';
     if (f.type === 0 && f.maxDiscount) s += `, up to ${money(f.maxDiscount)}`;

@@ -24,7 +24,7 @@
       @for (k of kpis(); track k.label) {
         <div class="card kpi">
           <div class="kpi-top"><span class="kpi-label">{{ k.label }}</span><span class="kpi-icon"><s-icon [name]="k.icon" [size]="17" /></span></div>
-          <div class="kpi-value">@if (k.money) { {{ k.value | currency:'USD':'symbol':'1.0-0' }} } @else { {{ k.value | number }} }</div>
+          <div class="kpi-value">@if (k.money) { {{ k.value | currency:currencyCode():'symbol':'1.0-0' }} } @else { {{ k.value | number }} }</div>
           <div class="kpi-foot">
             @if (k.trend) { <span class="trend" [class.down]="!k.trend.up"><s-icon [name]="k.trend.up ? 'trendUp' : 'trendDown'" [size]="14" />{{ k.trend.label }}</span><span class="muted">vs previous 30 days</span> }
             @else { <span class="muted">{{ k.note }}</span> }
@@ -38,7 +38,7 @@
     <div class="card">
       <div class="card-head">
         <div><h3>Revenue</h3><p class="muted">Daily, excluding cancelled and refunded orders</p></div>
-        @if (stats(); as s) { <div class="card-head-stat"><strong>{{ s.revenue30 | currency:'USD':'symbol':'1.0-0' }}</strong><span class="muted">{{ s.orders30 }} orders</span></div> }
+        @if (stats(); as s) { <div class="card-head-stat"><strong>{{ s.revenue30 | currency:currencyCode():'symbol':'1.0-0' }}</strong><span class="muted">{{ s.orders30 }} orders</span></div> }
       </div>
       @if (chart(); as c) {
         <div class="chart-wrap">

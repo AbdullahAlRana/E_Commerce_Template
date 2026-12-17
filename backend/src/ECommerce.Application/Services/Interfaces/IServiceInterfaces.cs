@@ -5,7 +5,9 @@ using ECommerce.Application.DTOs.Brands;
 using ECommerce.Application.DTOs.Cart;
 using ECommerce.Application.DTOs.Categories;
 using ECommerce.Application.DTOs.Coupons;
+using ECommerce.Application.DTOs.DeliveryPartners;
 using ECommerce.Application.DTOs.Orders;
+using ECommerce.Application.DTOs.Returns;
 using ECommerce.Application.DTOs.Products;
 using ECommerce.Application.DTOs.Reviews;
 using ECommerce.Application.DTOs.Users;
@@ -89,6 +91,26 @@ public interface IOrderService
     Task<PagedResult<OrderDto>> GetAllAsync(int page, int pageSize, OrderStatus? status = null, string? search = null, CancellationToken ct = default);
     Task<Dictionary<string, int>> GetStatusCountsAsync(CancellationToken ct = default);
     Task<OrderDto?> UpdateStatusAsync(Guid id, UpdateOrderStatusRequest request, CancellationToken ct = default);
+    Task<OrderDto?> UpdateDeliveryAsync(Guid id, UpdateDeliveryRequest request, CancellationToken ct = default);
+}
+
+public interface IDeliveryPartnerService
+{
+    Task<PagedResult<DeliveryPartnerDto>> GetAllAsync(int page, int pageSize, string? search, CancellationToken ct = default);
+    Task<DeliveryPartnerDto?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<DeliveryPartnerDto> CreateAsync(CreateDeliveryPartnerRequest request, CancellationToken ct = default);
+    Task<DeliveryPartnerDto?> UpdateAsync(Guid id, UpdateDeliveryPartnerRequest request, CancellationToken ct = default);
+    Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
+}
+
+public interface IReturnService
+{
+    Task<ReturnRequestDto> CreateAsync(string userId, Guid orderId, CreateReturnRequest request, CancellationToken ct = default);
+    Task<IReadOnlyList<ReturnRequestDto>> GetForOrderAsync(Guid orderId, string? userId, bool isStaff, CancellationToken ct = default);
+    Task<PagedResult<ReturnRequestDto>> GetAllAsync(int page, int pageSize, ReturnStatus? status, string? search, CancellationToken ct = default);
+    Task<ReturnRequestDto?> GetByIdAsync(Guid id, string? userId, bool isStaff, CancellationToken ct = default);
+    Task<ReturnRequestDto?> UpdateAsync(Guid id, UpdateReturnRequest request, CancellationToken ct = default);
+    Task<ReturnRequestDto?> CancelAsync(Guid id, string userId, CancellationToken ct = default);
 }
 
 public interface IAddressService
@@ -150,7 +172,19 @@ public interface IAccountService
     Task<bool> UnlockAsync(string userId, CancellationToken ct = default);
 }
 
+public interface INewsletterService
+{
+    Task SubscribeAsync(string email, string? source, CancellationToken ct = default);
+    Task<bool> UnsubscribeAsync(string token, CancellationToken ct = default);
+}
+
 public interface IDashboardService
 {
     Task<object> GetStatsAsync(CancellationToken ct = default);
+}
+
+public interface IStoreSettingsService
+{
+    Task<ECommerce.Application.DTOs.Settings.StoreSettingsDto> GetAsync(CancellationToken ct = default);
+    Task<ECommerce.Application.DTOs.Settings.StoreSettingsDto> UpdateAsync(ECommerce.Application.DTOs.Settings.UpdateStoreSettingsRequest request, CancellationToken ct = default);
 }

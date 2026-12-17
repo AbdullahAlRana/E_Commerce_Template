@@ -1,4 +1,7 @@
-import { Component, HostListener } from '@angular/core';
+import { TranslatePipe } from './core/i18n/t.pipe';
+import { I18nService } from './core/i18n/i18n.service';
+import { StoreSettingsService } from './core/services/store-settings.service';
+import { Component, HostListener, LOCALE_ID, inject } from '@angular/core';
 import { AsyncPipe, CurrencyPipe } from '@angular/common';
 import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter } from 'rxjs';
@@ -7,14 +10,28 @@ import { CartService } from './core/services/cart.service';
 import { CartItem, CategoryNode } from './core/models';
 import { CategoryService } from './core/services/category.service';
 import { GlobalSearchComponent } from './shared/global-search.component';
+import { SiteFooterComponent } from './shared/site-footer.component';
 
 @Component({
   selector: 'app-root',
-  imports: [AsyncPipe, CurrencyPipe, RouterOutlet, RouterLink, RouterLinkActive, GlobalSearchComponent],
+  imports: [AsyncPipe, CurrencyPipe, TranslatePipe, RouterOutlet, RouterLink, RouterLinkActive, GlobalSearchComponent, SiteFooterComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
 export class App {
+  readonly store = inject(StoreSettingsService);
+  private i18n = inject(I18nService);
+  private localeId = inject(LOCALE_ID);
+  /** "Complimentary delivery on orders over …", from the store's delivery settings; empty when free delivery is off. */
+  freeShippingText() {
+    const s = this.store.settings();
+    if (s.freeShippingThreshold == null) return '';
+    let amount: string;
+    try { amount = new Intl.NumberFormat(this.localeId, { style: 'currency', currency: s.currency, maximumFractionDigits: 0 }).format(s.freeShippingThreshold); }
+    catch { amount = `${s.freeShippingThreshold} ${s.currency}`; }
+    return this.i18n.t('promo.freeShipping', { amount });
+  }
+
   year = new Date().getFullYear();
   cartOpen = false;
   cartLoading = false;
@@ -23,7 +40,7 @@ export class App {
   private returnFocusTarget: HTMLElement | null = null;
   get cart$() { return this.cartService.cart$; }
 
-  /** The Studio (/admin) has its own full-screen shell, so the storefront chrome is hidden there. */
+  /** Staff workspaces have their own full-screen shells, so storefront chrome is hidden there. */
   isStudio = false;
   profileOpen = false;
   megaOpen = false;
@@ -47,8 +64,8 @@ export class App {
   constructor(public auth: AuthService, private cartService: CartService, router: Router, categoryService: CategoryService) {
     this.cartService.load().subscribe({ error: () => undefined });
     categoryService.tree().subscribe({ next: t => this.categories = t, error: () => undefined });
-    this.isStudio = location.pathname.startsWith('/admin');
-    router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(e => { this.isStudio = (e as NavigationEnd).urlAfterRedirects.startsWith('/admin'); this.profileOpen = false; this.megaOpen = false; });
+    this.isStudio = location.pathname.startsWith('/admin') || location.pathname.startsWith('/pos');
+    router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(e => { const url = (e as NavigationEnd).urlAfterRedirects; this.isStudio = url.startsWith('/admin') || url.startsWith('/pos'); this.profileOpen = false; this.megaOpen = false; });
   }
 
   openCart() {

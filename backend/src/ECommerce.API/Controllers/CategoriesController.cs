@@ -19,9 +19,9 @@ public class CategoriesController : ControllerBase
     /// <summary>The whole hierarchy as a nested tree. Shoppers see active categories; admins can ask for all.</summary>
     [HttpGet("tree")]
     public async Task<IActionResult> Tree([FromQuery] bool includeInactive = false, CancellationToken ct = default)
-        => Ok(await _svc.GetTreeAsync(includeInactive && User.IsInRole("Admin"), ct));
+        => Ok(await _svc.GetTreeAsync(includeInactive && (User.IsInRole("Admin") || User.IsInRole("Employee")), ct));
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Employee")]
     [HttpPut("{id:guid}/move")]
     public async Task<IActionResult> Move(Guid id, MoveCategoryRequest request, CancellationToken ct = default)
     {
@@ -36,12 +36,12 @@ public class CategoriesController : ControllerBase
         return r == null ? NotFound() : Ok(r);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Employee")]
     [HttpPost]
     public async Task<IActionResult> Create(CreateCategoryRequest request, CancellationToken ct = default)
         => Ok(await _svc.CreateAsync(request, ct));
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Employee")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, UpdateCategoryRequest request, CancellationToken ct = default)
     {
@@ -49,7 +49,7 @@ public class CategoriesController : ControllerBase
         return r == null ? NotFound() : Ok(r);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Employee")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct = default)
         => (await _svc.DeleteAsync(id, ct)) ? NoContent() : NotFound();

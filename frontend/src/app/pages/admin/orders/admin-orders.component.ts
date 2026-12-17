@@ -3,16 +3,28 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { OrderService } from '../../../core/services/order.service';
-import { Order } from '../../../core/models';
+import { DeliveryPartnerService } from '../../../core/services/delivery-partner.service';
+import { DeliveryPartner, Order, ReturnRequest } from '../../../core/models';
 import { IconComponent } from '../ui/icon.component';
 import { DrawerComponent } from '../ui/drawer.component';
 import { PaginationComponent } from '../ui/pagination.component';
 import { ConfirmService, ToastService } from '../ui/feedback';
-import { ORDER_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, debounce, initials, orderStatus, paymentStatus } from '../ui/labels';
+import { ORDER_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, debounce, initials, orderStatus, paymentStatus, returnStatus } from '../ui/labels';
 import { StudioEvents } from '../studio-events';
+import { AuthService } from '../../../core/services/auth.service';
 
 /** Normal fulfilment path shown as a timeline in the order panel. */
-const FLOW = [0, 1, 2, 3, 4];
+const FLOW = [0, 1, 2, 3, 7, 4];
+
+/** ISO instant → local datetime-local input value. */
+const toLocalInput = (iso?: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+interface DeliveryDraft { partnerId: string; manName: string; manPhone: string; tracking: string; expected: string; deliveredTo: string; }
+interface PickupDraft { partnerId: string; manName: string; manPhone: string; }
 
 @Component({
   selector: 'app-admin-orders',
@@ -28,6 +40,8 @@ export class AdminOrdersComponent implements OnInit {
   private events = inject(StudioEvents);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private auth = inject(AuthService);
+  private partnersSvc = inject(DeliveryPartnerService);
 
   items = signal<Order[]>([]);
   total = signal(0);
@@ -44,8 +58,21 @@ export class AdminOrdersComponent implements OnInit {
   saving = signal(false);
   dirty = computed(() => { const o = this.open(); return !!o && (o.status !== this.draftStatus() || o.paymentStatus !== this.draftPayment()); });
 
-  readonly statuses = ORDER_STATUSES;
-  readonly payments = PAYMENT_STATUSES;
+  partners = signal<DeliveryPartner[]>([]);
+  deliveryDraft = signal<DeliveryDraft>({ partnerId: '', manName: '', manPhone: '', tracking: '', expected: '', deliveredTo: '' });
+  savingDelivery = signal(false);
+  deliveryDirty = computed(() => {
+    const o = this.open(); if (!o) return false;
+    const d = this.deliveryDraft();
+    return d.partnerId !== (o.deliveryPartnerId ?? '') || d.manName !== (o.deliveryManName ?? '') || d.manPhone !== (o.deliveryManPhone ?? '')
+      || d.tracking !== (o.trackingNumber ?? '') || d.expected !== toLocalInput(o.expectedDeliveryAt) || d.deliveredTo !== (o.deliveredTo ?? '');
+  });
+  pickupDrafts = signal<Record<string, PickupDraft>>({});
+  returnBusy = signal<string | null>(null);
+  returnStatus = returnStatus;
+
+  readonly statuses = computed(() => this.auth.isAdmin ? ORDER_STATUSES : ORDER_STATUSES.filter(s => s.value !== 6));
+  readonly payments = computed(() => this.auth.isAdmin ? PAYMENT_STATUSES : PAYMENT_STATUSES.filter(p => p.value !== 3));
   readonly methods = PAYMENT_METHODS;
   orderStatus = orderStatus; paymentStatus = paymentStatus; initials = initials;
   tabs = computed(() => [{ value: null as number | null, label: 'All', count: this.counts()['All'] ?? 0 }, ...ORDER_STATUSES.map(s => ({ value: s.value as number | null, label: s.label, count: this.counts()[s.key] ?? 0 }))]);
@@ -61,6 +88,7 @@ export class AdminOrdersComponent implements OnInit {
     const q = this.route.snapshot.queryParamMap;
     if (q.get('status') !== null) this.status.set(+q.get('status')!);
     this.load(); this.loadCounts();
+    this.partnersSvc.getAll({ pageSize: 100 }).subscribe({ next: r => this.partners.set(r.items.filter(p => p.isActive)), error: () => undefined });
     const id = q.get('open');
     if (id) this.svc.get(id).subscribe({ next: o => this.show(o), error: () => this.toast.show('That order could not be found.', 'error') });
     if (q.keys.length) this.router.navigate([], { queryParams: {}, replaceUrl: true });
@@ -81,11 +109,70 @@ export class AdminOrdersComponent implements OnInit {
 
   show(o: Order) {
     this.open.set(o); this.draftStatus.set(o.status); this.draftPayment.set(o.paymentStatus);
+    this.initDelivery(o);
     // List rows already carry the customer; refresh to get the full record.
-    this.svc.get(o.id).subscribe({ next: full => { if (this.open()?.id === o.id) this.open.set({ ...o, ...full, customerName: full.customerName ?? o.customerName, customerEmail: full.customerEmail ?? o.customerEmail }); }, error: () => undefined });
+    this.svc.get(o.id).subscribe({ next: full => { if (this.open()?.id === o.id) { const merged = { ...o, ...full, customerName: full.customerName ?? o.customerName, customerEmail: full.customerEmail ?? o.customerEmail }; this.open.set(merged); this.initDelivery(merged); } }, error: () => undefined });
   }
+  initDelivery(o: Order) {
+    this.deliveryDraft.set({
+      partnerId: o.deliveryPartnerId ?? '', manName: o.deliveryManName ?? '', manPhone: o.deliveryManPhone ?? '',
+      tracking: o.trackingNumber ?? '', expected: toLocalInput(o.expectedDeliveryAt), deliveredTo: o.deliveredTo ?? ''
+    });
+    const drafts: Record<string, PickupDraft> = {};
+    for (const r of o.returns ?? []) drafts[r.id] = { partnerId: r.pickupPartnerId ?? '', manName: r.pickupManName ?? '', manPhone: r.pickupManPhone ?? '' };
+    this.pickupDrafts.set(drafts);
+  }
+  patchDelivery(change: Partial<DeliveryDraft>) { this.deliveryDraft.update(d => ({ ...d, ...change })); }
+  /** True when the order's partner is inactive/deleted so it isn't in the picker list. */
+  partnerMissing(o: Order) { return !!o.deliveryPartnerId && !this.partners().some(p => p.id === o.deliveryPartnerId); }
+  patchPickup(id: string, change: Partial<PickupDraft>) {
+    this.pickupDrafts.update(m => {
+      const cur = m[id] ?? { partnerId: '', manName: '', manPhone: '' };
+      const next = { ...m }; next[id] = { ...cur, ...change }; return next;
+    });
+  }
+
+  saveDelivery() {
+    const o = this.open(); if (!o || this.savingDelivery()) return;
+    const d = this.deliveryDraft();
+    this.savingDelivery.set(true);
+    this.svc.updateDelivery(o.id, {
+      deliveryPartnerId: d.partnerId || null, deliveryManName: d.manName.trim() || null, deliveryManPhone: d.manPhone.trim() || null,
+      trackingNumber: d.tracking.trim() || null, expectedDeliveryAt: d.expected ? new Date(d.expected).toISOString() : null,
+      deliveredTo: d.deliveredTo.trim() || null
+    }).subscribe({
+      next: updated => {
+        this.savingDelivery.set(false);
+        const merged = { ...o, ...updated, customerName: o.customerName, customerEmail: o.customerEmail };
+        this.open.set(merged); this.initDelivery(merged);
+        this.items.update(list => list.map(x => x.id === o.id ? merged : x));
+        this.toast.success('Delivery assignment saved.');
+      },
+      error: err => { this.savingDelivery.set(false); this.toast.error(err, 'Delivery assignment could not be saved.'); }
+    });
+  }
+
+  async actReturn(r: ReturnRequest, status: number) {
+    const o = this.open(); if (!o || this.returnBusy()) return;
+    if (status === 2 && !await this.confirm.ask({ title: 'Reject this return?', message: 'The customer keeps the items and no refund is due.', confirmLabel: 'Reject return', danger: true })) return;
+    if (status === 4 && !await this.confirm.ask({ title: 'Complete this return?', message: `The returned items go back into stock and the refund is calculated from the order prices.`, confirmLabel: 'Complete return', danger: true })) return;
+    const draft = this.pickupDrafts()[r.id];
+    this.returnBusy.set(r.id);
+    this.svc.updateReturn(r.id, {
+      status,
+      ...(status === 3 || status === 1 ? { pickupPartnerId: draft?.partnerId || null, pickupManName: draft?.manName || null, pickupManPhone: draft?.manPhone || null } : {})
+    }).subscribe({
+      next: updated => {
+        this.returnBusy.set(null);
+        this.open.update(cur => cur ? { ...cur, returns: (cur.returns ?? []).map(x => x.id === updated.id ? updated : x) } : cur);
+        this.toast.success(status === 4 ? `Return completed. Refund ${updated.refundAmount ?? 0}.` : 'Return updated.');
+      },
+      error: err => { this.returnBusy.set(null); this.toast.error(err, 'The return could not be updated.'); }
+    });
+  }
+
   async close() {
-    if (this.dirty() && !await this.confirm.ask({ title: 'Discard changes?', message: 'The new status hasn’t been saved.', confirmLabel: 'Discard', danger: true })) return;
+    if ((this.dirty() || this.deliveryDirty()) && !await this.confirm.ask({ title: 'Discard changes?', message: 'You have unsaved changes to this order.', confirmLabel: 'Discard', danger: true })) return;
     this.open.set(null);
   }
 
@@ -100,6 +187,7 @@ export class AdminOrdersComponent implements OnInit {
   async save() {
     const o = this.open(); if (!o) return;
     const status = this.draftStatus();
+    if (!this.auth.isAdmin && (status === 6 || this.draftPayment() === 3)) { this.toast.show('Only an administrator can process refunds.', 'error'); return; }
     if ((status === 5 || status === 6) && o.status !== status) {
       const ok = await this.confirm.ask({
         title: status === 5 ? 'Cancel this order?' : 'Mark as refunded?',

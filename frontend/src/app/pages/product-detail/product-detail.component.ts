@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, LOCALE_ID, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { CurrencyPipe, DatePipe, DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -12,8 +12,7 @@ import { BreadcrumbsComponent } from '../../shared/breadcrumbs.component';
 import { RichContentComponent, excerpt } from '../../shared/rich-content.component';
 import { Crumb, SeoService } from '../../shared/seo.service';
 import { RecentlyViewedService, ViewedProduct } from '../../shared/recently-viewed.service';
-
-const FREE_SHIPPING = 100;
+import { StoreSettingsService } from '../../core/services/store-settings.service';
 const FALLBACK = 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=1200&q=80';
 type Tab = 'description' | 'details' | 'delivery';
 
@@ -36,6 +35,8 @@ export class ProductDetailComponent implements OnInit {
   private recentlyViewed = inject(RecentlyViewedService);
   private doc = inject(DOCUMENT);
   private destroyRef = inject(DestroyRef);
+  private storeSettings = inject(StoreSettingsService);
+  private locale = inject(LOCALE_ID);
   auth = inject(AuthService);
 
   readonly fallback = FALLBACK;
@@ -70,11 +71,29 @@ export class ProductDetailComponent implements OnInit {
     if (q <= 5) return { tone: 'low', label: `Only ${q} left`, note: 'Order soon — this one is running low.' };
     return { tone: 'in', label: 'In stock', note: 'Ready to ship, usually within 1–2 business days.' };
   });
-  /** How far the bag (plus this item) is from free delivery. */
+  /** How far the bag (plus this item) is from free delivery, per Studio → Settings. Null when free delivery is off. */
   freeShipping = computed(() => {
     const p = this.product(); if (!p) return null;
+    const threshold = this.storeSettings.settings().freeShippingThreshold; if (threshold == null) return null;
     const bag = this.cartTotal() + (this.added() ? 0 : p.effectivePrice * this.qty());
-    return bag >= FREE_SHIPPING ? { done: true, remaining: 0, pct: 100 } : { done: false, remaining: FREE_SHIPPING - bag, pct: Math.round(bag / FREE_SHIPPING * 100) };
+    return bag >= threshold ? { done: true, remaining: 0, pct: 100 } : { done: false, remaining: threshold - bag, pct: Math.round(bag / threshold * 100) };
+  });
+  private money0 = (v: number) => {
+    const c = this.storeSettings.settings().currency;
+    try { return new Intl.NumberFormat(this.locale, { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v); } catch { return `${v} ${c}`; }
+  };
+  /** Delivery promise line, from the store's delivery settings. */
+  deliveryPromise = computed(() => {
+    const s = this.storeSettings.settings();
+    return s.freeShippingThreshold != null ? `Free over ${this.money0(s.freeShippingThreshold)} · ships in 1–2 days` : `Flat ${this.money0(s.shippingFlatRate)} delivery · ships in 1–2 days`;
+  });
+  /** Delivery tab copy, from the store's delivery settings. */
+  deliveryTab = computed(() => {
+    const s = this.storeSettings.settings();
+    const charge = s.freeShippingThreshold != null
+      ? `Delivery is free on orders over ${this.money0(s.freeShippingThreshold)}; otherwise a flat ${this.money0(s.shippingFlatRate)} applies.`
+      : `Delivery is a flat ${this.money0(s.shippingFlatRate)} per order.`;
+    return `Orders ship within 1–2 business days with tracking. ${charge} You’ll get an email when your order ships.`;
   });
   private cartTotal = signal(0);
 
@@ -220,7 +239,7 @@ export class ProductDetailComponent implements OnInit {
       '@context': 'https://schema.org', '@type': 'Product', name: p.name, sku: p.sku, image: this.images(),
       description: excerpt(p.description, 500) || undefined, brand: p.brandName ? { '@type': 'Brand', name: p.brandName } : undefined,
       category: (p.categoryPath ?? []).map(c => c.name).join(' > ') || undefined,
-      offers: { '@type': 'Offer', priceCurrency: 'USD', price: p.effectivePrice.toFixed(2), url: location.href, availability: p.stockQuantity > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' },
+      offers: { '@type': 'Offer', priceCurrency: this.storeSettings.settings().currency, price: p.effectivePrice.toFixed(2), url: location.href, availability: p.stockQuantity > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' },
       ...(s.total ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: s.avg.toFixed(1), reviewCount: s.total } } : {})
     };
     let el = this.doc.getElementById('ld-product');

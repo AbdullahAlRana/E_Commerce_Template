@@ -90,7 +90,7 @@ public class OrderRepository : GenericRepository<Order>, IOrderRepository
 
     public async Task<(IReadOnlyList<Order> Items, int Total)> GetByUserAsync(string userId, int page, int pageSize, CancellationToken ct = default)
     {
-        var q = _db.Orders.Include(o => o.Items).ThenInclude(i => i.Product).Include(o => o.ShippingAddress).Where(o => o.UserId == userId && !o.IsDeleted);
+        var q = _db.Orders.Include(o => o.Items).ThenInclude(i => i.Product).Include(o => o.ShippingAddress).Include(o => o.DeliveryPartner).Include(o => o.Returns).ThenInclude(r => r.Items).Include(o => o.Returns).ThenInclude(r => r.PickupPartner).Where(o => o.UserId == userId && !o.IsDeleted && o.PosTransactionId == null);
         var total = await q.CountAsync(ct);
         var items = await q.OrderByDescending(o => o.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return (items, total);
@@ -124,6 +124,11 @@ public class WishlistRepository : GenericRepository<Wishlist>, IWishlistReposito
     public WishlistRepository(AppDbContext db) : base(db) { }
     public async Task<Wishlist?> GetByUserIdAsync(string userId, CancellationToken ct = default)
         => await _db.Wishlists.Include(w => w.Items).ThenInclude(i => i.Product).FirstOrDefaultAsync(w => w.UserId == userId && !w.IsDeleted, ct);
+}
+
+public class DeliveryPartnerRepository : GenericRepository<DeliveryPartner>, IDeliveryPartnerRepository
+{
+    public DeliveryPartnerRepository(AppDbContext db) : base(db) { }
 }
 
 public class CouponRepository : GenericRepository<Coupon>, ICouponRepository

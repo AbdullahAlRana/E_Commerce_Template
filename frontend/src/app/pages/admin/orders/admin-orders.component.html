@@ -17,10 +17,10 @@
 
   <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Payment</th><th>Status</th><th class="num">Total</th><th class="col-actions"></th></tr></thead>
+      <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Payment</th><th>Status</th><th>Delivery</th><th class="num">Total</th><th class="col-actions"></th></tr></thead>
       <tbody>
         @if (loading() && !items().length) {
-          @for (i of [1,2,3,4,5]; track i) { <tr><td colspan="7"><div class="skeleton sk-row"></div></td></tr> }
+          @for (i of [1,2,3,4,5]; track i) { <tr><td colspan="8"><div class="skeleton sk-row"></div></td></tr> }
         } @else {
           @for (o of items(); track o.id) {
             <tr class="clickable" (click)="show(o)" [class.is-selected]="open()?.id === o.id">
@@ -32,11 +32,18 @@
               <td>{{ o.createdAt | date:'MMM d, y' }}<div class="sub">{{ o.createdAt | date:'h:mm a' }}</div></td>
               <td><span class="badge" [class]="'badge badge-' + paymentStatus(o.paymentStatus).tone">{{ paymentStatus(o.paymentStatus).label }}</span><div class="sub">{{ methods[o.paymentMethod] }}</div></td>
               <td><span class="badge badge-dot" [class]="'badge badge-dot badge-' + orderStatus(o.status).tone">{{ orderStatus(o.status).label }}</span></td>
+              <td>
+                @if (o.deliveryPartnerName || o.deliveryManName || o.trackingNumber) {
+                  <strong>{{ o.deliveryPartnerName || 'No partner' }}</strong>
+                  @if (o.deliveryManName) { <div class="sub">{{ o.deliveryManName }}@if (o.deliveryManPhone) { · <a class="link" [href]="'tel:' + o.deliveryManPhone" (click)="$event.stopPropagation()">{{ o.deliveryManPhone }}</a> }</div> }
+                  @if (o.trackingNumber) { <div class="sub mono">{{ o.trackingNumber }}</div> }
+                } @else { <span class="muted">Not assigned</span> }
+              </td>
               <td class="num"><strong>{{ o.total | currency }}</strong></td>
               <td class="col-actions"><s-icon name="chevronRight" [size]="16" /></td>
             </tr>
           } @empty {
-            <tr><td colspan="7">
+            <tr><td colspan="8">
               <div class="empty">
                 <div class="empty-icon"><s-icon name="receipt" [size]="22" /></div>
                 <h3>{{ search() || status() !== null ? 'No orders match' : 'No orders yet' }}</h3>
@@ -76,13 +83,13 @@
         <div class="field">
           <label for="o-status">Fulfilment status</label>
           <select id="o-status" class="input" [ngModel]="draftStatus()" (ngModelChange)="draftStatus.set(+$event)" [disabled]="o.status === 5 || o.status === 6">
-            @for (s of statuses; track s.value) { <option [ngValue]="s.value" [disabled]="(o.status === 5 || o.status === 6) && s.value !== o.status">{{ s.label }}</option> }
+            @for (s of statuses(); track s.value) { <option [ngValue]="s.value" [disabled]="(o.status === 5 || o.status === 6) && s.value !== o.status">{{ s.label }}</option> }
           </select>
         </div>
         <div class="field">
           <label for="o-pay">Payment</label>
           <select id="o-pay" class="input" [ngModel]="draftPayment()" (ngModelChange)="draftPayment.set(+$event)">
-            @for (p of payments; track p.value) { <option [ngValue]="p.value">{{ p.label }}</option> }
+            @for (p of payments(); track p.value) { <option [ngValue]="p.value">{{ p.label }}</option> }
           </select>
         </div>
       </div>
@@ -91,6 +98,51 @@
         @if (dirty()) {
           <button type="button" class="btn btn-ghost" (click)="draftStatus.set(o.status); draftPayment.set(o.paymentStatus)">Reset</button>
           <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving()">@if (saving()) { <span class="spinner"></span> }Save changes</button>
+        }
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Delivery</h3>
+      <div class="field-row">
+        <div class="field">
+          <label for="o-partner">Delivery partner</label>
+          <select id="o-partner" class="input" [ngModel]="deliveryDraft().partnerId" (ngModelChange)="patchDelivery({ partnerId: $event })">
+            <option value="">No partner assigned</option>
+            @for (p of partners(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+            @if (partnerMissing(o)) { <option [value]="o.deliveryPartnerId">{{ o.deliveryPartnerName }}</option> }
+          </select>
+        </div>
+        <div class="field">
+          <label for="o-tracking">Tracking number</label>
+          <input id="o-tracking" class="input mono" [ngModel]="deliveryDraft().tracking" (ngModelChange)="patchDelivery({ tracking: $event })" placeholder="e.g. CS-8841-200" maxlength="80" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="o-man">Delivery person</label>
+          <input id="o-man" class="input" [ngModel]="deliveryDraft().manName" (ngModelChange)="patchDelivery({ manName: $event })" placeholder="Name" maxlength="120" />
+        </div>
+        <div class="field">
+          <label for="o-manphone">Delivery person phone</label>
+          <input id="o-manphone" class="input" type="tel" [ngModel]="deliveryDraft().manPhone" (ngModelChange)="patchDelivery({ manPhone: $event })" placeholder="+1 555 …" maxlength="40" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="o-expected">Expected delivery</label>
+          <input id="o-expected" class="input" type="datetime-local" [ngModel]="deliveryDraft().expected" (ngModelChange)="patchDelivery({ expected: $event })" />
+        </div>
+        <div class="field">
+          <label for="o-received">Received by</label>
+          <input id="o-received" class="input" [ngModel]="deliveryDraft().deliveredTo" (ngModelChange)="patchDelivery({ deliveredTo: $event })" placeholder="Who signed at the door" maxlength="120" />
+        </div>
+      </div>
+      <div class="panel-actions">
+        @if (o.trackingUrl) { <a class="btn btn-ghost" [href]="o.trackingUrl" target="_blank" rel="noopener"><s-icon name="truck" [size]="16" />Track parcel</a> }
+        @if (deliveryDirty()) {
+          <button type="button" class="btn btn-ghost" (click)="initDelivery(o)">Reset</button>
+          <button type="button" class="btn btn-primary" (click)="saveDelivery()" [disabled]="savingDelivery()">@if (savingDelivery()) { <span class="spinner"></span> }Save delivery</button>
         }
       </div>
     </section>
@@ -112,7 +164,66 @@
         <div><dt>Shipping</dt><dd>{{ o.shippingCost ? (o.shippingCost | currency) : 'Free' }}</dd></div>
         <div><dt>Tax</dt><dd>{{ o.tax | currency }}</dd></div>
         <div class="grand"><dt>Total</dt><dd>{{ o.total | currency }}</dd></div>
+        @if (o.refundedAmount) { <div><dt><span class="success">Refunded</span></dt><dd class="success">{{ o.refundedAmount | currency }}</dd></div> }
       </dl>
+    </section>
+
+    <section class="panel">
+      <h3>Returns <span class="muted">· {{ o.returns?.length ?? 0 }}</span></h3>
+      @for (r of o.returns ?? []; track r.id) {
+        <div class="return-block" style="padding-top:12px;margin-top:12px;border-top:1px dashed var(--s-border)">
+          <div class="order-head">
+            <span class="badge badge-dot" [class]="'badge badge-dot badge-' + returnStatus(r.status).tone">{{ returnStatus(r.status).label }}</span>
+            <span class="muted">{{ r.createdAt | date:'MMM d, y · h:mm a' }}</span>
+            @if (r.refundAmount != null) { <span class="muted">Refund {{ r.refundAmount | currency }}</span> }
+          </div>
+          <ul class="line-items">
+            @for (i of r.items; track i.id) {
+              <li><span class="line-main"><strong>{{ i.productName }}</strong><span class="sub">Quantity {{ i.quantity }}</span></span><strong>{{ i.unitPrice * i.quantity | currency }}</strong></li>
+            }
+          </ul>
+          <p class="note">{{ r.reason }}</p>
+          @if (r.adminNote) { <p class="sub">Staff note: {{ r.adminNote }}</p> }
+          @if (r.pickupPartnerName || r.pickupManName) {
+            <p class="sub">Pickup: {{ r.pickupPartnerName || '—' }}@if (r.pickupManName) { · {{ r.pickupManName }} }@if (r.pickupManPhone) { · {{ r.pickupManPhone }} }</p>
+          }
+          @if (r.status === 0) {
+            <div class="panel-actions">
+              <button type="button" class="btn btn-sm btn-ghost" (click)="actReturn(r, 2)" [disabled]="returnBusy() === r.id">Reject</button>
+              <button type="button" class="btn btn-sm btn-primary" (click)="actReturn(r, 1)" [disabled]="returnBusy() === r.id">Approve return</button>
+            </div>
+          }
+          @if (r.status === 1) {
+            <div class="field-row">
+              <div class="field">
+                <label [attr.for]="'rp-partner-' + r.id">Pickup partner</label>
+                <select [id]="'rp-partner-' + r.id" class="input" [ngModel]="pickupDrafts()[r.id]?.partnerId ?? ''" (ngModelChange)="patchPickup(r.id, { partnerId: $event })">
+                  <option value="">No partner</option>
+                  @for (p of partners(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+                </select>
+              </div>
+              <div class="field">
+                <label [attr.for]="'rp-man-' + r.id">Pickup person</label>
+                <input [id]="'rp-man-' + r.id" class="input" [ngModel]="pickupDrafts()[r.id]?.manName ?? ''" (ngModelChange)="patchPickup(r.id, { manName: $event })" placeholder="Name" maxlength="120" />
+              </div>
+              <div class="field">
+                <label [attr.for]="'rp-phone-' + r.id">Phone</label>
+                <input [id]="'rp-phone-' + r.id" class="input" type="tel" [ngModel]="pickupDrafts()[r.id]?.manPhone ?? ''" (ngModelChange)="patchPickup(r.id, { manPhone: $event })" placeholder="+1 555 …" maxlength="40" />
+              </div>
+            </div>
+            <div class="panel-actions">
+              <button type="button" class="btn btn-sm btn-primary" (click)="actReturn(r, 3)" [disabled]="returnBusy() === r.id"><s-icon name="truck" [size]="15" />Mark picked up</button>
+            </div>
+          }
+          @if (r.status === 3) {
+            <div class="panel-actions">
+              <button type="button" class="btn btn-sm btn-primary" (click)="actReturn(r, 4)" [disabled]="returnBusy() === r.id"><s-icon name="check" [size]="15" />Complete — items back, refund issued</button>
+            </div>
+          }
+        </div>
+      } @empty {
+        <p class="muted">No returns requested for this order.</p>
+      }
     </section>
 
     <div class="panel-grid">

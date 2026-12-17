@@ -5,7 +5,7 @@ namespace ECommerce.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "Admin")]
+[Authorize(Roles = "Admin,Employee")]
 public class UploadController : ControllerBase
 {
     private readonly IWebHostEnvironment _env;

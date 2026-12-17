@@ -22,11 +22,46 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Wishlist> Wishlists => Set<Wishlist>();
     public DbSet<WishlistItem> WishlistItems => Set<WishlistItem>();
     public DbSet<Coupon> Coupons => Set<Coupon>();
+    public DbSet<NewsletterSubscriber> NewsletterSubscribers => Set<NewsletterSubscriber>();
+    public DbSet<LoyaltyMember> LoyaltyMembers => Set<LoyaltyMember>();
+    public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
+    public DbSet<DeliveryPartner> DeliveryPartners => Set<DeliveryPartner>();
+    public DbSet<ReturnRequest> ReturnRequests => Set<ReturnRequest>();
+    public DbSet<ReturnItem> ReturnItems => Set<ReturnItem>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
 
+        builder.Entity<NewsletterSubscriber>(e =>
+        {
+            e.Property(s => s.Email).HasMaxLength(256);
+            e.Property(s => s.NormalizedEmail).HasMaxLength(256);
+            e.Property(s => s.UnsubscribeToken).HasMaxLength(64);
+            e.Property(s => s.Source).HasMaxLength(40);
+            e.HasIndex(s => s.NormalizedEmail).IsUnique();
+            e.HasIndex(s => s.UnsubscribeToken).IsUnique();
+        });
+        builder.Entity<StoreSettings>(e =>
+        {
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.StoreName).HasMaxLength(80);
+            e.Property(s => s.Currency).HasMaxLength(3);
+            e.Property(s => s.Language).HasMaxLength(10);
+            e.Property(s => s.TaxLabel).HasMaxLength(24);
+            e.Property(s => s.ReceiptFooter).HasMaxLength(240);
+            e.HasData(new StoreSettings { Id = 1, UpdatedAt = new DateTime(2026, 12, 11, 0, 0, 0, DateTimeKind.Utc) });
+        });
+        builder.Entity<LoyaltyMember>(e =>
+        {
+            e.Property(m => m.Name).HasMaxLength(160);
+            e.Property(m => m.Email).HasMaxLength(256);
+            e.Property(m => m.NormalizedEmail).HasMaxLength(256);
+            e.Property(m => m.Phone).HasMaxLength(40);
+            e.Property(m => m.NormalizedPhone).HasMaxLength(40);
+            e.HasIndex(m => m.NormalizedEmail).IsUnique().HasFilter("\"NormalizedEmail\" IS NOT NULL");
+            e.HasIndex(m => m.NormalizedPhone).IsUnique().HasFilter("\"NormalizedPhone\" IS NOT NULL");
+        });
         builder.Entity<Product>().Property(p => p.Slug).HasMaxLength(120);
         builder.Entity<Product>().HasIndex(p => p.Slug).IsUnique();
         builder.Entity<Product>()
@@ -45,6 +80,39 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             .HasOne(i => i.Product).WithMany(p => p.OrderItems).HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<Order>()
             .HasOne(o => o.ShippingAddress).WithMany().HasForeignKey(o => o.ShippingAddressId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<Order>().HasIndex(o => o.PosTransactionId).IsUnique().HasFilter("\"PosTransactionId\" IS NOT NULL");
+        builder.Entity<Order>().HasOne<LoyaltyMember>().WithMany().HasForeignKey(o => o.LoyaltyMemberId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<DeliveryPartner>(e =>
+        {
+            e.Property(p => p.Name).HasMaxLength(120);
+            e.Property(p => p.Phone).HasMaxLength(40);
+            e.Property(p => p.Email).HasMaxLength(256);
+            e.Property(p => p.TrackingUrlTemplate).HasMaxLength(300);
+            e.Property(p => p.Notes).HasMaxLength(500);
+        });
+        builder.Entity<Order>(e =>
+        {
+            e.Property(o => o.DeliveryManName).HasMaxLength(120);
+            e.Property(o => o.DeliveryManPhone).HasMaxLength(40);
+            e.Property(o => o.TrackingNumber).HasMaxLength(80);
+            e.Property(o => o.DeliveredTo).HasMaxLength(120);
+            e.HasOne(o => o.DeliveryPartner).WithMany().HasForeignKey(o => o.DeliveryPartnerId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<ReturnRequest>(e =>
+        {
+            e.Property(r => r.Reason).HasMaxLength(1000);
+            e.Property(r => r.AdminNote).HasMaxLength(1000);
+            e.Property(r => r.PickupManName).HasMaxLength(120);
+            e.Property(r => r.PickupManPhone).HasMaxLength(40);
+            e.HasOne(r => r.Order).WithMany(o => o.Returns).HasForeignKey(r => r.OrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.PickupPartner).WithMany().HasForeignKey(r => r.PickupPartnerId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<ReturnItem>(e =>
+        {
+            e.Property(i => i.ProductName).HasMaxLength(500);
+            e.HasOne(i => i.ReturnRequest).WithMany(r => r.Items).HasForeignKey(i => i.ReturnRequestId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(i => i.OrderItem).WithMany().HasForeignKey(i => i.OrderItemId).OnDelete(DeleteBehavior.Restrict);
+        });
         builder.Entity<Review>()
             .HasOne(r => r.Product).WithMany(p => p.Reviews).HasForeignKey(r => r.ProductId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<WishlistItem>()
@@ -66,5 +134,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
                 }
             }
         }
+        // A tax rate is a fraction (e.g. 0.0725), so it needs more than two decimal places.
+        builder.Entity<StoreSettings>().Property(s => s.TaxRate).HasPrecision(6, 4);
     }
 }

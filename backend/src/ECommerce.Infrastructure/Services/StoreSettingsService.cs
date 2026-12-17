@@ -1,0 +1,55 @@
+using ECommerce.Application.DTOs.Settings;
+using ECommerce.Application.Services.Interfaces;
+using ECommerce.Domain.Entities;
+using ECommerce.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+
+namespace ECommerce.Infrastructure.Services;
+
+/// <summary>Reads the single store settings row, cached in memory and refreshed on every update.</summary>
+public sealed class StoreSettingsService : IStoreSettingsService
+{
+    private const string CacheKey = "store-settings";
+    private readonly AppDbContext _db;
+    private readonly IMemoryCache _cache;
+
+    public StoreSettingsService(AppDbContext db, IMemoryCache cache) { _db = db; _cache = cache; }
+
+    public async Task<StoreSettingsDto> GetAsync(CancellationToken ct = default)
+    {
+        if (_cache.TryGetValue(CacheKey, out StoreSettingsDto? cached) && cached != null) return cached;
+        var row = await _db.StoreSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == StoreSettings.SingletonId, ct) ?? new StoreSettings();
+        var dto = Map(row);
+        _cache.Set(CacheKey, dto, TimeSpan.FromMinutes(5));
+        return dto;
+    }
+
+    public async Task<StoreSettingsDto> UpdateAsync(UpdateStoreSettingsRequest r, CancellationToken ct = default)
+    {
+        var row = await _db.StoreSettings.FirstOrDefaultAsync(s => s.Id == StoreSettings.SingletonId, ct);
+        if (row == null) { row = new StoreSettings(); _db.StoreSettings.Add(row); }
+        row.StoreName = r.StoreName.Trim();
+        row.Currency = r.Currency.Trim().ToUpperInvariant();
+        row.Language = r.Language.Trim();
+        row.TaxRate = decimal.Round(r.TaxRate, 4);
+        row.TaxLabel = r.TaxLabel.Trim();
+        row.ShippingFlatRate = decimal.Round(r.ShippingFlatRate, 2);
+        row.FreeShippingThreshold = r.FreeShippingThreshold is null ? null : decimal.Round(r.FreeShippingThreshold.Value, 2);
+        row.LoyaltySpendPerPoint = decimal.Round(r.LoyaltySpendPerPoint, 2);
+        row.LowStockThreshold = r.LowStockThreshold;
+        row.ReceiptFooter = string.IsNullOrWhiteSpace(r.ReceiptFooter) ? null : r.ReceiptFooter.Trim();
+        row.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        var dto = Map(row);
+        _cache.Set(CacheKey, dto, TimeSpan.FromMinutes(5));
+        return dto;
+    }
+
+    private static StoreSettingsDto Map(StoreSettings s) => new()
+    {
+        StoreName = s.StoreName, Currency = s.Currency, Language = s.Language, TaxRate = s.TaxRate, TaxLabel = s.TaxLabel,
+        ShippingFlatRate = s.ShippingFlatRate, FreeShippingThreshold = s.FreeShippingThreshold, LoyaltySpendPerPoint = s.LoyaltySpendPerPoint,
+        LowStockThreshold = s.LowStockThreshold, ReceiptFooter = s.ReceiptFooter, UpdatedAt = s.UpdatedAt
+    };
+}

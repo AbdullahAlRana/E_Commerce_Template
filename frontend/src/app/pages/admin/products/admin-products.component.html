@@ -151,12 +151,12 @@
       <div class="field-row">
         <div class="field" [class.invalid]="submitted() && errors()['price']">
           <label for="p-price">Price</label>
-          <div class="input-affix"><span>$</span><input id="p-price" type="number" min="0" step="0.01" class="input" name="price" [ngModel]="form().price" (ngModelChange)="patch({ price: num($event) })" placeholder="0.00" /></div>
+          <div class="input-affix"><span>{{ currencySymbol() }}</span><input id="p-price" type="number" min="0" step="0.01" class="input" name="price" [ngModel]="form().price" (ngModelChange)="patch({ price: num($event) })" placeholder="0.00" /></div>
           @if (submitted() && errors()['price']) { <span class="field-error">{{ errors()['price'] }}</span> }
         </div>
         <div class="field" [class.invalid]="errors()['discountPrice']">
           <label for="p-sale">Sale price <span class="optional">Optional</span></label>
-          <div class="input-affix"><span>$</span><input id="p-sale" type="number" min="0" step="0.01" class="input" name="discountPrice" [ngModel]="form().discountPrice" (ngModelChange)="patch({ discountPrice: num($event) })" placeholder="—" /></div>
+          <div class="input-affix"><span>{{ currencySymbol() }}</span><input id="p-sale" type="number" min="0" step="0.01" class="input" name="discountPrice" [ngModel]="form().discountPrice" (ngModelChange)="patch({ discountPrice: num($event) })" placeholder="—" /></div>
           @if (errors()['discountPrice']) { <span class="field-error">{{ errors()['discountPrice'] }}</span> }
           @else if (saving$() > 0) { <span class="field-hint success">Customers save {{ saving$() }}%</span> }
         </div>
