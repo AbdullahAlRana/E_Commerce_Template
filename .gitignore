@@ -1,0 +1,9 @@
+# .NET build output
+/backend/**/bin/
+/backend/**/obj/
+/backend/**/TestResults/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
