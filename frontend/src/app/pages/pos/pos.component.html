@@ -1,53 +1,61 @@
 <div class="pos">
   <!-- ============ Top bar ============ -->
   <header class="topbar">
-    <a class="brand" routerLink="/admin" aria-label="Back to admin"><span class="logo">e</span><span>everyday<small>{{ 'pos.title' | t }}</small></span></a>
+    <a class="brand" routerLink="/admin" [attr.aria-label]="'pos.backToStore' | t"><span class="logo"><s-icon name="store" [size]="20" /></span><span>{{ settings().storeName }}<small>{{ 'pos.title' | t }}</small></span></a>
 
-    <div class="stats" aria-label="Today's register summary">
-      <div class="stat"><small>{{ 'pos.today' | t }}</small><b>{{ todayStats().revenue | currency:currencyCode():'symbol':'1.0-0' }}</b></div>
-      <div class="stat"><small>{{ 'pos.sales' | t }}</small><b>{{ todayStats().count }}</b></div>
-      <div class="stat hide-md"><small>{{ 'pos.avgTicket' | t }}</small><b>{{ todayStats().avg | currency:currencyCode() }}</b></div>
-      <div class="stat hide-md"><small>{{ 'pos.cashCard' | t }}</small><b>{{ todayStats().cash | currency:currencyCode():'symbol':'1.0-0' }} · {{ todayStats().card | currency:currencyCode():'symbol':'1.0-0' }}</b></div>
-    </div>
+    <button class="shift-btn" type="button" [class.none]="!shift.current()" (click)="openPanel('shift')" [title]="('pos.shift.title' | t) + ' (F10)'">
+      <s-icon name="drawer" />
+      @if (shift.current(); as s) { <span><b>{{ s.registerName }}</b><small>{{ shiftStats().net | currency:currencyCode() }} · {{ 'pos.nSales' | t:{ n: shiftStats().count } }}</small></span> }
+      @else { <span><b>{{ 'pos.shift.open' | t }}</b><small>{{ 'pos.shift.noneOpen' | t }}</small></span> }
+    </button>
 
     <div class="top-actions">
-      <span class="pill" [class.off]="!online()" aria-live="polite"><i></i>{{ (online() ? 'pos.online' : 'pos.offline') | t }}</span>
-      @if (pendingCount()) { <button class="pill warn" type="button" (click)="historyFilter.set('queued'); openPanel('history')">{{ 'pos.toSync' | t:{ n: pendingCount() } }}</button> }
-      @if (reviewCount()) { <button class="pill bad" type="button" (click)="historyFilter.set('needs-review'); openPanel('history')">{{ 'pos.review' | t:{ n: reviewCount() } }}</button> }
-      <span class="clock hide-sm">{{ now() | date:'EEE d MMM · HH:mm' }}</span>
-      <button class="icon-btn" type="button" [title]="'pos.syncSales' | t" [disabled]="syncing() || !online()" (click)="syncPending()"><span [class.spin]="syncing()">⟳</span></button>
-      <button class="icon-btn" type="button" [title]="'pos.refreshCatalog' | t" (click)="refreshCatalog(true)">⇣</button>
-      <button class="icon-btn" type="button" [title]="('pos.history' | t) + ' (F8)'" (click)="openPanel('history')">☰</button>
-      <button class="icon-btn" type="button" [title]="(dark() ? 'pos.lightMode' : 'pos.darkMode') | t" (click)="dark.set(!dark())">{{ dark() ? '☀' : '☾' }}</button>
-      <button class="icon-btn hide-sm" type="button" [title]="'pos.fullscreen' | t" (click)="toggleFullscreen()">⛶</button>
-      <button class="icon-btn hide-sm" type="button" [title]="('pos.shortcuts' | t) + ' (?)'" (click)="openPanel('shortcuts')">⌨</button>
-      @if (isAdmin()) { <a class="icon-btn" routerLink="/admin/settings" [title]="'pos.settings' | t">⚙</a> }
+      <span class="pill" [class.off]="!online()" role="status"><i></i><span class="hide-sm">{{ (online() ? 'pos.online' : 'pos.offline') | t }}</span></span>
+      @if (pendingCount()) { <button class="pill warn" type="button" [disabled]="syncing()" (click)="syncPending(true)"><s-icon name="refresh" [size]="14" [class.spin]="syncing()" />{{ 'pos.toSync' | t:{ n: pendingCount() } }}</button> }
+      @if (reviewCount()) { <button class="pill bad" type="button" (click)="openPanel('history')"><s-icon name="alert" [size]="14" />{{ 'pos.review' | t:{ n: reviewCount() } }}</button> }
+      <span class="clock hide-md">{{ now() | date:'EEE d MMM · HH:mm' }}</span>
+      <button class="icon-btn" type="button" [title]="('pos.history' | t) + ' (F8)'" [attr.aria-label]="'pos.history' | t" (click)="openPanel('history')"><s-icon name="receipt" [size]="20" /></button>
+      <button class="icon-btn hide-sm" type="button" [title]="'pos.refreshCatalog' | t" [attr.aria-label]="'pos.refreshCatalog' | t" [disabled]="refreshing()" (click)="refreshCatalog(true)"><s-icon name="refresh" [size]="20" [class.spin]="refreshing()" /></button>
+      <details class="menu" #menu (click)="$any($event.target).closest('[data-close]') && menu.removeAttribute('open')" (focusout)="!menu.contains($any($event.relatedTarget)) && menu.removeAttribute('open')">
+        <summary class="cashier" [attr.aria-label]="'pos.menu' | t"><span class="avatar">{{ initials((auth.user()?.firstName ?? '') + ' ' + (auth.user()?.lastName ?? '')) }}</span></summary>
+        <div class="menu-body">
+          <div class="menu-head"><b>{{ auth.user()?.firstName }} {{ auth.user()?.lastName }}</b><small>{{ (auth.isAdmin ? 'pos.roleAdmin' : 'pos.cashier') | t }}</small></div>
+          <button type="button" (click)="dark.set(!dark())"><s-icon [name]="dark() ? 'sun' : 'moon'" />{{ (dark() ? 'pos.lightMode' : 'pos.darkMode') | t }}</button>
+          <button type="button" role="switch" [attr.aria-checked]="autoPrint()" (click)="autoPrint.set(!autoPrint())"><s-icon name="printer" />{{ 'pos.autoPrint' | t }}@if (autoPrint()) { <s-icon class="tick" name="check" [size]="16" /> }</button>
+          <button type="button" role="switch" [attr.aria-checked]="sound()" (click)="sound.set(!sound())"><s-icon name="volume" />{{ 'pos.sound' | t }}@if (sound()) { <s-icon class="tick" name="check" [size]="16" /> }</button>
+          <button type="button" data-close (click)="toggleFullscreen()"><s-icon name="expand" />{{ 'pos.fullscreen' | t }}</button>
+          <button type="button" data-close class="only-sm" [disabled]="refreshing()" (click)="refreshCatalog(true)"><s-icon name="refresh" />{{ 'pos.refreshCatalog' | t }}</button>
+          <button type="button" data-close (click)="openPanel('shortcuts')"><s-icon name="keyboard" />{{ 'pos.shortcuts' | t }}</button>
+          @if (auth.isAdmin) { <a routerLink="/admin/settings"><s-icon name="settings" />{{ 'pos.settings' | t }}</a> }
+          <button type="button" data-close class="danger" (click)="signOut()"><s-icon name="logout" />{{ 'pos.signOut' | t }}</button>
+        </div>
+      </details>
     </div>
   </header>
 
-  @if (!online()) { <div class="offline-bar" role="status">{{ 'pos.offlineBar' | t }}</div> }
+  @if (!online()) { <div class="offline-bar" role="status"><s-icon name="alert" [size]="15" />{{ 'pos.offlineBar' | t }}</div> }
 
-  <div class="layout">
+  <main class="layout">
     <!-- ============ Catalog ============ -->
-    <section class="catalog" aria-label="Products">
+    <section class="catalog" [attr.aria-label]="'pos.products' | t">
       <div class="toolbar">
         <label class="search">
-          <span aria-hidden="true">⌕</span>
-          <input #searchInput type="search" autocomplete="off" [placeholder]="'pos.search' | t" aria-label="Search or scan products"
-                 [ngModel]="search()" (ngModelChange)="setSearch($event)" (keydown.enter)="scan()" />
-          <kbd>F2</kbd>
+          <s-icon name="search" [size]="19" />
+          <input #searchInput type="search" autocomplete="off" spellcheck="false" [placeholder]="'pos.search' | t" [attr.aria-label]="'pos.search' | t"
+                 [ngModel]="search()" (ngModelChange)="setSearch($event)" (keydown.enter)="$any($event).ctrlKey || $any($event).metaKey || scan()" />
+          <kbd class="hide-sm">F2</kbd>
         </label>
-        <select class="select" aria-label="Sort products" [ngModel]="sort()" (ngModelChange)="sort.set($event)">
+        <select class="select" [attr.aria-label]="'pos.sort' | t" [ngModel]="sort()" (ngModelChange)="sort.set($event)">
           <option value="name">{{ 'pos.sortName' | t }}</option><option value="price-asc">{{ 'pos.sortPriceAsc' | t }}</option><option value="price-desc">{{ 'pos.sortPriceDesc' | t }}</option><option value="stock">{{ 'pos.sortStock' | t }}</option>
         </select>
         <label class="toggle"><input type="checkbox" [ngModel]="inStockOnly()" (ngModelChange)="inStockOnly.set($event); page.set(1)" /><span>{{ 'pos.inStock' | t }}</span></label>
-        <div class="seg" role="group" aria-label="View">
-          <button type="button" [class.on]="view() === 'grid'" (click)="view.set('grid')" [title]="'pos.gridView' | t">▦</button>
-          <button type="button" [class.on]="view() === 'list'" (click)="view.set('list')" [title]="'pos.listView' | t">≡</button>
+        <div class="seg hide-sm" role="group">
+          <button type="button" [class.on]="view() === 'grid'" [attr.aria-pressed]="view() === 'grid'" [attr.aria-label]="'pos.gridView' | t" (click)="view.set('grid')"><s-icon name="grid" /></button>
+          <button type="button" [class.on]="view() === 'list'" [attr.aria-pressed]="view() === 'list'" [attr.aria-label]="'pos.listView' | t" (click)="view.set('list')"><s-icon name="list" /></button>
         </div>
       </div>
 
-      <nav class="chips" aria-label="Categories">
+      <nav class="chips" [attr.aria-label]="'nav.categories' | t">
         <button type="button" [class.on]="category() === 'all'" (click)="setCategory('all')">{{ 'pos.all' | t }} <span>{{ products().length }}</span></button>
         @for (c of categories(); track c.name) { <button type="button" [class.on]="category() === c.name" (click)="setCategory(c.name)">{{ c.name }} <span>{{ c.count }}</span></button> }
       </nav>
@@ -56,16 +64,15 @@
         @if (loading()) {
           <div class="grid">@for (i of [1,2,3,4,5,6,7,8]; track i) { <div class="card skeleton"></div> }</div>
         } @else if (!products().length) {
-          <div class="empty"><span>⇣</span><b>{{ 'pos.noCatalog' | t }}</b><small>{{ 'pos.noCatalogHint' | t }}</small><button class="btn" type="button" (click)="refreshCatalog(true)">{{ 'pos.loadCatalog' | t }}</button></div>
+          <div class="empty"><s-icon name="box" [size]="36" /><b>{{ 'pos.noCatalog' | t }}</b><small>{{ 'pos.noCatalogHint' | t }}</small><button class="btn primary" type="button" (click)="refreshCatalog(true)">{{ 'pos.loadCatalog' | t }}</button></div>
         } @else if (!filtered().length) {
-          <div class="empty"><span>⌕</span><b>{{ 'pos.noMatches' | t }}</b><small>{{ 'pos.noMatchesHint' | t }}</small><button class="btn ghost" type="button" (click)="setSearch(''); setCategory('all'); inStockOnly.set(false)">{{ 'pos.resetFilters' | t }}</button></div>
+          <div class="empty"><s-icon name="search" [size]="36" /><b>{{ 'pos.noMatches' | t }}</b><small>{{ 'pos.noMatchesHint' | t }}</small><button class="btn ghost" type="button" (click)="setSearch(''); setCategory('all'); inStockOnly.set(false)">{{ 'pos.resetFilters' | t }}</button></div>
         } @else {
-          <div [class]="view() === 'grid' ? 'grid' : 'list'">
+          <div [class]="view()">
             @for (p of visibleProducts(); track p.id) {
-              <button type="button" class="card" [class.out]="p.stockQuantity < 1" [class.in-cart]="cartQty().has(p.id)" [class.pop]="lastAddedId() === p.id"
-                      [attr.aria-label]="'Add ' + p.name + ', ' + (p.effectivePrice | currency:currencyCode()) + ', ' + p.stockQuantity + ' in stock'" (click)="add(p)">
+              <button type="button" class="card" [class.out]="p.stockQuantity < 1" [class.in-cart]="cartQty().has(p.id)" [class.pop]="lastAddedId() === p.id" [attr.aria-disabled]="p.stockQuantity < 1" (click)="add(p)">
                 <span class="thumb">
-                  @if (p.primaryImageUrl) { <img [src]="p.primaryImageUrl" alt="" loading="lazy" /> } @else { <span class="ph">{{ initials(p.name) }}</span> }
+                  @if (p.primaryImageUrl) { <img [src]="p.primaryImageUrl" alt="" loading="lazy" (error)="$any($event.target).style.visibility = 'hidden'" /> } @else { <span class="ph">{{ initials(p.name) }}</span> }
                   @if (p.discountPrice != null && p.discountPrice < p.price) { <em class="sale-tag">−{{ (1 - p.discountPrice / p.price) * 100 | number:'1.0-0' }}%</em> }
                   @if (cartQty().get(p.id); as q) { <em class="qty-badge">{{ q }}</em> }
                 </span>
@@ -74,7 +81,7 @@
                   <small class="meta">{{ p.sku }}@if (p.brandName) { · {{ p.brandName }} }</small>
                   <span class="row">
                     <span class="price">{{ p.effectivePrice | currency:currencyCode() }}@if (p.discountPrice != null && p.discountPrice < p.price) { <s>{{ p.price | currency:currencyCode() }}</s> }</span>
-                    <span class="stock" [class.low]="p.stockQuantity > 0 && p.stockQuantity <= lowStock()" [class.none]="p.stockQuantity < 1">{{ p.stockQuantity > 0 ? ('pos.left' | t:{ n: p.stockQuantity }) : ('pos.soldOut' | t) }}</span>
+                    <span class="stock" [class.low]="p.stockQuantity > 0 && p.stockQuantity <= settings().lowStockThreshold" [class.none]="p.stockQuantity < 1">{{ p.stockQuantity > 0 ? ('pos.left' | t:{ n: p.stockQuantity }) : ('pos.soldOut' | t) }}</span>
                   </span>
                 </span>
               </button>
@@ -84,244 +91,197 @@
       </div>
 
       @if (pageCount() > 1) {
-        <nav class="pager" aria-label="Pagination">
+        <nav class="pager" [attr.aria-label]="'pos.pages' | t">
           <span>{{ 'pos.of' | t:{ from: (currentPage() - 1) * pageSize + 1, to: currentPage() * pageSize > filtered().length ? filtered().length : currentPage() * pageSize, total: filtered().length } }}</span>
-          <div><button type="button" [disabled]="currentPage() <= 1" (click)="changePage(currentPage() - 1)">‹</button><b>{{ currentPage() }} / {{ pageCount() }}</b><button type="button" [disabled]="currentPage() >= pageCount()" (click)="changePage(currentPage() + 1)">›</button></div>
+          <div><button type="button" [attr.aria-label]="'pos.previous' | t" [disabled]="currentPage() <= 1" (click)="page.set(currentPage() - 1)"><s-icon name="chevronLeft" /></button><b>{{ currentPage() }} / {{ pageCount() }}</b><button type="button" [attr.aria-label]="'pos.next' | t" [disabled]="currentPage() >= pageCount()" (click)="page.set(currentPage() + 1)"><s-icon name="chevronRight" /></button></div>
         </nav>
       }
     </section>
 
     <!-- ============ Ticket ============ -->
-    <aside class="ticket" aria-label="Current ticket">
+    @if (itemCount()) {
+      <button class="ticket-bar" type="button" (click)="ticketEl.scrollIntoView({ behavior: 'smooth' })"><span class="count">{{ itemCount() }}</span><span>{{ 'pos.currentTicket' | t }}</span><b>{{ total() | currency:currencyCode() }}</b></button>
+    }
+    <aside #ticketEl class="ticket" [attr.aria-label]="'pos.currentTicket' | t">
       <div class="ticket-head">
-        <div><small>{{ 'pos.currentTicket' | t }}</small><h2>{{ itemCount() === 1 ? ('pos.item' | t) : ('pos.items' | t:{ n: itemCount() }) }}</h2></div>
+        <h2>{{ 'pos.currentTicket' | t }} @if (itemCount()) { <span class="count">{{ itemCount() }}</span> }</h2>
         <div class="head-actions">
-          <button class="chip-btn" type="button" (click)="openPanel('held')" [title]="('pos.heldTickets' | t) + ' (F6)'">⏸ {{ 'pos.held' | t }} @if (held().length) { <span class="count">{{ held().length }}</span> }</button>
-          <button class="chip-btn danger" type="button" [disabled]="!cart().length" (click)="voidTicket()">{{ 'pos.void' | t }}</button>
+          <button class="chip-btn" type="button" (click)="openPanel('held')" [title]="('pos.heldTickets' | t) + ' (F6)'"><s-icon name="pause" [size]="14" />{{ 'pos.held' | t }} @if (held().length) { <span class="count">{{ held().length }}</span> }</button>
+          <button class="chip-btn danger" type="button" [disabled]="!cart().length" [attr.aria-label]="'pos.void' | t" [title]="'pos.void' | t" (click)="voidTicket()"><s-icon name="trash" [size]="15" /></button>
         </div>
       </div>
 
       <button class="customer" type="button" (click)="openPanel('customer')" [title]="('pos.customerRewards' | t) + ' (F7)'">
-        @if (customerName() || customerPhone() || customerEmail()) {
+        @if (hasCustomer()) {
           <span class="avatar">{{ initials(customerName() || customerEmail() || '#') }}</span>
           <span><b>{{ customerName() || customerEmail() || customerPhone() }}</b>
             <small>@if (membership()?.found) { {{ 'pos.points' | t:{ n: membership()?.points ?? 0 } }} } @else if (membershipChecked()) { {{ 'pos.newMember' | t }} } @else { {{ 'pos.checkRewards' | t }} }</small></span>
         } @else {
-          <span class="avatar ghost">＋</span><span><b>{{ 'pos.walkIn' | t }}</b><small>{{ 'pos.addCustomer' | t }}</small></span>
+          <span class="avatar ghost"><s-icon name="user" /></span><span><b>{{ 'pos.walkIn' | t }}</b><small>{{ 'pos.addCustomer' | t }}</small></span>
         }
-        <span class="chev">›</span>
+        <s-icon class="chev" name="chevronRight" [size]="16" />
       </button>
 
-      <div class="lines" aria-live="polite">
+      <div class="lines">
         @for (l of lines(); track l.productId) {
           <article class="line" [class.flash]="lastAddedId() === l.productId">
-            <span class="lthumb">@if (l.product.primaryImageUrl) { <img [src]="l.product.primaryImageUrl" alt="" /> } @else { {{ initials(l.product.name) }} }</span>
             <div class="linfo">
               <b>{{ l.product.name }}</b>
-              <small>{{ 'pos.each' | t:{ price: (l.unitPrice | currency:currencyCode()) ?? '' } }} @if (l.savings) { <em>{{ 'pos.save' | t:{ amount: (l.savings | currency:currencyCode()) ?? '' } }}</em> }</small>
-              <div class="stepper">
-                <button type="button" [attr.aria-label]="'Decrease ' + l.product.name" (click)="changeQuantity(l.productId, -1)">−</button>
-                <input type="number" min="1" [max]="l.product.stockQuantity" [ngModel]="l.quantity" (change)="setQuantity(l.productId, $any($event.target).value)" [attr.aria-label]="'Quantity of ' + l.product.name" />
-                <button type="button" [attr.aria-label]="'Increase ' + l.product.name" [disabled]="l.quantity >= l.product.stockQuantity" (click)="changeQuantity(l.productId, 1)">+</button>
+              <small>{{ 'pos.each' | t:{ price: (l.unitPrice | currency:currencyCode()) ?? '' } }}</small>
+              <div class="line-tools">
+                <div class="stepper">
+                  <button type="button" [attr.aria-label]="('pos.less' | t) + ' ' + l.product.name" (click)="setQuantity(l.productId, l.quantity - 1)">−</button>
+                  <input type="number" min="1" [max]="l.product.stockQuantity" [ngModel]="l.quantity" (change)="commitQuantity(l.productId, $any($event.target))" [attr.aria-label]="('pos.quantity' | t) + ' ' + l.product.name" />
+                  <button type="button" [attr.aria-label]="('pos.more' | t) + ' ' + l.product.name" [disabled]="l.quantity >= l.product.stockQuantity" (click)="setQuantity(l.productId, l.quantity + 1)">+</button>
+                </div>
+                @if (maxDiscount() > 0) { <button type="button" class="link" [class.on]="l.discount" [attr.aria-expanded]="editing() === l.productId" (click)="editing.set(editing() === l.productId ? null : l.productId)"><s-icon name="tag" [size]="13" />{{ l.discount ? '−' + (l.discount | currency:currencyCode()) : ('pos.discount' | t) }}</button> }
               </div>
+              @if (editing() === l.productId) {
+                <div class="discount">
+                  <div class="seg small"><button type="button" [class.on]="l.discountMode !== 'amount'" (click)="setLineDiscount(l.productId, 'percent', l.discountValue)">%</button><button type="button" [class.on]="l.discountMode === 'amount'" (click)="setLineDiscount(l.productId, 'amount', l.discountValue)">{{ currencyCode() }}</button></div>
+                  <input type="number" min="0" step="0.01" inputmode="decimal" [attr.aria-label]="'pos.discount' | t" [ngModel]="l.discountValue || null" (ngModelChange)="setLineDiscount(l.productId, l.discountMode ?? 'percent', $event)" (keydown.enter)="editing.set(null)" />
+                  <button type="button" class="mini" (click)="editing.set(null)">{{ 'pos.done' | t }}</button>
+                </div>
+              }
             </div>
             <div class="lright">
-              <b>{{ l.lineTotal | currency:currencyCode() }}</b>
-              <button type="button" class="x" [attr.aria-label]="'Remove ' + l.product.name" (click)="remove(l.productId)">✕</button>
+              <b>{{ l.lineTotal | currency:currencyCode() }}</b>@if (l.discount) { <s>{{ l.gross | currency:currencyCode() }}</s> }
+              <button type="button" class="x" [attr.aria-label]="('pos.remove' | t) + ' ' + l.product.name" (click)="remove(l.productId)"><s-icon name="close" [size]="14" /></button>
             </div>
           </article>
         } @empty {
-          <div class="empty small"><span>🛒</span><b>{{ 'pos.emptyTicket' | t }}</b><small>{{ 'pos.emptyTicketHint' | t }}</small></div>
+          <div class="empty small"><s-icon name="cart" [size]="34" /><b>{{ 'pos.emptyTicket' | t }}</b><small>{{ 'pos.emptyTicketHint' | t }}</small></div>
         }
       </div>
 
       <div class="summary">
-        @if (isAdmin() && itemCount()) {
-          <div class="discount">
-            <div class="seg small"><button type="button" [class.on]="discountMode() === 'amount'" (click)="setDiscount('amount', discountValue())">{{ currencyCode() }}</button><button type="button" [class.on]="discountMode() === 'percent'" (click)="setDiscount('percent', discountValue())">%</button></div>
-            <input type="number" min="0" step="0.01" [placeholder]="'pos.discount' | t" aria-label="Discount value" [ngModel]="discountValue() || null" (ngModelChange)="setDiscount(discountMode(), $event)" />
-            @for (pct of [5, 10, 15]; track pct) { <button type="button" class="mini" (click)="setDiscount('percent', pct)">{{ pct }}%</button> }
-            @if (discountValue()) { <button type="button" class="mini" (click)="setDiscount('amount', 0)">✕</button> }
-          </div>
+        @if (itemCount()) {
+          @if (maxDiscount() > 0) {
+            <div class="discount">
+              <div class="seg small"><button type="button" [class.on]="discountMode() === 'percent'" (click)="setDiscount('percent', discountValue())">%</button><button type="button" [class.on]="discountMode() === 'amount'" (click)="setDiscount('amount', discountValue())">{{ currencyCode() }}</button></div>
+              <input type="number" min="0" step="0.01" inputmode="decimal" [placeholder]="'pos.ticketDiscount' | t" [attr.aria-label]="'pos.ticketDiscount' | t" [ngModel]="discountValue() || null" (ngModelChange)="setDiscount(discountMode(), $event)" />
+              @for (pct of [5, 10]; track pct) { @if (pct <= maxDiscount()) { <button type="button" class="mini" (click)="setDiscount('percent', pct)">{{ pct }}%</button> } }
+            </div>
+            @if (overDiscount()) { <p class="fine bad" role="alert">{{ 'pos.toast.discountLimit' | t:{ n: maxDiscount() } }}</p> }
+          }
+          @if (redeemable().amount > 0) {
+            <button type="button" class="redeem" role="switch" [attr.aria-checked]="redeem()" [class.on]="redeem()" (click)="redeem.set(!redeem())"><s-icon name="gift" [size]="16" /><span>{{ 'pos.redeem' | t:{ n: redeemable().points, amount: (redeemable().amount | currency:currencyCode()) ?? '' } }}</span>@if (redeem()) { <s-icon name="check" [size]="16" /> }</button>
+          }
+          <label class="note-row"><s-icon name="note" [size]="15" /><input type="text" maxlength="500" [placeholder]="'pos.noteOptional' | t" [attr.aria-label]="'pos.noteOptional' | t" [ngModel]="note()" (ngModelChange)="note.set($event)" /></label>
         }
         <dl>
           <div><dt>{{ 'pos.subtotal' | t }}</dt><dd>{{ subtotal() | currency:currencyCode() }}</dd></div>
-          @if (itemSavings()) { <div class="muted"><dt>{{ 'pos.itemSavings' | t }}</dt><dd>{{ itemSavings() | currency:currencyCode() }}</dd></div> }
           @if (discount()) { <div class="good"><dt>{{ 'pos.discount' | t }} @if (discountMode() === 'percent') { ({{ discountValue() }}%) }</dt><dd>−{{ discount() | currency:currencyCode() }}</dd></div> }
-          <div><dt>{{ taxLabel() }} ({{ taxRate() * 100 | number:'1.0-2' }}%)</dt><dd>{{ tax() | currency:currencyCode() }}</dd></div>
+          @if (redeemed().amount) { <div class="good"><dt>{{ 'pos.pointsUsed' | t:{ n: redeemed().points } }}</dt><dd>−{{ redeemed().amount | currency:currencyCode() }}</dd></div> }
+          <div><dt>{{ settings().taxLabel }} ({{ taxRate() * 100 | number:'1.0-2' }}%)</dt><dd>{{ tax() | currency:currencyCode() }}</dd></div>
           <div class="grand"><dt>{{ 'pos.total' | t }}</dt><dd>{{ total() | currency:currencyCode() }}</dd></div>
         </dl>
         <div class="cta">
-          <button class="btn ghost" type="button" [disabled]="!cart().length" (click)="holdTicket()" [title]="('pos.hold' | t) + ' (F4)'">{{ 'pos.hold' | t }}</button>
-          <button class="btn primary big" type="button" [disabled]="!itemCount()" (click)="openPayment()">{{ 'pos.charge' | t:{ amount: (total() | currency:currencyCode()) ?? '' } }} <kbd>F9</kbd></button>
+          <button class="btn ghost tall" type="button" [disabled]="!cart().length" (click)="holdTicket()" [title]="('pos.hold' | t) + ' (F4)'"><s-icon name="pause" />{{ 'pos.hold' | t }}</button>
+          @if (shift.current()) { <button class="btn primary big" type="button" [disabled]="!itemCount() || overDiscount()" (click)="openPayment()">{{ 'pos.charge' | t:{ amount: (total() | currency:currencyCode()) ?? '' } }} <kbd>F9</kbd></button> }
+          @else { <button class="btn primary big" type="button" (click)="openPanel('shift')"><s-icon name="drawer" />{{ 'pos.shift.open' | t }}</button> }
         </div>
       </div>
     </aside>
-  </div>
+  </main>
 
   <!-- ============ Overlays ============ -->
-  @if (panel() !== 'none') {
-    <div class="scrim" (click)="closePanel()"></div>
-
-    @switch (panel()) {
-      @case ('payment') {
-        <div class="modal pay" role="dialog" aria-modal="true" aria-labelledby="pay-title">
-          <header><h3 id="pay-title">{{ 'pos.takePayment' | t }}</h3><button class="x" type="button" (click)="closePanel()">✕</button></header>
-          <div class="due"><small>{{ 'pos.amountDue' | t }}</small><strong>{{ total() | currency:currencyCode() }}</strong><span>{{ 'pos.items' | t:{ n: itemCount() } }} @if (customerName()) { · {{ customerName() }} }</span></div>
-          <div class="methods">
-            <button type="button" [class.on]="paymentMethod() === 'cash'" (click)="paymentMethod.set('cash'); cardConfirmed.set(false)"><span>💵</span>{{ 'pos.cash' | t }}</button>
-            <button type="button" [class.on]="paymentMethod() === 'card'" (click)="paymentMethod.set('card'); tendered.set(null)"><span>💳</span>{{ 'pos.cardTerminal' | t }}</button>
-          </div>
-
-          @if (paymentMethod() === 'cash') {
-            <label class="tender"><small>{{ 'pos.cashReceived' | t }}</small>
-              <input #tenderInput type="number" min="0" step="0.01" inputmode="decimal" [placeholder]="'pos.exactAmount' | t" [ngModel]="tendered()" (ngModelChange)="tendered.set($event === '' || $event == null ? null : +$event)" (keydown.enter)="completeSale()" />
-            </label>
-            <div class="quick">
-              <button type="button" (click)="tendered.set(total())">{{ 'pos.exact' | t }}</button>
-              @for (v of quickCash(); track v) { <button type="button" (click)="tendered.set(v)">{{ v | currency:currencyCode():'symbol':'1.0-0' }}</button> }
-            </div>
-            <div class="keypad">
-              @for (k of ['1','2','3','4','5','6','7','8','9','.','0','⌫']; track k) { <button type="button" (click)="keypad(k)">{{ k }}</button> }
-            </div>
-            <div class="change" [class.short]="tenderShort()">
-              @if (tenderShort()) { <span>{{ 'pos.shortBy' | t }}</span><b>{{ total() - (tendered() ?? 0) | currency:currencyCode() }}</b> }
-              @else { <span>{{ 'pos.changeDue' | t }}</span><b>{{ change() | currency:currencyCode() }}</b> }
-            </div>
-          } @else {
-            <div class="terminal">
-              <div class="terminal-art">💳<span>{{ 'pos.presentCard' | t:{ amount: (total() | currency:currencyCode()) ?? '' } }}</span></div>
-              <label class="confirm"><input type="checkbox" [ngModel]="cardConfirmed()" (ngModelChange)="cardConfirmed.set($event)" /> {{ 'pos.terminalApproved' | t }}</label>
-              <p class="fine">{{ 'pos.noCardNumbers' | t }}</p>
-            </div>
-          }
-
-          <button class="btn primary big full" type="button" [disabled]="!canCharge()" (click)="completeSale()">
-            {{ (saving() ? 'pos.saving' : online() ? 'pos.completeSale' : 'pos.recordOffline') | t }} <kbd>F9</kbd>
-          </button>
-        </div>
-      }
-
-      @case ('receipt') {
-        @if (lastSale(); as s) {
-          <div class="modal receipt" role="dialog" aria-modal="true" aria-labelledby="done-title">
-            <div class="check">✓</div>
-            <h3 id="done-title">{{ 'pos.saleComplete' | t }}</h3>
-            <p class="sub">{{ s.orderNumber || ('pos.offlineReceipt' | t:{ id: s.transactionId.slice(0, 8).toUpperCase() }) }} · {{ (s.state === 'synced' ? 'pos.synced' : s.state === 'queued' ? 'pos.waitingSync' : 'pos.needsReview') | t }}</p>
-            @if (lastChange()) { <div class="change-big"><small>{{ 'pos.changeDue' | t }}</small><strong>{{ lastChange() | currency:currencyCode() }}</strong></div> }
-            <dl class="mini-receipt">
-              <div><dt>{{ 'pos.totalPaid' | t }}</dt><dd>{{ s.total | currency:currencyCode() }}</dd></div>
-              <div><dt>{{ 'pos.method' | t }}</dt><dd>{{ (s.paymentMethod === 'cash' ? 'pos.cash' : 'pos.card') | t }}</dd></div>
-              <div><dt>{{ 'pos.itemsLabel' | t }}</dt><dd>{{ saleItemCount(s) }}</dd></div>
-              @if (s.loyaltyPointsEarned) { <div class="good"><dt>{{ 'pos.pointsEarned' | t }}</dt><dd>+{{ s.loyaltyPointsEarned }}</dd></div> }
-            </dl>
-            <div class="cta">
-              <button class="btn ghost" type="button" (click)="printSale(s, lastChange())">🖨 {{ 'pos.printReceipt' | t }}</button>
-              <button class="btn primary" type="button" (click)="closePanel()">{{ 'pos.newSale' | t }}</button>
-            </div>
-          </div>
-        }
-      }
-
-      @case ('customer') {
-        <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="cust-title">
-          <header><h3 id="cust-title">{{ 'pos.customerRewards' | t }}</h3><button class="x" type="button" (click)="closePanel()">✕</button></header>
-          <div class="drawer-body">
-            <label class="field">{{ 'pos.name' | t }}<input type="text" autocomplete="off" maxlength="160" [placeholder]="'pos.walkIn' | t" [ngModel]="customerName()" (ngModelChange)="customerName.set($event); customerDetailsChanged()" /></label>
-            <label class="field">{{ 'pos.phone' | t }}<input type="tel" inputmode="tel" maxlength="40" placeholder="+1 555 123 4567" [ngModel]="customerPhone()" (ngModelChange)="customerPhone.set($event); customerDetailsChanged()" (keydown.enter)="lookupMembership()" /></label>
-            <label class="field">{{ 'pos.email' | t }}<input type="email" maxlength="256" placeholder="name@example.com" [ngModel]="customerEmail()" (ngModelChange)="customerEmail.set($event); customerDetailsChanged()" (keydown.enter)="lookupMembership()" /></label>
-            <button class="btn primary full" type="button" [disabled]="membershipLoading() || (!customerPhone().trim() && !customerEmail().trim())" (click)="lookupMembership()">{{ (membershipLoading() ? 'pos.checking' : 'pos.checkMembership') | t }}</button>
-
-            @if (membershipChecked() && membership()?.found) {
-              <div class="member-card" [class.stale]="membership()?.stale">
-                <span class="star">★</span>
-                <div><small>{{ 'pos.loyaltyMember' | t }}</small><b>{{ membership()?.name || customerName() || ('pos.member' | t) }}</b></div>
-                <div class="pts"><strong>{{ membership()?.points }}</strong><small>{{ 'pos.pointsWord' | t }}</small></div>
-                <div class="progress"><i [style.width.%]="100 - ((membership()?.spendToNextPoint ?? 0) / loyaltySpend()) * 100"></i></div>
-                <small class="note">{{ 'pos.toNextPoint' | t:{ amount: (membership()?.spendToNextPoint | currency:currencyCode()) ?? '' } }} @if (membership()?.stale) { · {{ 'pos.offlineCopy' | t }} }</small>
-              </div>
-            } @else if (membershipChecked()) {
-              <div class="member-card new"><span class="star">＋</span><div><small>{{ 'pos.noMembership' | t }}</small><b>{{ 'pos.createdWithSale' | t }}</b></div></div>
-            }
-            <p class="fine">{{ 'pos.earnRule' | t:{ amount: (loyaltySpend() | currency:currencyCode():'symbol':'1.0-2') ?? '' } }}</p>
-          </div>
-          <footer><button class="btn ghost" type="button" (click)="clearCustomer()">{{ 'pos.clear' | t }}</button><button class="btn primary" type="button" (click)="closePanel()">{{ 'pos.done' | t }}</button></footer>
-        </aside>
-      }
-
-      @case ('held') {
-        <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="held-title">
-          <header><h3 id="held-title">{{ 'pos.heldTickets' | t }}</h3><button class="x" type="button" (click)="closePanel()">✕</button></header>
-          <div class="drawer-body">
-            <button class="btn ghost full" type="button" [disabled]="!cart().length" (click)="holdTicket()">⏸ {{ 'pos.holdCurrent' | t }} <kbd>F4</kbd></button>
-            @for (t of held(); track t.id) {
-              <article class="held">
-                <div><b>{{ t.label }}</b><small>{{ 'pos.items' | t:{ n: heldCount(t) } }} · {{ t.heldAt | date:'shortTime' }}</small></div>
-                <strong>{{ heldTotal(t) | currency:currencyCode() }}</strong>
-                <div class="held-actions"><button class="btn primary sm" type="button" (click)="recallTicket(t)">{{ 'pos.recall' | t }}</button><button class="btn ghost sm" type="button" (click)="discardHeld(t)">{{ 'pos.discard' | t }}</button></div>
-              </article>
-            } @empty { <div class="empty small"><span>⏸</span><b>{{ 'pos.noHeld' | t }}</b><small>{{ 'pos.noHeldHint' | t }}</small></div> }
-          </div>
-        </aside>
-      }
-
-      @case ('history') {
-        <aside class="drawer wide" role="dialog" aria-modal="true" aria-labelledby="hist-title">
-          <header><h3 id="hist-title">{{ 'pos.salesOnRegister' | t }}</h3><button class="x" type="button" (click)="closePanel()">✕</button></header>
-          <div class="drawer-body">
-            <div class="kpis">
-              <div><small>{{ 'pos.today' | t }}</small><b>{{ todayStats().revenue | currency:currencyCode() }}</b></div>
-              <div><small>{{ 'pos.transactions' | t }}</small><b>{{ todayStats().count }}</b></div>
-              <div><small>{{ 'pos.cash' | t }}</small><b>{{ todayStats().cash | currency:currencyCode() }}</b></div>
-              <div><small>{{ 'pos.card' | t }}</small><b>{{ todayStats().card | currency:currencyCode() }}</b></div>
-            </div>
-            <div class="hist-tools">
-              <input class="input" type="search" [placeholder]="'pos.searchHistory' | t" [ngModel]="historyQuery()" (ngModelChange)="historyQuery.set($event)" />
-              <div class="seg small">
-                @for (f of [['all','pos.all'],['queued','pos.waiting'],['synced','pos.synced'],['needs-review','pos.reviewShort']]; track f[0]) {
-                  <button type="button" [class.on]="historyFilter() === f[0]" (click)="historyFilter.set($any(f[0]))">{{ f[1] | t }}</button>
-                }
-              </div>
-              <button class="btn ghost sm" type="button" [disabled]="syncing() || !online() || !pendingCount()" (click)="syncPending()">{{ (syncing() ? 'pos.syncing' : 'pos.syncNow') | t }}</button>
-            </div>
-            @for (s of historyList(); track s.transactionId) {
-              <article class="hist">
-                <span class="hist-ic" [class]="s.state">{{ s.paymentMethod === 'cash' ? '💵' : '💳' }}</span>
-                <div class="hist-info">
-                  <b>{{ s.orderNumber || ('pos.offlineReceipt' | t:{ id: s.transactionId.slice(0, 8).toUpperCase() }) }}</b>
-                  <small>{{ s.recordedAt | date:'MMM d, HH:mm' }} · {{ 'pos.items' | t:{ n: saleItemCount(s) } }} @if (s.customerName) { · {{ s.customerName }} }</small>
-                  @if (s.loyaltyPointsEarned) { <small class="good">+{{ s.loyaltyPointsEarned }} pts</small> }
-                  @if (s.error) { <small class="bad">{{ s.error }}</small> }
-                </div>
-                <strong>{{ s.total | currency:currencyCode() }}</strong>
-                <span class="state" [class]="s.state">{{ (s.state === 'synced' ? 'pos.synced' : s.state === 'queued' ? 'pos.waiting' : 'pos.reviewShort') | t }}</span>
-                <button class="icon-btn" type="button" [title]="'pos.printReceipt' | t" (click)="printSale(s)">🖨</button>
-              </article>
-            } @empty { <div class="empty small"><span>☰</span><b>{{ 'pos.noSales' | t }}</b><small>{{ 'pos.noSalesHint' | t }}</small></div> }
-          </div>
-        </aside>
-      }
-
-      @case ('shortcuts') {
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="kb-title">
-          <header><h3 id="kb-title">{{ 'pos.shortcuts' | t }}</h3><button class="x" type="button" (click)="closePanel()">✕</button></header>
-          <dl class="keys">
-            <div><dt><kbd>F2</kbd> / <kbd>/</kbd></dt><dd>{{ 'pos.kb.search' | t }}</dd></div>
-            <div><dt><kbd>Enter</kbd></dt><dd>{{ 'pos.kb.enter' | t }}</dd></div>
-            <div><dt><kbd>F4</kbd></dt><dd>{{ 'pos.kb.hold' | t }}</dd></div>
-            <div><dt><kbd>F6</kbd></dt><dd>{{ 'pos.kb.held' | t }}</dd></div>
-            <div><dt><kbd>F7</kbd></dt><dd>{{ 'pos.kb.customer' | t }}</dd></div>
-            <div><dt><kbd>F8</kbd></dt><dd>{{ 'pos.kb.history' | t }}</dd></div>
-            <div><dt><kbd>F9</kbd> / <kbd>Ctrl</kbd>+<kbd>Enter</kbd></dt><dd>{{ 'pos.kb.charge' | t }}</dd></div>
-            <div><dt><kbd>Esc</kbd></dt><dd>{{ 'pos.kb.esc' | t }}</dd></div>
+  @if (panel() !== 'none') { <div class="scrim" (click)="panel() !== 'payment' && dismiss()"></div> }
+  @switch (panel()) {
+    @case ('payment') { <pos-payment [total]="total()" [currency]="currencyCode()" [online]="online()" [saving]="saving()" (complete)="completeSale($event)" (cancelled)="leavePayment($event)" /> }
+    @case ('shift') { <pos-shift-panel [currency]="currencyCode()" [online]="online()" [pending]="pendingCount()" (closed)="leaveShift()" (notify)="toast($event.kind, $event.text)" /> }
+    @case ('history') {
+      <pos-sales-panel [currency]="currencyCode()" [online]="online()" [syncing]="syncing()" [local]="sales()" [isAdmin]="auth.isAdmin" [canRefund]="canRefund()" [startOn]="reviewCount() ? 'device' : 'store'"
+        (closed)="dismiss()" (sync)="syncPending(true)" (retry)="retrySale($event)" (refunded)="afterRefund()" (notify)="toast($event.kind, $event.text)" />
+    }
+    @case ('receipt') {
+      @if (lastSale(); as s) {
+        <div class="modal receipt" posDialog aria-labelledby="done-title">
+          <div class="check"><s-icon name="check" [size]="34" [stroke]="3" /></div>
+          <h3 id="done-title">{{ 'pos.saleComplete' | t }}</h3>
+          <p class="sub">{{ s.orderNumber || ('pos.offlineReceipt' | t:{ id: s.transactionId.slice(0, 8).toUpperCase() }) }} · {{ (s.state === 'synced' ? 'pos.synced' : s.state === 'queued' ? 'pos.waitingSync' : 'pos.needsReview') | t }}</p>
+          @if (s.error) { <div class="notice bad">{{ s.error }}</div> }
+          @if (changeFor(s); as change) { <div class="change-big"><small>{{ 'pos.changeDue' | t }}</small><strong>{{ change | currency:currencyCode() }}</strong></div> }
+          <dl class="sheet">
+            <div><dt>{{ 'pos.totalPaid' | t }}</dt><dd>{{ s.total | currency:currencyCode() }}</dd></div>
+            @for (p of s.payments; track $index) { <div><dt>{{ (p.method === 5 ? 'pos.cash' : 'pos.card') | t }}</dt><dd>{{ p.amount | currency:currencyCode() }}</dd></div> }
+            @if (s.loyaltyPointsEarned) { <div class="good"><dt>{{ 'pos.pointsEarned' | t }}</dt><dd>+{{ s.loyaltyPointsEarned }}</dd></div> }
           </dl>
+          <div class="cta">
+            <button class="btn ghost tall" type="button" (click)="printer.local(s)"><s-icon name="printer" />{{ 'pos.printReceipt' | t }}</button>
+            <button data-autofocus class="btn primary big" type="button" (click)="dismiss()">{{ 'pos.newSale' | t }}</button>
+          </div>
         </div>
       }
     }
+    @case ('customer') {
+      <aside class="drawer" posDialog aria-labelledby="cust-title">
+        <header><h3 id="cust-title">{{ 'pos.customerRewards' | t }}</h3><button class="x" type="button" [attr.aria-label]="'pos.close' | t" (click)="dismiss()"><s-icon name="close" [size]="16" /></button></header>
+        <div class="drawer-body">
+          <label class="field">{{ 'pos.phone' | t }}<input data-autofocus type="tel" inputmode="tel" maxlength="40" autocomplete="off" [ngModel]="customerPhone()" (ngModelChange)="customerPhone.set($event); customerDetailsChanged()" (keydown.enter)="lookupMembership()" /></label>
+          <label class="field">{{ 'pos.email' | t }}<input type="email" maxlength="256" autocomplete="off" placeholder="name@example.com" [ngModel]="customerEmail()" (ngModelChange)="customerEmail.set($event); customerDetailsChanged()" (keydown.enter)="lookupMembership()" /></label>
+          <button class="btn primary full" type="button" [disabled]="membershipLoading() || (!customerPhone().trim() && !customerEmail().trim())" (click)="lookupMembership()">{{ (membershipLoading() ? 'pos.checking' : 'pos.checkMembership') | t }}</button>
+          <label class="field">{{ 'pos.name' | t }}<input type="text" autocomplete="off" maxlength="160" [ngModel]="customerName()" (ngModelChange)="customerName.set($event)" /></label>
+          @if (membership()?.found) {
+            <div class="member-card" [class.stale]="membership()?.stale">
+              <span class="star"><s-icon name="star" [size]="20" /></span>
+              <div><small>{{ 'pos.loyaltyMember' | t }}</small><b>{{ membership()?.name || customerName() || ('pos.member' | t) }}</b></div>
+              <div class="pts"><strong>{{ membership()?.points }}</strong><small>{{ 'pos.pointsWord' | t }}</small></div>
+              <div class="progress"><i [style.width.%]="100 - ((membership()?.spendToNextPoint ?? 0) / settings().loyaltySpendPerPoint) * 100"></i></div>
+              <small class="note">{{ 'pos.toNextPoint' | t:{ amount: (membership()?.spendToNextPoint | currency:currencyCode()) ?? '' } }} @if (membership()?.stale) { · {{ 'pos.offlineCopy' | t }} }</small>
+            </div>
+          } @else if (membershipChecked()) {
+            <div class="member-card new"><span class="star"><s-icon name="plus" /></span><div><small>{{ 'pos.noMembership' | t }}</small><b>{{ 'pos.createdWithSale' | t }}</b></div></div>
+          }
+          <p class="fine">{{ 'pos.earnRule' | t:{ amount: (settings().loyaltySpendPerPoint | currency:currencyCode():'symbol':'1.0-2') ?? '' } }}</p>
+        </div>
+        <footer><button class="btn ghost" type="button" (click)="clearCustomer()">{{ 'pos.clear' | t }}</button><button class="btn primary" type="button" (click)="dismiss()">{{ 'pos.done' | t }}</button></footer>
+      </aside>
+    }
+    @case ('held') {
+      <aside class="drawer" posDialog aria-labelledby="held-title">
+        <header><h3 id="held-title">{{ 'pos.heldTickets' | t }}</h3><button class="x" type="button" [attr.aria-label]="'pos.close' | t" (click)="dismiss()"><s-icon name="close" [size]="16" /></button></header>
+        <div class="drawer-body">
+          <button class="btn ghost full" type="button" [disabled]="!cart().length" (click)="holdTicket()"><s-icon name="pause" />{{ 'pos.holdCurrent' | t }} <kbd>F4</kbd></button>
+          @for (t of held(); track t.id) {
+            <article class="held">
+              <div><b>{{ t.label }}</b><small>{{ heldCount(t) === 1 ? ('pos.item' | t) : ('pos.items' | t:{ n: heldCount(t) }) }} · {{ t.heldAt | date:'shortTime' }}</small></div>
+              <strong>{{ heldTotal(t) | currency:currencyCode() }}</strong>
+              <div class="held-actions"><button class="btn primary sm" type="button" (click)="recallTicket(t)">{{ 'pos.recall' | t }}</button><button class="btn ghost sm" type="button" (click)="discardHeld(t)">{{ 'pos.discard' | t }}</button></div>
+            </article>
+          } @empty { <div class="empty small"><s-icon name="pause" [size]="30" /><b>{{ 'pos.noHeld' | t }}</b><small>{{ 'pos.noHeldHint' | t }}</small></div> }
+        </div>
+      </aside>
+    }
+    @case ('shortcuts') {
+      <div class="modal" posDialog aria-labelledby="kb-title">
+        <header><h3 id="kb-title">{{ 'pos.shortcuts' | t }}</h3><button class="x" type="button" [attr.aria-label]="'pos.close' | t" (click)="dismiss()"><s-icon name="close" [size]="16" /></button></header>
+        <dl class="keys">
+          <div><dt><kbd>F2</kbd> <kbd>/</kbd></dt><dd>{{ 'pos.kb.search' | t }}</dd></div>
+          <div><dt><kbd>Enter</kbd></dt><dd>{{ 'pos.kb.enter' | t }}</dd></div>
+          <div><dt><kbd>3*CODE</kbd></dt><dd>{{ 'pos.kb.multi' | t }}</dd></div>
+          <div><dt><kbd>F4</kbd></dt><dd>{{ 'pos.kb.hold' | t }}</dd></div>
+          <div><dt><kbd>F6</kbd></dt><dd>{{ 'pos.kb.held' | t }}</dd></div>
+          <div><dt><kbd>F7</kbd></dt><dd>{{ 'pos.kb.customer' | t }}</dd></div>
+          <div><dt><kbd>F8</kbd></dt><dd>{{ 'pos.kb.history' | t }}</dd></div>
+          <div><dt><kbd>F9</kbd> <kbd>Ctrl+Enter</kbd></dt><dd>{{ 'pos.kb.charge' | t }}</dd></div>
+          <div><dt><kbd>F10</kbd></dt><dd>{{ 'pos.shift.title' | t }}</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>{{ 'pos.kb.esc' | t }}</dd></div>
+        </dl>
+      </div>
+    }
+  }
+
+  @if (question(); as q) {
+    <div class="scrim top" (click)="question.set(null)"></div>
+    <div class="modal top" posDialog role="alertdialog" aria-labelledby="q-title">
+      <h3 id="q-title">{{ q.title }}</h3><p class="lead">{{ q.text }}</p>
+      <div class="cta end"><button data-autofocus class="btn ghost" type="button" (click)="question.set(null)">{{ 'pos.cancel' | t }}</button><button class="btn danger" type="button" (click)="answer(q)">{{ q.confirm }}</button></div>
+    </div>
   }
 
   <!-- ============ Toasts ============ -->
   <div class="toasts" aria-live="polite">
-    @for (t of toasts(); track t.id) { <div class="toast" [class]="t.kind" (click)="dismissToast(t.id)">{{ t.text }}</div> }
+    @for (t of toasts(); track t.id) { <div class="toast" [class]="t.kind"><span>{{ t.text }}</span>@if (t.undo) { <button type="button" (click)="t.undo!(); dismissToast(t.id)">{{ 'pos.undo' | t }}</button> }<button type="button" class="dismiss" [attr.aria-label]="'pos.close' | t" (click)="dismissToast(t.id)"><s-icon name="close" [size]="13" /></button></div> }
   </div>
 </div>

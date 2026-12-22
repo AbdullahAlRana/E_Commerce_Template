@@ -16,7 +16,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       if (!(error instanceof HttpErrorResponse) || error.status !== 401 || isAuthCall || !auth.refreshToken) return throwError(() => error);
       return auth.refresh().pipe(
         switchMap(res => next(withToken(req, res.accessToken))),
-        catchError(refreshError => { auth.logout(); return throwError(() => refreshError); })
+        catchError(refreshError => {
+          // Only a refused refresh token ends the session. A network drop or server error must not sign a cashier out mid-shift.
+          if (refreshError instanceof HttpErrorResponse && refreshError.url?.includes('/auth/refresh') && refreshError.status >= 400 && refreshError.status < 500 && refreshError.status !== 408 && refreshError.status !== 429) auth.logout();
+          return throwError(() => refreshError);
+        })
       );
     })
   );

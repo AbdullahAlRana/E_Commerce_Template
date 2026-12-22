@@ -12,6 +12,9 @@ export interface StoreSettings {
   shippingFlatRate: number;
   freeShippingThreshold: number | null;
   loyaltySpendPerPoint: number;
+  loyaltyPointValue: number;
+  posMaxCashierDiscountPercent: number;
+  posCashierCanRefund: boolean;
   lowStockThreshold: number;
   receiptFooter: string | null;
   updatedAt?: string;
@@ -19,7 +22,8 @@ export interface StoreSettings {
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   storeName: 'Everyday', currency: 'USD', language: 'en', taxRate: 0.1, taxLabel: 'Tax',
-  shippingFlatRate: 10, freeShippingThreshold: 100, loyaltySpendPerPoint: 100, lowStockThreshold: 5,
+  shippingFlatRate: 10, freeShippingThreshold: 100, loyaltySpendPerPoint: 100,
+  loyaltyPointValue: 0, posMaxCashierDiscountPercent: 0, posCashierCanRefund: false, lowStockThreshold: 5,
   receiptFooter: 'Thank you for shopping with us!'
 };
 
@@ -63,12 +67,23 @@ export class StoreSettingsService {
   taxFor(taxable: number) { return Math.round(Math.max(0, taxable) * this.settings().taxRate * 100) / 100; }
 
   async save(next: StoreSettings) {
-    const saved = await firstValueFrom(this.http.put<StoreSettings>(`${environment.apiUrl}/settings`, next));
+    return this.apply(await firstValueFrom(this.http.put<StoreSettings>(`${environment.apiUrl}/settings`, next)));
+  }
+
+  /** Use settings that were just read from the API and keep them for offline starts. */
+  apply(saved: StoreSettings) {
     const merged = { ...DEFAULT_STORE_SETTINGS, ...saved };
     this.settings.set(merged);
     localStorage.setItem(CACHE_KEY, JSON.stringify(merged));
     return merged;
   }
+}
+
+/** Money for running text: "$100" for whole amounts, "$49.50" otherwise, so the amount shown is never rounded. */
+export function moneyText(value: number, currency: string, locale?: string) {
+  try {
+    return new Intl.NumberFormat(locale, { style: 'currency', currency, ...(Number.isInteger(value) ? { maximumFractionDigits: 0 } : {}) }).format(value);
+  } catch { return `${value} ${currency}`; }
 }
 
 export function currencySymbol(code: string, locale?: string) {

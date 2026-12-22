@@ -18,6 +18,7 @@ export class AuthService {
   private refreshInFlight: Observable<AuthResponse> | null = null;
 
   constructor(private http: HttpClient, private router: Router) {
+    if (typeof localStorage === 'undefined') return; // rendering on the server: nobody is signed in
     const t = localStorage.getItem('accessToken');
     const r = localStorage.getItem('refreshToken');
     const u = localStorage.getItem('user');

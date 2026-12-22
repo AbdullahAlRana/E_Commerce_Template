@@ -6,6 +6,7 @@ import { DashboardService } from '../../../core/services/dashboard.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { IconComponent } from '../ui/icon.component';
 import { ToastService } from '../ui/feedback';
+import { StoreInsightsComponent } from './store-insights.component';
 import { ORDER_STATUSES, orderStatus } from '../ui/labels';
 
 interface SalesPoint { date: string; revenue: number; orders: number; }
@@ -23,7 +24,7 @@ const TONE_COLORS: Record<string, string> = { warning: 'var(--s-warning)', info:
 @Component({
   selector: 'app-admin-dashboard',
   standalone: true,
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, RouterLink, IconComponent],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, RouterLink, IconComponent, StoreInsightsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-dashboard.component.html'
 })

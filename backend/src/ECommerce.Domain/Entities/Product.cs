@@ -9,6 +9,8 @@ public class Product : BaseEntity
     public string Slug { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string SKU { get; set; } = string.Empty;
+    /// <summary>EAN/UPC or in-house barcode scanned at the register. Unique when set.</summary>
+    public string? Barcode { get; set; }
     public decimal Price { get; set; }
     public decimal? DiscountPrice { get; set; }
     public int StockQuantity { get; set; }

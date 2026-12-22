@@ -1,8 +1,8 @@
 import { TranslatePipe } from './core/i18n/t.pipe';
 import { I18nService } from './core/i18n/i18n.service';
-import { StoreSettingsService } from './core/services/store-settings.service';
-import { Component, HostListener, LOCALE_ID, inject } from '@angular/core';
-import { AsyncPipe, CurrencyPipe } from '@angular/common';
+import { StoreSettingsService, moneyText } from './core/services/store-settings.service';
+import { Component, HostListener, LOCALE_ID, NgZone, computed, inject, signal } from '@angular/core';
+import { AsyncPipe, CurrencyPipe, DOCUMENT } from '@angular/common';
 import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from './core/services/auth.service';
@@ -10,11 +10,14 @@ import { CartService } from './core/services/cart.service';
 import { CartItem, CategoryNode } from './core/models';
 import { CategoryService } from './core/services/category.service';
 import { GlobalSearchComponent } from './shared/global-search.component';
+import { CategoryMenuComponent } from './shared/category-menu.component';
+import { CategoryHintComponent } from './shared/category-hint.component';
+import { SeoService } from './shared/seo.service';
 import { SiteFooterComponent } from './shared/site-footer.component';
 
 @Component({
   selector: 'app-root',
-  imports: [AsyncPipe, CurrencyPipe, TranslatePipe, RouterOutlet, RouterLink, RouterLinkActive, GlobalSearchComponent, SiteFooterComponent],
+  imports: [AsyncPipe, CurrencyPipe, TranslatePipe, RouterOutlet, RouterLink, RouterLinkActive, GlobalSearchComponent, CategoryMenuComponent, CategoryHintComponent, SiteFooterComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
@@ -26,9 +29,7 @@ export class App {
   freeShippingText() {
     const s = this.store.settings();
     if (s.freeShippingThreshold == null) return '';
-    let amount: string;
-    try { amount = new Intl.NumberFormat(this.localeId, { style: 'currency', currency: s.currency, maximumFractionDigits: 0 }).format(s.freeShippingThreshold); }
-    catch { amount = `${s.freeShippingThreshold} ${s.currency}`; }
+    const amount = moneyText(s.freeShippingThreshold, s.currency, this.localeId);
     return this.i18n.t('promo.freeShipping', { amount });
   }
 
@@ -43,12 +44,75 @@ export class App {
   /** Staff workspaces have their own full-screen shells, so storefront chrome is hidden there. */
   isStudio = false;
   profileOpen = false;
-  megaOpen = false;
   categories: CategoryNode[] = [];
   get initials() {
     const u = this.auth.user();
     return ((u?.firstName?.[0] ?? '') + (u?.lastName?.[0] ?? '')).toUpperCase() || (u?.email?.[0] ?? '?').toUpperCase();
   }
+
+  /** First visit only: the Categories button dances and shows a few photos, until the menu is opened or the moment passes. */
+  readonly catHint = signal(false);
+  /** Single letters can only move on their own in scripts that don't join them; other languages move as one word. */
+  readonly catLetters = computed(() => { const w = this.i18n.t('nav.categories'); return this.catHint() && /^[\p{Script=Latin}\s]+$/u.test(w) ? [...w] : [w]; });
+  private zone = inject(NgZone);
+  private inviteTimer?: ReturnType<typeof setTimeout>;
+  private inviteToCategories() {
+    clearTimeout(this.inviteTimer);
+    if (this.catHint()) this.endInvite();
+    let seen = true;
+    try { seen = !!localStorage.getItem('everyday.categoriesSeen'); } catch { /* storage blocked: don't repeat it on every page */ }
+    if (this.categories.length < 3 || this.auth.isStaff || seen || !/^\/(products)?$/.test(location.pathname)) return;
+    // Outside the zone, so that this wait doesn't keep the page from counting as settled.
+    this.zone.runOutsideAngular(() => this.inviteTimer = setTimeout(() => {
+      if (this.catOpen() || this.cartOpen || this.profileOpen) return;
+      this.catHint.set(true);
+      this.inviteTimer = setTimeout(() => this.endInvite(), 12_000);
+    }, 2500));
+  }
+  private endInvite() {
+    clearTimeout(this.inviteTimer);
+    this.catHint.set(false);
+    try { localStorage.setItem('everyday.categoriesSeen', '1'); } catch { /* storage blocked */ }
+  }
+
+  readonly catOpen = signal(false);
+  readonly catMobile = signal(false);
+  readonly catFocus = signal(false);
+  /** Opened by a click, so it stays open when the mouse moves away. */
+  private catPinned = false;
+  private catTimer?: ReturnType<typeof setTimeout>;
+  private catButton: HTMLElement | null = null;
+  toggleCategories(e: MouseEvent, mobile = false) {
+    clearTimeout(this.catTimer);
+    // The mouse opens the menu just before the click lands; that click keeps it open instead of closing it.
+    if (this.catOpen() && (this.catPinned || mobile)) { this.closeCategories(); return; }
+    this.catPinned = true;
+    const from = e.currentTarget as HTMLElement;
+    this.catButton = from.closest('.cat-wrap')?.querySelector<HTMLElement>('.cat-trigger') ?? from;
+    this.endInvite();
+    this.catMobile.set(mobile);
+    this.catFocus.set(e.detail === 0);
+    this.catOpen.set(true);
+  }
+  closeCategories(returnFocus = false) {
+    clearTimeout(this.catTimer);
+    if (!this.catOpen()) return;
+    this.catOpen.set(false);
+    this.catPinned = false;
+    if (returnFocus) this.catButton?.focus();
+  }
+  hoverCategories(e: PointerEvent, over: boolean) {
+    if (e.pointerType !== 'mouse') return;
+    const button = e.currentTarget as HTMLElement;
+    clearTimeout(this.catTimer);
+    if (!over) { this.hoverPanel(false); return; }
+    if (!this.catOpen()) this.catTimer = setTimeout(() => { this.endInvite(); this.catButton = button; this.catMobile.set(false); this.catFocus.set(false); this.catOpen.set(true); }, 140);
+  }
+  hoverPanel(over: boolean) {
+    clearTimeout(this.catTimer);
+    if (!over && !this.catPinned) this.catTimer = setTimeout(() => this.closeCategories(), 320);
+  }
+
   toggleProfileMenu() { this.profileOpen = !this.profileOpen; }
   closeProfileMenu(returnFocus = false) {
     this.profileOpen = false;
@@ -58,14 +122,16 @@ export class App {
   onDocumentClick(e: MouseEvent) {
     const target = e.target as HTMLElement;
     if (this.profileOpen && !target.closest('.pm')) this.profileOpen = false;
-    if (this.megaOpen && !target.closest('.mega')) this.megaOpen = false;
+    if (this.catOpen() && !target.closest('.cat-wrap, .cat-peek, app-category-menu')) this.closeCategories();
   }
 
   constructor(public auth: AuthService, private cartService: CartService, router: Router, categoryService: CategoryService) {
     this.cartService.load().subscribe({ error: () => undefined });
-    categoryService.tree().subscribe({ next: t => this.categories = t, error: () => undefined });
-    this.isStudio = location.pathname.startsWith('/admin') || location.pathname.startsWith('/pos');
-    router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(e => { const url = (e as NavigationEnd).urlAfterRedirects; this.isStudio = url.startsWith('/admin') || url.startsWith('/pos'); this.profileOpen = false; this.megaOpen = false; });
+    categoryService.tree().subscribe({ next: t => { this.categories = t; this.inviteToCategories(); }, error: () => undefined });
+    const start = inject(DOCUMENT).location.pathname;
+    this.isStudio = start.startsWith('/admin') || start.startsWith('/pos');
+    inject(SeoService); // clears the previous page's search data on every navigation
+    router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(e => { const url = (e as NavigationEnd).urlAfterRedirects; this.isStudio = url.startsWith('/admin') || url.startsWith('/pos'); this.profileOpen = false; this.closeCategories(); this.inviteToCategories(); });
   }
 
   openCart() {
@@ -100,6 +166,7 @@ export class App {
   }
 
   onEscape(event: Event) {
+    if (this.catHint()) this.endInvite();
     if (this.cartOpen && event instanceof KeyboardEvent && event.key === 'Escape') {
       event.preventDefault();
       this.closeCart();

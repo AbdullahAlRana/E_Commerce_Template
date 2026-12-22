@@ -1,0 +1,69 @@
+<section class="hero" [class.moving]="moved()" aria-labelledby="hero-title">
+  <div class="copy">
+    <h1 id="hero-title" aria-live="polite">{{ 'home.makeRoom' | t }}
+      @for (word of [chosen()?.name ?? ('home.goodThings' | t)]; track word) { <span>{{ word }}.</span> }
+    </h1>
+    <div class="cta">
+      @if (chosen(); as c) { <a class="btn" [routerLink]="c.id | categoryLink:c.name">{{ 'nav.shopCategory' | t:{ name: c.name } }}</a> }
+      @else { <a class="btn" routerLink="/products">{{ 'nav.shopAll' | t }}</a> }
+      <p>@if (settings().freeShippingThreshold != null) { {{ 'home.freeOver' | t:{ amount: (settings().freeShippingThreshold | currency) ?? '' } }}<br> }{{ 'home.returns' | t:{ n: returnDays } }}</p>
+    </div>
+    @if (categories().length) {
+      <div class="picker">
+        <p id="picker-label">{{ 'home.ask' | t }}</p>
+        <div class="options" role="group" aria-labelledby="picker-label">
+          <button type="button" [attr.aria-pressed]="!chosen()" (click)="choose(null)">{{ 'home.everything' | t }}</button>
+          @for (c of categories(); track c.id) { <button type="button" [attr.aria-pressed]="chosen()?.id === c.id" (pointerenter)="prepare(c)" (focus)="prepare(c)" (click)="choose(c)">{{ c.name }}</button> }
+        </div>
+      </div>
+    }
+  </div>
+  <div class="stage" [class.few]="scenes().length < 3">
+    @for (s of scenes(); track s.key; let i = $index) {
+      <a class="scene" [style.--i]="i" [routerLink]="s.product ? ['/products', s.product.slug] : (s.category!.id | categoryLink:s.category!.name)">
+        @if (s.image) { <img [src]="s.image" alt="" [attr.fetchpriority]="i === 0 ? 'high' : null" (error)="imageFailed(s.image)" /> }
+        <span class="tag"><strong>{{ s.title }}</strong>
+          @if (s.product; as p) { <span>{{ p.effectivePrice | currency }}@if (p.effectivePrice < p.price) { <s>{{ p.price | currency }}</s> }</span> }
+          @else if (s.category; as c) { <span>{{ (c.totalProductCount === 1 ? 'nav.oneProduct' : 'nav.productCount') | t:{ n: c.totalProductCount } }}</span> }</span>
+      </a>
+    } @empty { <span class="scene blank"></span><span class="scene blank"></span><span class="scene blank"></span> }
+  </div>
+</section>
+
+@if (recent().length) {
+  <section class="again" aria-labelledby="again-title">
+    <h2 id="again-title">{{ 'home.again' | t }}</h2>
+    <ul>
+      @for (r of recent().slice(0, 6); track r.id) {
+        <li><a [routerLink]="['/products', r.slug]"><span class="mini">@if (r.image) { <img [src]="r.image" alt="" loading="lazy" /> }</span><span class="mini-text"><strong>{{ r.name }}</strong>{{ r.price | currency }}</span></a></li>
+      }
+    </ul>
+  </section>
+}
+
+@if (failed()) {
+  <section class="problem" role="alert"><h2>{{ 'home.failed' | t }}</h2><button type="button" class="btn" (click)="load()">{{ 'home.retry' | t }}</button></section>
+}
+
+@if (popular().length || featured().length) {
+  <section class="block" aria-labelledby="popular-title">
+    <header><div><h2 id="popular-title">{{ (popular().length ? 'home.popular' : 'nav.featuredPicks') | t }}</h2>@if (popular().length) { <p>{{ 'home.popularNote' | t }}</p> }</div>
+      <div class="arrows"><button type="button" (click)="scroll(railA, false)" [attr.aria-label]="'home.prev' | t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" (click)="scroll(railA, true)" [attr.aria-label]="'home.next' | t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div></header>
+    <ul class="rail" #railA>@for (p of popular().length ? popular() : featured(); track p.id) { <li><app-product-tile [product]="p" /></li> }</ul>
+  </section>
+}
+
+@if (onSale().length) {
+  <section class="block sale" aria-labelledby="sale-title">
+    <header><div><h2 id="sale-title">{{ 'home.sale' | t:{ n: bestOff() } }}</h2></div>
+      @if (onSale().length > 4) { <div class="arrows"><button type="button" (click)="scroll(railB, false)" [attr.aria-label]="'home.prev' | t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" (click)="scroll(railB, true)" [attr.aria-label]="'home.next' | t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div> }</header>
+    <ul class="rail" #railB>@for (p of onSale(); track p.id) { <li><app-product-tile class="on-dark" [product]="p" /></li> }</ul>
+  </section>
+}
+
+@if (newest().length) {
+  <section class="block" aria-labelledby="new-title">
+    <header><div><h2 id="new-title">{{ 'home.new' | t }}</h2></div><a class="more" routerLink="/products">{{ 'nav.browseAll' | t }}</a></header>
+    <ul class="four">@for (p of newest(); track p.id) { <li><app-product-tile [product]="p" /></li> }</ul>
+  </section>
+}

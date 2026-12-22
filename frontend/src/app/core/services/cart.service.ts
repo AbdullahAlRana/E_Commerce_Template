@@ -43,6 +43,8 @@ export class CartService {
       if (existing) existing.quantity = nextQuantity;
       else guest.push({ productId, quantity });
       this.writeGuestCart(guest);
+      // Signed-in adds are counted by the server; a guest's bag exists only in this browser, so report it. Losing one is harmless.
+      this.http.post(`${environment.apiUrl}/products/${productId}/cart-adds`, { quantity }).subscribe({ error: () => undefined });
       return this.loadGuestCart();
     }));
   }

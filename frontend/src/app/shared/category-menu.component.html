@@ -1,0 +1,87 @@
+@if (mobile()) {
+  <dialog #sheet class="sheet" aria-labelledby="sheet-title" (cancel)="onCancel($event)" (close)="closed.emit(true)">
+    <header class="sheet-head">
+      @if (level()) { <button type="button" class="round" (click)="back()" [attr.aria-label]="'nav.back' | t"><svg class="flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button> }
+      <h2 id="sheet-title" tabindex="-1">{{ level()?.name ?? ('nav.categories' | t) }}</h2>
+      <button type="button" class="round" (click)="closed.emit(true)" [attr.aria-label]="'nav.close' | t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      @if (level(); as l) {
+        <a class="hero" [routerLink]="l.id | categoryLink:l.name" (click)="closed.emit(false)">
+          @if (photo(l, 800); as src) { <img [src]="src" alt="" (error)="photoFailed(l)" /> }
+          <span><strong>{{ 'nav.shopCategory' | t:{ name: l.name } }}</strong>@if (l.description) { <small>{{ l.description }}</small> }</span>
+        </a>
+        <ul class="levels">
+          @for (c of l.children; track c.id) {
+            <li>
+              @if (c.children.length) { <button type="button" (click)="open(c)">{{ c.name }}<svg class="flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button> }
+              @else { <a [routerLink]="c.id | categoryLink:c.name" (click)="closed.emit(false)">{{ c.name }}@if (c.totalProductCount) { <span>{{ c.totalProductCount }}</span> }</a> }
+            </li>
+          }
+        </ul>
+      } @else {
+        <ul class="tiles">
+          @for (c of categories(); track c.id) {
+            <li>
+              @if (c.children.length) { <button type="button" class="tile" (click)="open(c)"><span class="tile-photo">@if (photo(c, 480); as src) { <img [src]="src" alt="" loading="lazy" (error)="photoFailed(c)" /> } @else { <b aria-hidden="true">{{ c.name[0] }}</b> }</span><strong>{{ c.name }}</strong><small>{{ (c.totalProductCount === 1 ? 'nav.oneProduct' : 'nav.productCount') | t:{ n: c.totalProductCount } }}</small></button> }
+              @else { <a class="tile" [routerLink]="c.id | categoryLink:c.name" (click)="closed.emit(false)"><span class="tile-photo">@if (photo(c, 480); as src) { <img [src]="src" alt="" loading="lazy" (error)="photoFailed(c)" /> } @else { <b aria-hidden="true">{{ c.name[0] }}</b> }</span><strong>{{ c.name }}</strong><small>{{ (c.totalProductCount === 1 ? 'nav.oneProduct' : 'nav.productCount') | t:{ n: c.totalProductCount } }}</small></a> }
+            </li>
+          }
+        </ul>
+        <div class="sheet-links"><a routerLink="/products" (click)="closed.emit(false)">{{ 'nav.browseAll' | t }}</a><a routerLink="/products" [queryParams]="{ featured: true }" (click)="closed.emit(false)">{{ 'nav.featuredPicks' | t }}</a></div>
+      }
+    </div>
+  </dialog>
+} @else {
+  <div class="shade" (click)="closed.emit(false)" aria-hidden="true"></div>
+  <section id="category-panel" class="panel" [attr.aria-label]="'nav.categories' | t" (keydown.escape)="closed.emit(true)" (focusout)="onFocusOut($event)"
+           (pointerenter)="$event.pointerType === 'mouse' && hovering.emit(true)" (pointerleave)="$event.pointerType === 'mouse' && hovering.emit(false)">
+    <div class="inner page-width">
+      <div class="side">
+        <ul class="list" (keydown)="onListKey($event)" (pointerleave)="cancelHover()">
+          @for (c of categories(); track c.id) {
+            <li><a class="row" [class.on]="c === active()" [href]="'/products?category=' + c.id" [tabindex]="c === active() ? 0 : -1"
+                   (pointerenter)="hover(c, $event)" (focus)="show(c)" (click)="pick(c, $event)">
+              <span class="chip">@if (photo(c, 120); as src) { <img [src]="src" alt="" (error)="photoFailed(c)" /> } @else { {{ c.name[0] }} }</span>
+              <span class="name">{{ c.name }}</span>
+              <svg class="flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+            </a></li>
+          }
+        </ul>
+        <div class="links"><a routerLink="/products" (click)="closed.emit(false)">{{ 'nav.browseAll' | t }}</a><a routerLink="/products" [queryParams]="{ featured: true }" (click)="closed.emit(false)">{{ 'nav.featuredPicks' | t }}</a></div>
+      </div>
+
+      @if (active(); as a) {
+        <div class="main">
+          <div class="intro">
+            <h2>{{ a.name }}</h2>
+            @if (a.description) { <p>{{ a.description }}</p> }
+          </div>
+          @if (a.children.length) {
+            <ul class="subs">
+              @for (s of a.children.slice(0, 10); track s.id) { <li><a [routerLink]="s.id | categoryLink:s.name" (click)="closed.emit(false)">{{ s.name }}@if (s.totalProductCount) { <span>{{ s.totalProductCount }}</span> }</a></li> }
+              @if (a.children.length > 10) { <li><a [routerLink]="a.id | categoryLink:a.name" (click)="closed.emit(false)">{{ 'nav.more' | t:{ n: a.children.length - 10 } }}</a></li> }
+            </ul>
+          }
+          <div class="products" [attr.aria-busy]="preview() === 'loading'">
+            @if (preview() === 'loading') { @for (i of [1, 2, 3, 4]; track i) { <div class="product ghost"><span class="shot"></span><i></i></div> } }
+            @else {
+              @for (p of products(); track p.id) {
+                <a class="product" [routerLink]="['/products', p.slug]" (click)="closed.emit(false)">
+                  <span class="shot">@if (productPhoto(p, 360); as src) { <img [src]="src" alt="" (error)="onBroken(source(p))" /> }</span>
+                  <strong>{{ p.name }}</strong>
+                  <span class="price">{{ p.effectivePrice | currency }}@if (p.effectivePrice < p.price) { <s>{{ p.price | currency }}</s> }</span>
+                </a>
+              } @empty { @if (preview() !== 'failed') { <p class="empty">{{ 'nav.noProducts' | t }}</p> } }
+            }
+          </div>
+        </div>
+        <a class="feature" [routerLink]="a.id | categoryLink:a.name" (click)="closed.emit(false)">
+          @for (src of [photo(a, 700)]; track src) { @if (src) { <img [src]="src" alt="" (error)="photoFailed(a)" /> } }
+          <span class="feature-text"><small>{{ (a.totalProductCount === 1 ? 'nav.oneProduct' : 'nav.productCount') | t:{ n: a.totalProductCount } }}</small><strong>{{ 'nav.shopCategory' | t:{ name: a.name } }}</strong></span>
+          <span class="go"><svg class="flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
+      }
+    </div>
+  </section>
+}

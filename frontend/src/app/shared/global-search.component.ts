@@ -4,6 +4,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, debounceTime, distinctUntilChanged, filter, map, of, switchMap, tap } from 'rxjs';
 import { ProductService } from '../core/services/product.service';
+import { categoryPath } from './category-link';
 import { CategoryNode, Product } from '../core/models';
 
 const RECENT_KEY = 'everyday.recentSearches';
@@ -100,18 +101,18 @@ export class GlobalSearchComponent implements OnInit {
 
   choose(o: Option) {
     if (o.kind === 'recent') { this.onInput(o.text); this.submit(o.text); return; }
-    if (o.kind === 'category') { this.remember(this.trimmed()); this.router.navigate(['/products'], { queryParams: { category: o.hit.id } }); return; }
+    if (o.kind === 'category') { this.remember(this.trimmed()); this.openCategory(o.hit.id, o.hit.name); return; }
     if (o.kind === 'product') { this.remember(this.trimmed()); this.router.navigate(['/products', o.product.slug]); return; }
     this.submit();
   }
-  openCategory(id: string) { this.router.navigate(['/products'], { queryParams: { category: id } }); }
+  openCategory(id: string, name: string) { this.router.navigateByUrl(categoryPath(id, name)); }
   submit(q = this.trimmed()) {
     if (!q) return;
     this.remember(q);
     this.router.navigate(['/products'], { queryParams: { search: q } });
   }
   clear(refocus = true) { this.onInput(''); if (refocus) this.inputEl()?.nativeElement.focus(); }
-  close(blur = false) { this.open.set(false); this.mobileOpen.set(false); this.active.set(-1); document.body.style.overflow = ''; if (blur) this.inputEl()?.nativeElement.blur(); }
+  close(blur = false) { this.open.set(false); if (this.mobileOpen()) document.body.style.overflow = ''; this.mobileOpen.set(false); this.active.set(-1); if (blur) this.inputEl()?.nativeElement.blur(); }
   /** Focus synchronously inside the tap: mobile browsers only show the keyboard when focus happens in the gesture. */
   openMobile() { this.inputEl()?.nativeElement.focus(); this.mobileOpen.set(true); this.open.set(true); document.body.style.overflow = 'hidden'; }
 

@@ -1,0 +1,97 @@
+<aside class="drawer" posDialog aria-labelledby="shift-title">
+  <header>
+    <h3 id="shift-title">
+      @if (view() !== 'main') { <button class="x" type="button" [attr.aria-label]="'pos.back' | t" (click)="go(view() === 'report' && past().length ? 'past' : 'main')"><s-icon name="chevronLeft" /></button> }
+      {{ (view() === 'past' ? 'pos.shift.past' : view() === 'move' ? 'pos.shift.cashInOut' : view() === 'close' ? 'pos.shift.close' : view() === 'report' ? (shown()?.closedAt ? 'pos.shift.zReport' : 'pos.shift.xReport') : shift.current() ? 'pos.shift.title' : 'pos.shift.open') | t }}
+    </h3>
+    <button class="x" type="button" [attr.aria-label]="'pos.close' | t" (click)="closed.emit()"><s-icon name="close" [size]="16" /></button>
+  </header>
+
+  <div class="drawer-body">
+    @if (error()) { <div class="notice bad" role="alert">{{ error() }}</div> }
+
+    @switch (view()) {
+      @case ('main') {
+        @if (shift.current(); as s) {
+          <div class="shift-card"><s-icon name="drawer" [size]="24" /><div><b>{{ s.registerName }}</b><small>{{ 'pos.shift.since' | t:{ time: (s.openedAt | date:'MMM d, HH:mm') ?? '' } }}@if (shift.report()?.openedBy) { · {{ shift.report()?.openedBy }} }</small></div></div>
+          @if (s.state === 'queued') { <div class="notice warn">{{ 'pos.shift.waiting' | t }}</div> }
+          @if (shift.report(); as r) { <ng-container [ngTemplateOutlet]="report" [ngTemplateOutletContext]="{ $implicit: r }" /> }
+          <div class="two">
+            <button class="btn ghost" type="button" [disabled]="!online() || s.state === 'queued'" (click)="go('move')"><s-icon name="banknote" />{{ 'pos.shift.cashInOut' | t }}</button>
+            <button class="btn ghost" type="button" [disabled]="!shift.report()" (click)="printer.shift(shift.report()!)"><s-icon name="printer" />{{ 'pos.shift.xReport' | t }}</button>
+          </div>
+        } @else {
+          <p class="lead">{{ 'pos.shift.openHint' | t }}</p>
+          <label class="field">{{ 'pos.shift.register' | t }}<input type="text" maxlength="60" [ngModel]="register()" (ngModelChange)="register.set($event)" /></label>
+          <label class="field">{{ 'pos.shift.float' | t }}<input data-autofocus type="number" min="0" step="0.01" inputmode="decimal" placeholder="0" [ngModel]="opening()" (ngModelChange)="opening.set(num($event))" (keydown.enter)="open()" /></label>
+          @if (existing(); as other) {
+            <div class="notice warn"><span>{{ 'pos.shift.exists' | t:{ name: other.openedBy || '—' } }}</span><button class="btn ghost sm" type="button" (click)="join(other)">{{ 'pos.shift.join' | t }}</button></div>
+          }
+          <button class="btn primary big full" type="button" [disabled]="busy() || !register().trim()" (click)="open()">{{ 'pos.shift.open' | t }}</button>
+        }
+        <button class="btn ghost full" type="button" [disabled]="!online()" (click)="go('past')"><s-icon name="clock" />{{ 'pos.shift.past' | t }}</button>
+      }
+
+      @case ('move') {
+        <div class="seg wide"><button type="button" [class.on]="moveType() === 1" (click)="moveType.set(1)">{{ 'pos.shift.payOut' | t }}</button><button type="button" [class.on]="moveType() === 0" (click)="moveType.set(0)">{{ 'pos.shift.payIn' | t }}</button></div>
+        <label class="field">{{ 'pos.amount' | t }}<input data-autofocus type="number" min="0.01" step="0.01" inputmode="decimal" [ngModel]="amount()" (ngModelChange)="amount.set(num($event))" /></label>
+        <label class="field">{{ 'pos.reason' | t }}<input type="text" maxlength="200" [ngModel]="reason()" (ngModelChange)="reason.set($event)" (keydown.enter)="move()" /></label>
+        <button class="btn primary full" type="button" [disabled]="busy() || !amount() || reason().trim().length < 2" (click)="move()">{{ 'pos.record' | t }}</button>
+      }
+
+      @case ('close') {
+        @if (pending()) { <div class="notice warn">{{ 'pos.shift.syncFirst' | t:{ n: pending() } }}</div> }
+        <p class="lead">{{ 'pos.shift.countHint' | t }}</p>
+        <label class="field">{{ 'pos.shift.counted' | t }}<input data-autofocus type="number" min="0" step="0.01" inputmode="decimal" [ngModel]="counted()" (ngModelChange)="counted.set(num($event))" /></label>
+        <dl class="sheet">
+          <div><dt>{{ 'pos.shift.expected' | t }}</dt><dd>{{ shift.report()?.expectedCash | currency:currency() }}</dd></div>
+          @if (counted() != null) { <div [class.good]="!variance()" [class.bad]="variance()"><dt>{{ 'pos.shift.variance' | t }}</dt><dd>{{ variance() | currency:currency() }}</dd></div> }
+        </dl>
+        <label class="field">{{ 'pos.noteOptional' | t }}<input type="text" maxlength="500" [ngModel]="note()" (ngModelChange)="note.set($event)" /></label>
+        <button class="btn primary big full" type="button" [disabled]="busy() || counted() == null || !!pending() || !online() || !shift.report()" (click)="close()">{{ 'pos.shift.close' | t }}</button>
+      }
+
+      @case ('past') {
+        @for (s of past(); track s.id) {
+          <button class="row-btn" type="button" (click)="show(s.id)">
+            <span><b>{{ s.registerName }}</b><small>{{ s.openedAt | date:'MMM d, HH:mm' }}@if (s.closedAt) { – {{ s.closedAt | date:'HH:mm' }} } · {{ s.openedBy }}</small></span>
+            @if (s.closedAt) { <span class="state" [class.synced]="!s.variance" [class.needs-review]="s.variance">{{ s.variance | currency:currency() }}</span> } @else { <span class="state">{{ 'pos.shift.isOpen' | t }}</span> }
+          </button>
+        } @empty { @if (!busy()) { <div class="empty small"><s-icon name="clock" [size]="30" /><b>{{ 'pos.shift.none' | t }}</b></div> } }
+      }
+
+      @case ('report') {
+        @if (shown(); as r) {
+          <div class="shift-card"><s-icon name="receipt" [size]="24" /><div><b>{{ r.registerName }}</b><small>{{ r.openedAt | date:'MMM d, HH:mm' }}@if (r.closedAt) { – {{ r.closedAt | date:'MMM d, HH:mm' }} }</small></div></div>
+          <ng-container [ngTemplateOutlet]="report" [ngTemplateOutletContext]="{ $implicit: r }" />
+          <button class="btn primary full" type="button" (click)="printer.shift(r)"><s-icon name="printer" />{{ 'pos.print' | t }}</button>
+        }
+      }
+    }
+  </div>
+
+  @if (view() === 'main' && shift.current(); as s) {
+    <footer><button class="btn danger full" type="button" [disabled]="!online() || s.state === 'queued'" (click)="go('close')">{{ 'pos.shift.close' | t }}</button></footer>
+  }
+</aside>
+
+<ng-template #report let-r>
+  <div class="kpis"><div><small>{{ 'pos.shift.net' | t }}</small><b>{{ r.netSales | currency:currency() }}</b></div><div><small>{{ 'pos.sales' | t }}</small><b>{{ r.salesCount }}</b></div></div>
+  <dl class="sheet">
+    <div><dt>{{ 'pos.shift.gross' | t }}</dt><dd>{{ r.grossSales | currency:currency() }}</dd></div>
+    <div><dt>{{ 'pos.discount' | t }}</dt><dd>−{{ r.discounts | currency:currency() }}</dd></div>
+    <div><dt>{{ 'pos.tax' | t }}</dt><dd>{{ r.tax | currency:currency() }}</dd></div>
+    <div><dt>{{ 'pos.refunds' | t }} ({{ r.refundCount }})</dt><dd>−{{ r.refunds | currency:currency() }}</dd></div>
+    <div class="rule"><dt>{{ 'pos.cash' | t }}</dt><dd>{{ r.cashSales | currency:currency() }}</dd></div>
+    <div><dt>{{ 'pos.card' | t }}</dt><dd>{{ r.cardSales | currency:currency() }}</dd></div>
+    <div class="rule"><dt>{{ 'pos.shift.float' | t }}</dt><dd>{{ r.openingFloat | currency:currency() }}</dd></div>
+    @for (m of r.movements; track m.id) { <div><dt>{{ (m.type ? 'pos.shift.payOut' : 'pos.shift.payIn') | t }} · {{ m.reason }}</dt><dd>{{ m.type ? '−' : '' }}{{ m.amount | currency:currency() }}</dd></div> }
+    <div><dt>{{ 'pos.shift.cashRefunds' | t }}</dt><dd>−{{ r.cashRefunds | currency:currency() }}</dd></div>
+    <div class="total"><dt>{{ 'pos.shift.expected' | t }}</dt><dd>{{ r.expectedCash | currency:currency() }}</dd></div>
+    @if (r.countedCash != null) {
+      <div><dt>{{ 'pos.shift.counted' | t }}</dt><dd>{{ r.countedCash | currency:currency() }}</dd></div>
+      <div [class.good]="!r.variance" [class.bad]="r.variance"><dt>{{ 'pos.shift.variance' | t }}</dt><dd>{{ r.variance | currency:currency() }}</dd></div>
+    }
+  </dl>
+  @if (r.closingNote) { <p class="fine">{{ r.closingNote }}</p> }
+</ng-template>

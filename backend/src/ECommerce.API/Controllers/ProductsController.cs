@@ -2,6 +2,7 @@ using ECommerce.Application.DTOs.Products;
 using ECommerce.Application.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace ECommerce.API.Controllers;
 
@@ -17,6 +18,11 @@ public class ProductsController : ControllerBase
         [FromQuery] Guid? categoryId = null, [FromQuery] Guid? brandId = null, [FromQuery] decimal? minPrice = null, [FromQuery] decimal? maxPrice = null,
         [FromQuery] bool? featured = null, [FromQuery] string? sort = null, [FromQuery] bool? active = null, [FromQuery] string? stock = null, CancellationToken ct = default)
         => Ok(await _svc.GetAllAsync(page, pageSize, search, categoryId, brandId, minPrice, maxPrice, featured, sort, User.IsInRole("Admin") || User.IsInRole("Employee"), active, stock, ct));
+
+    /// <summary>The homepage lists: picks, popular, on sale and newest. Refreshed about once a minute.</summary>
+    [HttpGet("home")]
+    public async Task<IActionResult> Home([FromServices] IMemoryCache cache, CancellationToken ct = default)
+        => Ok(await cache.GetOrCreateAsync("home-products", e => { e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(1); return _svc.GetHomeAsync(ct); }));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct = default)

@@ -52,7 +52,7 @@ export const INFO_PAGES: Record<string, InfoPage> = {
   'legal/privacy': {
     eyebrow: 'Legal', title: 'Privacy policy', intro: `How ${s.legalName} collects, uses and protects your personal information. Last updated ${updated}.`, legal: true,
     sections: [
-      { heading: 'What we collect', body: ['Account details: your name, email address, phone number and how you sign in.', 'Orders: the items you buy, delivery addresses and the payment method used. Card numbers are handled by our payment providers and never stored by us.', 'Saved items: your bag, wishlist, addresses and reviews.', 'Basic technical data such as your browser type, used to keep the site secure and working.'] },
+      { heading: 'What we collect', body: ['Account details: your name, email address, phone number and how you sign in.', 'Orders: the items you buy, delivery addresses and the payment method used. Card numbers are handled by our payment providers and never stored by us.', 'Saved items: your bag, wishlist, addresses and reviews.', 'Product page visits and bag adds, to see which products are popular. Visits use a random ID that changes every day and isn’t linked to your account. We delete them after 90 days.', 'Basic technical data such as your browser type, used to keep the site secure and working.'] },
       { heading: 'How we use it', body: ['To process and deliver your orders, provide customer support and send service emails (order confirmations, delivery updates, password resets).', 'To send marketing emails only if you’ve opted in. Every marketing email has a one-click unsubscribe link.', 'To prevent fraud and keep accounts secure.'] },
       { heading: 'Sharing', body: ['We share information only with providers that help us run the store (payment processing, delivery, email), and only what they need to do their job. We don’t sell your personal information.'] },
       { heading: 'Your choices', body: ['You can update your details, download your data or delete your account at any time under Account › Privacy & data.', `For any other request, contact ${s.supportEmail}.`] },
@@ -75,7 +75,7 @@ export const INFO_PAGES: Record<string, InfoPage> = {
     sections: [
       { heading: 'Essential', body: ['Your sign-in session and your guest bag (kept for up to 30 days) so the store works as you browse. These are needed for the site to function.'] },
       { heading: 'Preferences', body: ['Recently viewed products and recent searches, kept only in your browser to make browsing easier. You can clear them from the product page or the search box.'] },
-      { heading: 'Analytics and advertising', body: ['We don’t use third-party advertising cookies.'] }
+      { heading: 'Analytics and advertising', body: ['We keep a random visitor ID in your browser’s local storage to count product page visits and show how many people are viewing a product. It changes every day and isn’t linked to your name or account.', 'We don’t use third-party advertising cookies.'] }
     ]
   }
 };

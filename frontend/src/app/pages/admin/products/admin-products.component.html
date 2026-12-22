@@ -171,6 +171,11 @@
           <input id="p-sku" class="input mono" name="sku" [ngModel]="form().sku" (ngModelChange)="patch({ sku: $event.toUpperCase() })" placeholder="e.g. HOME-THROW-01" maxlength="64" />
           @if (submitted() && errors()['sku']) { <span class="field-error">{{ errors()['sku'] }}</span> }
         </div>
+        <div class="field">
+          <label for="p-barcode">Barcode <span class="optional">Optional</span></label>
+          <input id="p-barcode" class="input mono" name="barcode" [ngModel]="form().barcode" (ngModelChange)="patch({ barcode: $event })" (keydown.enter)="$event.preventDefault()" placeholder="Scan or type EAN / UPC" maxlength="64" autocomplete="off" />
+          <span class="field-hint">Scanned at the point of sale.</span>
+        </div>
         <div class="field" [class.invalid]="submitted() && errors()['stockQuantity']">
           <label for="p-stock">Quantity in stock</label>
           <div class="stepper">

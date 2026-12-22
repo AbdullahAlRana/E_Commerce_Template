@@ -1,8 +1,10 @@
-const SHELL_CACHE = 'everyday-shell-v1';
+const SHELL_CACHE = 'everyday-shell-v2';
+// The empty app page. Store pages arrive with their own content, so only this one fits any address (the register at /pos relies on it offline).
+const SHELL = '/index.csr.html';
 const STATIC_CACHE = 'everyday-static-v1';
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.addAll(['/', '/index.html'])));
+  event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.add(SHELL)));
   self.skipWaiting();
 });
 
@@ -24,13 +26,11 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
-        if (response.ok) {
-          const cache = await caches.open(SHELL_CACHE);
-          await cache.put('/index.html', response.clone());
-        }
+        // Keep the offline page in step with the version just loaded.
+        if (response.ok) event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.add(SHELL)).catch(() => undefined));
         return response;
       } catch {
-        return (await caches.match('/index.html')) || Response.error();
+        return (await caches.match(SHELL)) || Response.error();
       }
     })());
     return;

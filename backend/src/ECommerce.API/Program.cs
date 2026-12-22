@@ -90,6 +90,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("newsletter", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(10), QueueLimit = 0, AutoReplenishment = true }));
+    // Open product pages check in a few times a minute, and many shoppers can share one address.
+    options.AddPolicy("product-activity", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 1200, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
     options.AddPolicy("phone-code-verify", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 8, Window = TimeSpan.FromMinutes(10), QueueLimit = 0, AutoReplenishment = true }));
@@ -172,6 +176,7 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddCors(o => o.AddPolicy("cors", p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 builder.Services.AddHealthChecks().AddCheck<ECommerce.API.Health.DatabaseHealthCheck>("database");
+builder.Services.AddHostedService<ECommerce.API.InsightsCleanup>();
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 
 var app = builder.Build();

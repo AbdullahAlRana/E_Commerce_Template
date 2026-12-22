@@ -31,7 +31,7 @@
         @if (topCategories().length) {
           <div class="gs-head"><span>Browse categories</span></div>
           <div class="gs-chips">
-            @for (c of topCategories(); track c.id) { <button type="button" class="gs-chip" (click)="openCategory(c.id)">{{ c.name }}</button> }
+            @for (c of topCategories(); track c.id) { <button type="button" class="gs-chip" (click)="openCategory(c.id, c.name)">{{ c.name }}</button> }
           </div>
         }
         @if (!recent().length && !topCategories().length) { <p class="gs-hint">Type at least two letters to search.</p> }

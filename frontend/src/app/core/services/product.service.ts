@@ -4,6 +4,8 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Product, PagedResult } from '../models';
 
+export interface HomeProducts { picks: Product[]; popular: Product[]; onSale: Product[]; newest: Product[]; }
+
 @Injectable({ providedIn: 'root' })
 export class ProductService {
   private base = `${environment.apiUrl}/products`;
@@ -13,6 +15,8 @@ export class ProductService {
     const cleaned = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''));
     return this.http.get<PagedResult<Product>>(this.base, { params: cleaned as any });
   }
+  /** The homepage lists; everything in them is in stock. */
+  home(): Observable<HomeProducts> { return this.http.get<HomeProducts>(`${this.base}/home`); }
   related(id: string, take = 8): Observable<Product[]> { return this.http.get<Product[]>(`${this.base}/${id}/related`, { params: { take } }); }
   /** Product page lookup by URL name. */
   getBySlug(slug: string): Observable<Product> { return this.http.get<Product>(`${this.base}/by-slug/${encodeURIComponent(slug)}`); }

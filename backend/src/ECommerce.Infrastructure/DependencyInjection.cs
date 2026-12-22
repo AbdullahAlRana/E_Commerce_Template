@@ -68,7 +68,10 @@ public static class DependencyInjection
         services.AddScoped<IReturnService, ReturnService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IDashboardService, DashboardService>();
+        services.AddScoped<IProductInsightsService, ProductInsightsService>();
+        services.AddScoped<ISearchFeedService, SearchFeedService>();
         services.AddMemoryCache();
+        services.AddScoped<IPosService, PosService>();
         services.AddScoped<IStoreSettingsService, StoreSettingsService>();
 
         return services;

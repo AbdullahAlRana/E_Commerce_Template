@@ -1,11 +1,12 @@
 import { Routes } from '@angular/router';
+import { catalogMatcher } from './shared/category-link';
 import { authGuard, staffGuard } from './core/guards/auth.guard';
-import { HomeComponent } from './pages/home/home.component';
 
+// Pages without a title here set their own through SeoService.
 export const routes: Routes = [
-  { path: '', title: 'Everyday — Considered essentials for everyday living', component: HomeComponent },
-  { path: 'products', title: 'Shop · Everyday', loadComponent: () => import('./pages/products/products.component').then(m => m.ProductsComponent) },
-  { path: 'products/:slug', title: 'Everyday', loadComponent: () => import('./pages/product-detail/product-detail.component').then(m => m.ProductDetailComponent) },
+  { path: '', loadComponent: () => import('./pages/home/home.component').then(m => m.HomeComponent) },
+  { matcher: catalogMatcher, loadComponent: () => import('./pages/products/products.component').then(m => m.ProductsComponent) },
+  { path: 'products/:slug', loadComponent: () => import('./pages/product-detail/product-detail.component').then(m => m.ProductDetailComponent) },
   { path: 'cart', title: 'Your bag · Everyday', loadComponent: () => import('./pages/cart/cart.component').then(m => m.CartComponent) },
   { path: 'checkout', title: 'Checkout · Everyday', loadComponent: () => import('./pages/checkout/checkout.component').then(m => m.CheckoutComponent), canActivate: [authGuard] },
   { path: 'orders', redirectTo: 'account/orders', pathMatch: 'full' },
@@ -23,7 +24,7 @@ export const routes: Routes = [
   { path: 'pos', title: 'Point of sale · Everyday', canActivate: [staffGuard], loadComponent: () => import('./pages/pos/pos.component').then(m => m.PosComponent) },
   { path: 'help/:page', data: { section: 'help' }, loadComponent: () => import('./pages/info/info-page.component').then(m => m.InfoPageComponent) },
   { path: 'legal/:page', data: { section: 'legal' }, loadComponent: () => import('./pages/info/info-page.component').then(m => m.InfoPageComponent) },
-  { path: 'contact', title: 'Contact us · Everyday', loadComponent: () => import('./pages/info/contact.component').then(m => m.ContactComponent) },
+  { path: 'contact', loadComponent: () => import('./pages/info/contact.component').then(m => m.ContactComponent) },
   { path: 'newsletter/unsubscribe', title: 'Email preferences · Everyday', loadComponent: () => import('./pages/info/unsubscribe.component').then(m => m.UnsubscribeComponent) },
-  { path: '**', title: 'Page not found · Everyday', loadComponent: () => import('./pages/not-found/not-found.component').then(m => m.NotFoundComponent) }
+  { path: '**', loadComponent: () => import('./pages/not-found/not-found.component').then(m => m.NotFoundComponent) }
 ];

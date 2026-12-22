@@ -1,44 +1,60 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Product, PagedResult } from '../../core/models';
 import { environment } from '../../../environments/environment';
-import { PosLocalStore, PosMembershipRecord, PosSaleRecord } from './pos-local-store';
+import { PosLocalStore, PosMembershipRecord, PosPaymentLine, PosSaleRecord } from './pos-local-store';
+import { CARD, PosApi, currencyDecimals, errorText, isRetryable, round } from './pos-api';
+import { PosPrinter } from './pos-printer';
+import { PosShiftService } from './pos-shift.service';
+import { PosDialogDirective } from './pos-dialog.directive';
+import { PosPaymentComponent } from './pos-payment.component';
+import { PosSalesPanelComponent } from './pos-sales-panel.component';
+import { PosShiftPanelComponent } from './pos-shift-panel.component';
 import { AuthService } from '../../core/services/auth.service';
 import { StoreSettingsService } from '../../core/services/store-settings.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/t.pipe';
+import { IconComponent } from '../admin/ui/icon.component';
 
-interface CartLine { productId: string; quantity: number; }
-interface PosSaleResult { id: string; orderNumber: string; total: number; tax: number; loyaltyPointsEarned: number; memberPoints: number; }
-interface HeldTicket { id: string; label: string; heldAt: string; cart: CartLine[]; customerName: string; customerPhone: string; customerEmail: string; discountMode: 'amount' | 'percent'; discountValue: number; }
-interface Toast { id: number; kind: 'ok' | 'warn' | 'error'; text: string; }
+type DiscountMode = 'amount' | 'percent';
+interface CartLine { productId: string; quantity: number; discountMode?: DiscountMode; discountValue?: number; }
+interface Ticket { cart: CartLine[]; customerName: string; customerPhone: string; customerEmail: string; discountMode: DiscountMode; discountValue: number; note?: string; }
+interface HeldTicket extends Ticket { id: string; label: string; heldAt: string; }
+interface Toast { id: number; kind: 'ok' | 'warn' | 'error'; text: string; undo?: () => void; }
+interface Question { title: string; text: string; confirm: string; run: () => void; }
 type SortKey = 'name' | 'price-asc' | 'price-desc' | 'stock';
-type Panel = 'none' | 'payment' | 'customer' | 'held' | 'history' | 'receipt' | 'shortcuts';
+type Panel = 'none' | 'payment' | 'customer' | 'held' | 'history' | 'receipt' | 'shortcuts' | 'shift';
 
-const HELD_KEY = 'pos.heldTickets';
+const HELD_KEY = 'pos.heldTickets', TICKET_KEY = 'pos.ticket';
+const HEARTBEAT_MS = 30_000, CATALOG_EVERY = 10; // heartbeats between catalog refreshes
+const EMAIL = /^[^\s@]+@[^\s@]+$/;
 
 @Component({
   selector: 'app-pos', standalone: true,
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, TranslatePipe],
-  templateUrl: './pos.component.html', styleUrl: './pos.component.css',
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, TranslatePipe, IconComponent, PosDialogDirective, PosPaymentComponent, PosSalesPanelComponent, PosShiftPanelComponent],
+  templateUrl: './pos.component.html', styleUrls: ['./pos-shared.css', './pos.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.dark]': 'dark()' }
 })
 export class PosComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
+  private api = inject(PosApi);
   private local = inject(PosLocalStore);
-  private auth = inject(AuthService);
+  readonly auth = inject(AuthService);
   private store = inject(StoreSettingsService);
+  readonly printer = inject(PosPrinter);
+  readonly shift = inject(PosShiftService);
   readonly i18n = inject(I18nService);
-  private api = `${environment.apiUrl}`;
   private searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
-  private tenderInput = viewChild<ElementRef<HTMLInputElement>>('tenderInput');
-  private clockTimer?: ReturnType<typeof setInterval>;
+  private payment = viewChild(PosPaymentComponent);
+  private timer?: ReturnType<typeof setInterval>;
+  private beats = 0;
   private toastSeq = 0;
+  private audio?: AudioContext;
 
   // Catalog
   products = signal<Product[]>([]);
@@ -46,426 +62,464 @@ export class PosComponent implements OnInit, OnDestroy {
   category = signal<string>('all');
   sort = signal<SortKey>('name');
   inStockOnly = signal(false);
-  view = signal<'grid' | 'list'>((localStorage.getItem('pos.view') as 'grid' | 'list') ?? 'grid');
+  view = signal<'grid' | 'list'>(localStorage.getItem('pos.view') === 'list' ? 'list' : 'grid');
   page = signal(1);
   readonly pageSize = 24;
 
   // Ticket
   cart = signal<CartLine[]>([]);
+  editing = signal<string | null>(null);
   lastAddedId = signal<string | null>(null);
-  discountMode = signal<'amount' | 'percent'>('amount');
+  discountMode = signal<DiscountMode>('percent');
   discountValue = signal(0);
+  note = signal('');
   customerName = signal('');
   customerPhone = signal('');
   customerEmail = signal('');
   membership = signal<PosMembershipRecord | null>(null);
   membershipChecked = signal(false);
   membershipLoading = signal(false);
-
-  // Payment
-  paymentMethod = signal<'cash' | 'card'>('cash');
-  cardConfirmed = signal(false);
-  tendered = signal<number | null>(null);
+  redeem = signal(false);
 
   // State
   sales = signal<PosSaleRecord[]>([]);
-  held = signal<HeldTicket[]>(this.readHeld());
+  held = signal<HeldTicket[]>(readJson<HeldTicket[]>(localStorage, HELD_KEY) ?? []);
   panel = signal<Panel>('none');
+  question = signal<Question | null>(null);
   lastSale = signal<PosSaleRecord | null>(null);
-  lastChange = signal(0);
-  historyQuery = signal('');
-  historyFilter = signal<'all' | 'queued' | 'synced' | 'needs-review'>('all');
   online = signal(navigator.onLine);
-  taxRate = signal(this.store.settings().taxRate);
-  currencyCode = signal(this.store.settings().currency);
-  taxLabel = signal(this.store.settings().taxLabel);
-  loyaltySpend = signal(this.store.settings().loyaltySpendPerPoint);
-  lowStock = signal(this.store.settings().lowStockThreshold);
-  receiptFooter = signal(this.store.settings().receiptFooter ?? '');
-  storeName = signal(this.store.settings().storeName);
   loading = signal(true);
   saving = signal(false);
   syncing = signal(false);
+  refreshing = signal(false);
   dark = signal(localStorage.getItem('pos.theme') === 'dark');
+  sound = signal(localStorage.getItem('pos.sound') !== 'off');
+  autoPrint = signal(localStorage.getItem('pos.autoPrint') === 'on');
   now = signal(new Date());
   toasts = signal<Toast[]>([]);
+
+  // Store settings
+  settings = this.store.settings;
+  currencyCode = computed(() => this.settings().currency);
+  taxRate = computed(() => this.settings().taxRate);
+  decimals = computed(() => currencyDecimals(this.currencyCode()));
+  maxDiscount = computed(() => this.auth.isAdmin ? 100 : this.settings().posMaxCashierDiscountPercent);
+  canRefund = computed(() => this.auth.isAdmin || this.settings().posCashierCanRefund);
 
   constructor() {
     effect(() => localStorage.setItem('pos.view', this.view()));
     effect(() => localStorage.setItem('pos.theme', this.dark() ? 'dark' : 'light'));
+    effect(() => localStorage.setItem('pos.sound', this.sound() ? 'on' : 'off'));
+    effect(() => localStorage.setItem('pos.autoPrint', this.autoPrint() ? 'on' : 'off'));
     effect(() => localStorage.setItem(HELD_KEY, JSON.stringify(this.held())));
+    // A reload must not lose the ticket. It is kept per tab, so two tabs never share one.
+    const saved = readJson<Ticket>(sessionStorage, TICKET_KEY);
+    if (saved?.cart?.length) this.putTicket(saved);
+    effect(() => sessionStorage.setItem(TICKET_KEY, JSON.stringify(this.takeTicket())));
   }
 
   // ---------- Derived catalog ----------
   categories = computed(() => {
     const counts = new Map<string, number>();
-    for (const p of this.products()) { const c = p.categoryName || this.i18n.t('pos.uncategorized'); counts.set(c, (counts.get(c) ?? 0) + 1); }
+    for (const p of this.products()) { const c = this.categoryOf(p); counts.set(c, (counts.get(c) ?? 0) + 1); }
     return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([name, count]) => ({ name, count }));
   });
   filtered = computed(() => {
     const q = this.search().trim().toLowerCase();
     const cat = this.category();
-    let list = this.products().filter(p => p.isActive !== false);
-    if (cat !== 'all') list = list.filter(p => (p.categoryName || this.i18n.t('pos.uncategorized')) === cat);
-    if (this.inStockOnly()) list = list.filter(p => p.stockQuantity > 0);
-    if (q) list = list.filter(p => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || (p.brandName ?? '').toLowerCase().includes(q) || (p.categoryName ?? '').toLowerCase().includes(q));
-    const sorted = [...list];
+    const list = this.products().filter(p => (cat === 'all' || this.categoryOf(p) === cat) && (!this.inStockOnly() || p.stockQuantity > 0)
+      && (!q || [p.name, p.sku, p.barcode, p.brandName, p.categoryName].some(v => v?.toLowerCase().includes(q))));
     switch (this.sort()) {
-      case 'price-asc': sorted.sort((a, b) => a.effectivePrice - b.effectivePrice); break;
-      case 'price-desc': sorted.sort((a, b) => b.effectivePrice - a.effectivePrice); break;
-      case 'stock': sorted.sort((a, b) => b.stockQuantity - a.stockQuantity); break;
-      default: sorted.sort((a, b) => a.name.localeCompare(b.name));
+      case 'price-asc': return list.sort((a, b) => a.effectivePrice - b.effectivePrice);
+      case 'price-desc': return list.sort((a, b) => b.effectivePrice - a.effectivePrice);
+      case 'stock': return list.sort((a, b) => b.stockQuantity - a.stockQuantity);
+      default: return list.sort((a, b) => a.name.localeCompare(b.name));
     }
-    return sorted;
   });
   pageCount = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
   currentPage = computed(() => Math.min(this.page(), this.pageCount()));
   visibleProducts = computed(() => { const s = (this.currentPage() - 1) * this.pageSize; return this.filtered().slice(s, s + this.pageSize); });
+  private byId = computed(() => new Map(this.products().map(p => [p.id, p])));
   cartQty = computed(() => new Map(this.cart().map(l => [l.productId, l.quantity])));
 
   // ---------- Derived ticket ----------
-  lines = computed(() => {
-    const products = new Map(this.products().map(p => [p.id, p]));
-    return this.cart().flatMap(line => {
-      const product = products.get(line.productId);
-      return product ? [{ ...line, product, unitPrice: product.effectivePrice, lineTotal: product.effectivePrice * line.quantity, savings: product.discountPrice != null ? (product.price - product.effectivePrice) * line.quantity : 0 }] : [];
-    });
+  lines = computed(() => this.cart().flatMap(line => {
+    const product = this.byId().get(line.productId);
+    if (!product) return [];
+    const gross = round(product.effectivePrice * line.quantity);
+    const discount = this.discountOf(gross, line.discountMode, line.discountValue);
+    return [{ ...line, product, unitPrice: product.effectivePrice, gross, discount, lineTotal: round(gross - discount) }];
+  }));
+  gross = computed(() => round(this.lines().reduce((s, l) => s + l.gross, 0)));
+  lineDiscounts = computed(() => round(this.lines().reduce((s, l) => s + l.discount, 0)));
+  subtotal = computed(() => round(this.gross() - this.lineDiscounts()));
+  discount = computed(() => this.discountOf(this.subtotal(), this.discountMode(), this.discountValue()));
+  overDiscount = computed(() => round(this.lineDiscounts() + this.discount()) > round(this.gross() * this.maxDiscount() / 100) + (this.maxDiscount() > 0 ? 0.005 : 0));
+  /** What the member's points could pay on this ticket right now. */
+  redeemable = computed(() => {
+    const m = this.membership(); const value = this.settings().loyaltyPointValue;
+    if (!m?.found || m.stale || value <= 0) return { points: 0, amount: 0 };
+    const points = Math.min(m.points, Math.floor(round((this.subtotal() - this.discount()) / value, 4)));
+    return { points, amount: round(points * value) };
   });
-  subtotal = computed(() => round(this.lines().reduce((s, l) => s + l.lineTotal, 0)));
-  itemSavings = computed(() => round(this.lines().reduce((s, l) => s + l.savings, 0)));
-  discount = computed(() => {
-    const v = Math.max(0, Number(this.discountValue()) || 0);
-    const raw = this.discountMode() === 'percent' ? this.subtotal() * Math.min(v, 100) / 100 : v;
-    return round(Math.min(raw, this.subtotal()));
-  });
-  tax = computed(() => round((this.subtotal() - this.discount()) * this.taxRate()));
-  total = computed(() => round(this.subtotal() - this.discount() + this.tax()));
-  itemCount = computed(() => this.cart().reduce((s, l) => s + l.quantity, 0));
-  change = computed(() => round(Math.max(0, (this.tendered() ?? 0) - this.total())));
-  tenderShort = computed(() => this.paymentMethod() === 'cash' && this.tendered() != null && (this.tendered() ?? 0) < this.total());
-  quickCash = computed(() => {
-    const t = this.total(); if (t <= 0) return [];
-    const set = new Set<number>([Math.ceil(t)]);
-    for (const step of [5, 10, 20, 50, 100]) set.add(Math.ceil(t / step) * step);
-    return [...set].filter(v => v >= t).sort((a, b) => a - b).slice(0, 4);
-  });
-  canCharge = computed(() => !!this.itemCount() && !this.saving()
-    && (this.paymentMethod() === 'card' ? this.cardConfirmed() : !this.tenderShort()));
+  redeemed = computed(() => this.redeem() && this.redeemable().amount > 0 ? this.redeemable() : { points: 0, amount: 0 });
+  taxable = computed(() => round(this.subtotal() - this.discount() - this.redeemed().amount));
+  tax = computed(() => round(this.taxable() * this.taxRate(), this.decimals()));
+  total = computed(() => round(this.taxable() + this.tax()));
+  itemCount = computed(() => this.lines().reduce((s, l) => s + l.quantity, 0));
+  hasCustomer = computed(() => !!(this.customerName().trim() || this.customerPhone().trim() || this.customerEmail().trim()));
 
   // ---------- Derived sales ----------
   pendingCount = computed(() => this.sales().filter(s => s.state === 'queued').length);
   reviewCount = computed(() => this.sales().filter(s => s.state === 'needs-review').length);
-  todaySales = computed(() => { const d = new Date().toDateString(); return this.sales().filter(s => new Date(s.recordedAt).toDateString() === d); });
-  todayStats = computed(() => {
-    const list = this.todaySales();
-    const revenue = list.reduce((s, x) => s + x.total, 0);
-    const cash = list.filter(x => x.paymentMethod === 'cash').reduce((s, x) => s + x.total, 0);
-    return { count: list.length, revenue, cash, card: revenue - cash, avg: list.length ? revenue / list.length : 0 };
-  });
-  historyList = computed(() => {
-    const q = this.historyQuery().trim().toLowerCase();
-    const f = this.historyFilter();
-    return [...this.sales()]
-      .filter(s => f === 'all' || s.state === f)
-      .filter(s => !q || (s.orderNumber ?? '').toLowerCase().includes(q) || s.transactionId.toLowerCase().includes(q) || (s.customerName ?? '').toLowerCase().includes(q) || s.items.some(i => i.name.toLowerCase().includes(q)))
-      .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
+  shiftStats = computed(() => {
+    const id = this.shift.current()?.id; const r = this.shift.report();
+    const waiting = this.sales().filter(s => s.state === 'queued' && id && this.shift.resolve(s.shiftId) === id);
+    return { count: (r?.salesCount ?? 0) + waiting.length, net: (r?.netSales ?? 0) + waiting.reduce((n, s) => n + s.total, 0) };
   });
 
   // ---------- Lifecycle ----------
   async ngOnInit() {
-    this.clockTimer = setInterval(() => this.now.set(new Date()), 30_000);
+    this.timer = setInterval(() => void this.heartbeat(), HEARTBEAT_MS);
+    void navigator.storage?.persist?.().catch(() => undefined);
+    void this.cacheShell();
     try {
+      await this.local.pruneSales();
       this.products.set(await this.local.getProducts());
       this.sales.set(await this.local.getSales());
-    } catch (e) { this.toast('error', this.message(e, this.i18n.t('pos.toast.storage'))); }
+    } catch (e) { this.toast('error', errorText(e, this.i18n.t('pos.toast.storage'))); }
+    if (this.products().length) this.loading.set(false);
+    if (navigator.onLine) { await this.heartbeat(); await this.refreshCatalog(); }
     this.loading.set(false);
-    if (this.online()) { await this.refreshCatalog(); await this.syncPending(); }
     this.focusSearch();
   }
-  ngOnDestroy() { clearInterval(this.clockTimer); }
+  ngOnDestroy() { clearInterval(this.timer); void this.audio?.close(); }
+
+  /** The first visit loads its files before the service worker is in control, so store them for an offline start here. */
+  private async cacheShell() {
+    if (!navigator.serviceWorker || !('caches' in window) || !await navigator.serviceWorker.getRegistration()) return;
+    try {
+      const cache = await caches.open('everyday-static-v1');
+      const files = performance.getEntriesByType('resource').map(r => r.name).filter(u => u.startsWith(location.origin) && /\.(js|css|woff2)(\?|$)/.test(u));
+      for (const url of new Set(files)) if (!await cache.match(url)) await cache.add(url);
+    } catch { /* offline start is best effort */ }
+  }
+
+  /** Notices a store that went away or came back even when the browser still reports a network. */
+  private async heartbeat() {
+    this.now.set(new Date());
+    if (!navigator.onLine) { this.online.set(false); return; }
+    try { await this.shift.refresh(); this.online.set(true); }
+    catch (e) { if (isRetryable(e)) { this.online.set(false); return; } }
+    await this.syncPending();
+    if (++this.beats % CATALOG_EVERY === 0) await this.refreshCatalog();
+  }
+  @HostListener('window:online') onOnline() { this.toast('ok', this.i18n.t('pos.toast.backOnline')); void this.heartbeat().then(() => this.refreshCatalog()); }
+  @HostListener('window:offline') onOffline() { this.online.set(false); this.toast('warn', this.i18n.t('pos.toast.offline')); }
 
   // ---------- Keyboard ----------
   @HostListener('document:keydown', ['$event'])
   onKey(e: KeyboardEvent) {
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
-    if (e.key === 'Escape') { if (this.panel() !== 'none') { e.preventDefault(); this.closePanel(); } else if (this.search()) this.setSearch(''); return; }
-    if (e.key === 'F2' || (e.key === '/' && !typing)) { e.preventDefault(); this.closePanel(); this.focusSearch(); return; }
-    if (e.key === 'F4') { e.preventDefault(); this.holdTicket(); return; }
-    if (e.key === 'F6') { e.preventDefault(); this.openPanel('held'); return; }
-    if (e.key === 'F7') { e.preventDefault(); this.openPanel('customer'); return; }
-    if (e.key === 'F8') { e.preventDefault(); this.openPanel('history'); return; }
+    if (this.question()) { if (e.key === 'Escape') { e.preventDefault(); this.question.set(null); } return; }
+    if (e.key === 'Escape') { if (this.panel() !== 'none') { e.preventDefault(); this.dismiss(); } else if (this.search()) this.setSearch(''); return; }
     if (e.key === 'F9' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
       e.preventDefault();
-      if (this.panel() === 'payment') void this.completeSale(); else this.openPayment();
+      if (this.panel() === 'payment') this.payment()?.submit(); else if (this.panel() === 'receipt') this.dismiss(); else if (this.panel() === 'none') this.openPayment();
       return;
     }
-    if (e.key === '?' && !typing) { e.preventDefault(); this.openPanel('shortcuts'); }
+    const open: Record<string, () => void> = { F4: () => this.holdTicket(), F6: () => this.openPanel('held'), F7: () => this.openPanel('customer'), F8: () => this.openPanel('history'), F10: () => this.openPanel('shift') };
+    if (e.key === 'F2' || open[e.key]) {
+      e.preventDefault();
+      // Leaving a payment has its own question, so shortcuts never close it.
+      if (this.panel() === 'payment') return;
+      if (e.key === 'F2') { this.dismiss(); this.focusSearch(); } else open[e.key]();
+      return;
+    }
+    if (typing || this.panel() !== 'none' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '/') { e.preventDefault(); this.focusSearch(); }
+    else if (e.key === '?') { e.preventDefault(); this.openPanel('shortcuts'); }
+    // A scanner types like a keyboard: catch it even when the search box lost focus.
+    else if (/^[a-z0-9]$/i.test(e.key)) this.searchInput()?.nativeElement.focus();
   }
 
-  // ---------- Catalog actions ----------
+  // ---------- Catalog ----------
+  private categoryOf(p: Product) { return p.categoryName || this.i18n.t('pos.uncategorized'); }
   setSearch(v: string) { this.search.set(v); this.page.set(1); }
   setCategory(c: string) { this.category.set(c); this.page.set(1); }
-  changePage(p: number) { this.page.set(Math.max(1, Math.min(this.pageCount(), p))); }
-  focusSearch() { setTimeout(() => this.searchInput()?.nativeElement.focus(), 0); }
+  focusSearch() { setTimeout(() => this.searchInput()?.nativeElement.focus({ preventScroll: true })); }
 
-  scan() {
-    const code = this.search().trim().toLowerCase();
+  /** Enter in the search box: an exact barcode or SKU, "3*CODE" for several, or the only match. */
+  async scan() {
+    const raw = this.search().trim();
+    const [, times, rest] = /^(\d{1,3})\*(.+)$/.exec(raw) ?? [];
+    const code = (rest ?? raw).trim().toLowerCase();
     if (!code) return;
-    const exact = this.products().find(p => p.sku.toLowerCase() === code || p.slug.toLowerCase() === code);
-    const product = exact ?? (this.filtered().length === 1 ? this.filtered()[0] : undefined);
-    if (product) { if (this.add(product)) this.setSearch(''); }
-    else this.toast('warn', this.i18n.t('pos.toast.noMatch', { q: this.search().trim() }));
+    const exact = (list: Product[]) => list.find(p => p.barcode?.toLowerCase() === code) ?? list.find(p => p.sku.toLowerCase() === code);
+    let product = exact(this.products()) ?? (this.filtered().length === 1 && !times ? this.filtered()[0] : undefined);
+    if (!product && this.online()) {
+      // It may have been added to the store since the last catalog refresh.
+      try {
+        const found = exact((await this.fetchProducts(1, code)).items);
+        if (found) { product = found; this.products.update(list => [...list.filter(p => p.id !== found.id), found]); }
+      } catch { /* reported as no match below */ }
+    }
+    if (product) { if (this.add(product, Number(times ?? 1))) this.setSearch(''); }
+    else { this.toast('warn', this.i18n.t('pos.toast.noMatch', { q: raw })); this.beep(false); }
   }
 
-  add(product: Product): boolean {
-    if (product.stockQuantity < 1) { this.toast('warn', this.i18n.t('pos.toast.outOfStock', { name: product.name })); return false; }
+  add(product: Product, quantity = 1): boolean {
     const inCart = this.cartQty().get(product.id) ?? 0;
-    if (inCart >= product.stockQuantity) { this.toast('warn', this.i18n.t('pos.toast.onlyN', { n: product.stockQuantity, name: product.name })); return false; }
-    this.cart.update(lines => inCart
-      ? lines.map(l => l.productId === product.id ? { ...l, quantity: l.quantity + 1 } : l)
-      : [...lines, { productId: product.id, quantity: 1 }]);
+    const problem = product.stockQuantity < 1 ? this.i18n.t('pos.toast.outOfStock', { name: product.name })
+      : inCart + quantity > product.stockQuantity ? this.i18n.t('pos.toast.onlyN', { n: product.stockQuantity, name: product.name }) : '';
+    if (problem || quantity < 1) { this.toast('warn', problem || this.i18n.t('pos.toast.onlyAvailable', { n: 1 })); this.beep(false); return false; }
+    this.cart.update(lines => inCart ? lines.map(l => l.productId === product.id ? { ...l, quantity: l.quantity + quantity } : l) : [...lines, { productId: product.id, quantity }]);
+    this.beep(true);
     this.lastAddedId.set(product.id);
     setTimeout(() => { if (this.lastAddedId() === product.id) this.lastAddedId.set(null); }, 700);
     return true;
   }
-  changeQuantity(id: string, amount: number) { const l = this.cart().find(x => x.productId === id); if (l) this.setQuantity(id, l.quantity + amount); }
   setQuantity(id: string, value: number) {
-    const product = this.products().find(p => p.id === id);
     const q = Math.floor(Number(value) || 0);
-    if (q < 1) { this.remove(id); return; }
-    const max = Math.min(999, product?.stockQuantity ?? 999);
+    if (q < 1) { this.remove(id); return 0; }
+    const max = Math.min(999, this.byId().get(id)?.stockQuantity ?? 999);
     if (q > max) this.toast('warn', this.i18n.t('pos.toast.onlyAvailable', { n: max }));
     this.cart.update(lines => lines.map(l => l.productId === id ? { ...l, quantity: Math.min(q, max) } : l));
+    return Math.min(q, max);
   }
-  remove(id: string) { this.cart.update(lines => lines.filter(l => l.productId !== id)); }
-  clearCart() {
-    this.cart.set([]); this.discountValue.set(0); this.discountMode.set('amount');
-    this.customerName.set(''); this.customerPhone.set(''); this.customerEmail.set('');
-    this.membership.set(null); this.membershipChecked.set(false);
-    this.cardConfirmed.set(false); this.tendered.set(null); this.paymentMethod.set('cash');
-  }
-  voidTicket() { if (this.cart().length && confirm(this.i18n.t('pos.confirmVoid'))) { this.clearCart(); this.toast('ok', this.i18n.t('pos.toast.voided')); } }
-
-  // ---------- Discount ----------
-  setDiscount(mode: 'amount' | 'percent', value: number) {
-    if (!this.isAdmin()) { this.toast('error', this.i18n.t('pos.toast.adminDiscount')); return; }
-    this.discountMode.set(mode); this.discountValue.set(Math.max(0, Number(value) || 0));
+  commitQuantity(id: string, field: HTMLInputElement) { field.value = String(this.setQuantity(id, Number(field.value))); }
+  remove(id: string) {
+    const before = this.cart();
+    this.cart.update(lines => lines.filter(l => l.productId !== id));
+    this.toast('ok', this.i18n.t('pos.toast.removed', { name: this.byId().get(id)?.name ?? '' }), () => this.cart.set(before));
   }
 
-  // ---------- Held tickets ----------
+  // ---------- Ticket ----------
+  private takeTicket(): Ticket {
+    return { cart: this.cart(), customerName: this.customerName(), customerPhone: this.customerPhone(), customerEmail: this.customerEmail(), discountMode: this.discountMode(), discountValue: this.discountValue(), note: this.note() };
+  }
+  private putTicket(t: Ticket) {
+    this.cart.set(t.cart); this.customerName.set(t.customerName); this.customerPhone.set(t.customerPhone); this.customerEmail.set(t.customerEmail);
+    this.discountMode.set(t.discountMode); this.discountValue.set(t.discountValue); this.note.set(t.note ?? '');
+    this.customerDetailsChanged(); this.editing.set(null);
+  }
+  private clearTicket() { this.putTicket({ cart: [], customerName: '', customerPhone: '', customerEmail: '', discountMode: 'percent', discountValue: 0 }); }
+  voidTicket() {
+    if (!this.cart().length) return;
+    const before = this.takeTicket();
+    this.clearTicket();
+    this.toast('ok', this.i18n.t('pos.toast.voided'), () => { if (this.cart().length) this.holdTicket(); this.putTicket(before); });
+  }
+
+  private discountOf(base: number, mode?: DiscountMode, value?: number) {
+    const v = Math.max(0, Number(value) || 0);
+    return Math.min(base, round(mode === 'percent' ? base * Math.min(v, 100) / 100 : v, this.decimals()));
+  }
+  setDiscount(mode: DiscountMode, value: unknown) { this.discountMode.set(mode); this.discountValue.set(Math.max(0, Number(value) || 0)); }
+  setLineDiscount(id: string, mode: DiscountMode, value: unknown) { this.cart.update(lines => lines.map(l => l.productId === id ? { ...l, discountMode: mode, discountValue: Math.max(0, Number(value) || 0) } : l)); }
+
   holdTicket() {
     if (!this.cart().length) { this.toast('warn', this.i18n.t('pos.toast.nothingToHold')); return; }
-    const n = this.held().length + 1;
-    const ticket: HeldTicket = {
-      id: crypto.randomUUID(), heldAt: new Date().toISOString(), cart: this.cart(),
-      label: this.customerName().trim() || this.i18n.t('pos.ticketN', { n }),
-      customerName: this.customerName(), customerPhone: this.customerPhone(), customerEmail: this.customerEmail(),
-      discountMode: this.discountMode(), discountValue: this.discountValue()
-    };
+    const ticket: HeldTicket = { ...this.takeTicket(), id: crypto.randomUUID(), heldAt: new Date().toISOString(), label: this.customerName().trim() || this.i18n.t('pos.ticketN', { n: this.held().length + 1 }) };
     this.held.update(h => [ticket, ...h]);
-    this.clearCart(); this.closePanel();
+    this.clearTicket(); this.panel.set('none'); this.focusSearch();
     this.toast('ok', this.i18n.t('pos.toast.held', { label: ticket.label }));
   }
   recallTicket(t: HeldTicket) {
     if (this.cart().length) this.holdTicket();
-    this.cart.set(t.cart); this.customerName.set(t.customerName); this.customerPhone.set(t.customerPhone); this.customerEmail.set(t.customerEmail);
-    this.discountMode.set(t.discountMode); this.discountValue.set(t.discountValue);
     this.held.update(h => h.filter(x => x.id !== t.id));
-    this.closePanel(); this.toast('ok', this.i18n.t('pos.toast.recalled', { label: t.label }));
+    this.putTicket(t);
+    this.fitToStock();
+    this.dismiss();
   }
-  discardHeld(t: HeldTicket) { this.held.update(h => h.filter(x => x.id !== t.id)); }
-  heldTotal(t: HeldTicket) { const m = new Map(this.products().map(p => [p.id, p])); return t.cart.reduce((s, l) => s + (m.get(l.productId)?.effectivePrice ?? 0) * l.quantity, 0); }
+  discardHeld(t: HeldTicket) { this.held.update(h => h.filter(x => x.id !== t.id)); this.toast('ok', this.i18n.t('pos.toast.discarded', { label: t.label }), () => this.held.update(h => [t, ...h])); }
+  heldTotal(t: HeldTicket) { return t.cart.reduce((s, l) => s + (this.byId().get(l.productId)?.effectivePrice ?? 0) * l.quantity, 0); }
   heldCount(t: HeldTicket) { return t.cart.reduce((s, l) => s + l.quantity, 0); }
-  private readHeld(): HeldTicket[] { try { return JSON.parse(localStorage.getItem(HELD_KEY) ?? '[]'); } catch { return []; } }
+
+  /** Stock and catalog can change while a ticket waits; say so instead of failing at payment. */
+  private fitToStock() {
+    if (!this.products().length) return;
+    const fitted = this.cart().flatMap(l => { const max = Math.min(999, this.byId().get(l.productId)?.stockQuantity ?? 0); return max < 1 ? [] : [{ ...l, quantity: Math.min(l.quantity, max) }]; });
+    if (fitted.length !== this.cart().length || fitted.some((l, i) => l.quantity !== this.cart()[i].quantity)) { this.cart.set(fitted); this.toast('warn', this.i18n.t('pos.toast.ticketAdjusted')); }
+  }
 
   // ---------- Panels ----------
-  openPanel(p: Panel) { this.panel.set(p); }
-  closePanel() { const was = this.panel(); this.panel.set('none'); if (was === 'receipt' || was === 'payment') this.focusSearch(); }
+  openPanel(p: Panel) { if (this.panel() !== 'payment') this.panel.set(p); }
+  dismiss() {
+    if (this.panel() === 'payment') { this.payment()?.cancel(); return; }
+    this.panel.set('none'); this.focusSearch();
+  }
+  /** A shift that could only be opened on this device means the store cannot be reached. */
+  leaveShift() { if (this.shift.current()?.state === 'queued') this.online.set(false); this.dismiss(); }
+  leavePayment(e: { cardTaken: boolean }) {
+    const leave = () => { this.panel.set('none'); this.focusSearch(); };
+    if (e.cardTaken) this.question.set({ title: this.i18n.t('pos.leavePayment'), text: this.i18n.t('pos.leavePaymentCard'), confirm: this.i18n.t('pos.leaveAnyway'), run: leave });
+    else leave();
+  }
+  answer(q: Question) { this.question.set(null); q.run(); }
+
   openPayment() {
     if (!this.itemCount()) { this.toast('warn', this.i18n.t('pos.toast.addItems')); return; }
-    this.tendered.set(null); this.cardConfirmed.set(false);
-    this.panel.set('payment');
-    setTimeout(() => this.tenderInput()?.nativeElement.focus(), 50);
-  }
-  keypad(key: string) {
-    const cur = this.tendered() == null ? '' : String(this.tendered());
-    let next = cur;
-    if (key === 'C') next = '';
-    else if (key === '⌫') next = cur.slice(0, -1);
-    else if (key === '.') next = cur.includes('.') ? cur : (cur || '0') + '.';
-    else next = cur + key;
-    if (/\.\d{3,}$/.test(next)) return;
-    this.tendered.set(next === '' ? null : Number(next.endsWith('.') ? next.slice(0, -1) : next));
+    if (!this.shift.current()) { this.toast('warn', this.i18n.t('pos.toast.openShift')); this.panel.set('shift'); return; }
+    if (this.overDiscount()) { this.toast('error', this.maxDiscount() ? this.i18n.t('pos.toast.discountLimit', { n: this.maxDiscount() }) : this.i18n.t('pos.toast.adminDiscount')); return; }
+    // The store rejects malformed contacts, and by then the customer has paid and left.
+    const digits = this.customerPhone().replace(/\D/g, '').length;
+    if ((this.customerEmail().trim() && !EMAIL.test(this.customerEmail().trim())) || (this.customerPhone().trim() && (digits < 7 || digits > 15))) { this.toast('error', this.i18n.t('pos.toast.badContact')); this.panel.set('customer'); return; }
+    this.fitToStock();
+    if (this.itemCount()) this.panel.set('payment');
   }
 
-  // ---------- Customer / membership ----------
-  customerDetailsChanged() { this.membership.set(null); this.membershipChecked.set(false); }
+  // ---------- Customer ----------
+  customerDetailsChanged() { this.membership.set(null); this.membershipChecked.set(false); this.redeem.set(false); }
+  clearCustomer() { this.customerName.set(''); this.customerPhone.set(''); this.customerEmail.set(''); this.customerDetailsChanged(); }
   async lookupMembership() {
-    const email = this.customerEmail().trim();
-    const phone = this.customerPhone().trim();
-    const contacts = [this.membershipKey(email), this.membershipKey(phone)].filter(Boolean);
-    if (!contacts.length) { this.toast('warn', this.i18n.t('pos.toast.enterContact')); return; }
+    const email = this.customerEmail().trim(), phone = this.customerPhone().trim();
+    const keys = [phone && `phone:${phone.replace(/\D/g, '')}`, email && `email:${email.toLowerCase()}`].filter(Boolean);
+    if (!keys.length) { this.toast('warn', this.i18n.t('pos.toast.enterContact')); return; }
     this.membershipLoading.set(true);
     try {
-      if (!navigator.onLine) {
-        const cached = await this.local.getMembership(contacts[0]) ?? (contacts.length > 1 ? await this.local.getMembership(contacts[1]) : undefined);
-        this.membership.set(cached ? { ...cached, stale: true } : null);
-        this.membershipChecked.set(true);
-        if (!cached) this.toast('warn', this.i18n.t('pos.toast.memberNotCached'));
-        return;
+      const m = await this.api.membership(email, phone);
+      // The cashier may have moved on to another customer while this was loading.
+      if (this.customerEmail().trim() !== email || this.customerPhone().trim() !== phone) return;
+      if (m.found) {
+        if (!this.customerName().trim() && m.name) this.customerName.set(m.name);
+        if (!phone && m.phone) this.customerPhone.set(m.phone);
+        if (!email && m.email) this.customerEmail.set(m.email);
       }
-      let params = new HttpParams();
-      if (email) params = params.set('email', email);
-      if (phone) params = params.set('phone', phone);
-      const result = await firstValueFrom(this.http.get<PosMembershipRecord>(`${this.api}/pos/membership`, { params }));
-      this.membership.set(result); this.membershipChecked.set(true);
-      await this.local.cacheMembership(result, contacts);
-      if (result.found) {
-        if (!this.customerName().trim() && result.name) this.customerName.set(result.name);
-        if (!phone && result.phone) this.customerPhone.set(result.phone);
-        if (!email && result.email) this.customerEmail.set(result.email);
-        this.toast('ok', this.i18n.t('pos.toast.memberFound', { n: result.points }));
-      } else this.toast('ok', this.i18n.t('pos.toast.noMember'));
+      this.membership.set(m); this.membershipChecked.set(true);
+      void this.local.cacheMembership(m, keys).catch(() => undefined);
     } catch (e) {
-      this.membership.set(null); this.membershipChecked.set(false);
-      this.toast('error', this.message(e, this.i18n.t('pos.toast.lookupFailed')));
+      if (!isRetryable(e)) { this.toast('error', errorText(e, this.i18n.t('pos.toast.lookupFailed'))); return; }
+      let cached: PosMembershipRecord | undefined;
+      for (const k of keys) cached ??= await this.local.getMembership(k).catch(() => undefined);
+      this.membership.set(cached ? { ...cached, stale: true } : null); this.membershipChecked.set(!!cached);
+      if (!cached) this.toast('warn', this.i18n.t('pos.toast.memberNotCached'));
     } finally { this.membershipLoading.set(false); }
   }
-  clearCustomer() { this.customerName.set(''); this.customerPhone.set(''); this.customerEmail.set(''); this.customerDetailsChanged(); }
-  private membershipKey(contact: string) {
-    if (!contact) return '';
-    return contact.includes('@') ? `email:${contact.trim().toLowerCase()}` : `phone:${contact.replace(/\D/g, '')}`;
-  }
 
-  // ---------- Connectivity ----------
-  @HostListener('window:online') onOnline() { this.online.set(true); this.toast('ok', this.i18n.t('pos.toast.backOnline')); void this.refreshCatalog().then(() => this.syncPending()); }
-  @HostListener('window:offline') onOffline() { this.online.set(false); this.toast('warn', this.i18n.t('pos.toast.offline')); }
+  // ---------- Catalog refresh ----------
+  private fetchProducts(page: number, search = '') { return firstValueFrom(this.http.get<PagedResult<Product>>(`${environment.apiUrl}/products`, { params: { page, pageSize: 100, active: true, ...(search && { search }) } })); }
 
   async refreshCatalog(manual = false) {
-    if (!navigator.onLine) { if (manual) this.toast('warn', this.i18n.t('pos.toast.youAreOffline')); return; }
+    if (this.refreshing()) return;
+    // Prices must not move under a ticket that is being rung up; the next refresh after it catches up.
+    if (!manual && this.cart().length && this.products().length) return;
+    this.refreshing.set(true);
     try {
-      const c = await firstValueFrom(this.http.get<{ taxRate: number; currency: string; taxLabel?: string; loyaltySpendPerPoint?: number; lowStockThreshold?: number; receiptFooter?: string | null; storeName?: string }>(`${this.api}/pos/config`));
-      this.taxRate.set(c.taxRate); this.currencyCode.set(c.currency);
-      if (c.taxLabel) this.taxLabel.set(c.taxLabel);
-      if (c.loyaltySpendPerPoint) this.loyaltySpend.set(c.loyaltySpendPerPoint);
-      if (c.lowStockThreshold != null) this.lowStock.set(c.lowStockThreshold);
-      this.receiptFooter.set(c.receiptFooter ?? '');
-      if (c.storeName) this.storeName.set(c.storeName);
-      const first = await firstValueFrom(this.http.get<PagedResult<Product>>(`${this.api}/products`, { params: { page: 1, pageSize: 100, active: true } }));
-      const all = [...(first?.items ?? [])];
-      for (let page = 2; page <= (first?.totalPages ?? 1); page++) {
-        const r = await firstValueFrom(this.http.get<PagedResult<Product>>(`${this.api}/products`, { params: { page, pageSize: 100, active: true } }));
-        all.push(...(r?.items ?? []));
-      }
-      this.products.set(all);
-      await this.local.cacheProducts(all);
-      if (manual) this.toast('ok', this.i18n.t('pos.toast.catalogRefreshed', { n: all.length }));
+      this.store.apply(await this.api.config());
+      const first = await this.fetchProducts(1);
+      const all = new Map(first.items.map(p => [p.id, p]));
+      for (let page = 2; page <= first.totalPages; page++) for (const p of (await this.fetchProducts(page)).items) all.set(p.id, p);
+      if (!manual && this.cart().length && this.products().length) return;
+      // Sales still waiting to sync are not in the store's stock figures yet.
+      const waiting = new Map<string, number>();
+      for (const s of this.sales()) if (s.state === 'queued') for (const i of s.items) waiting.set(i.productId, (waiting.get(i.productId) ?? 0) + i.quantity);
+      const list = [...all.values()].map(p => waiting.has(p.id) ? { ...p, stockQuantity: Math.max(0, p.stockQuantity - waiting.get(p.id)!) } : p);
+      this.products.set(list); this.online.set(true);
+      if (this.cart().length) this.fitToStock();
+      await this.local.replaceProducts(list);
+      if (manual) this.toast('ok', this.i18n.t('pos.toast.catalogRefreshed', { n: list.length }));
     } catch (e) {
-      if (!this.products().length || manual) this.toast('error', this.message(e, this.i18n.t('pos.toast.catalogFailed')));
-    }
+      if (isRetryable(e)) this.online.set(false);
+      if (manual || !this.products().length) this.toast('error', errorText(e, this.i18n.t('pos.toast.catalogFailed')));
+    } finally { this.refreshing.set(false); }
   }
 
   // ---------- Checkout ----------
-  async completeSale() {
+  async completeSale(payments: PosPaymentLine[]) {
     if (this.saving() || !this.lines().length) return;
-    if (this.discount() > 0 && !this.isAdmin()) { this.toast('error', this.i18n.t('pos.toast.adminDiscount')); return; }
-    if (this.paymentMethod() === 'card' && !this.cardConfirmed()) { this.toast('error', this.i18n.t('pos.toast.confirmCard')); return; }
-    if (this.tenderShort()) { this.toast('error', this.i18n.t('pos.toast.cashShort')); return; }
     this.saving.set(true);
+    const user = this.auth.user();
+    const main = payments.reduce((a, b) => b.amount > a.amount ? b : a);
     const sale: PosSaleRecord = {
       transactionId: crypto.randomUUID(), recordedAt: new Date().toISOString(),
-      items: this.lines().map(l => ({ productId: l.productId, name: l.product.name, image: l.product.primaryImageUrl, unitPrice: l.unitPrice, quantity: l.quantity })),
-      customerName: this.customerName().trim(), customerPhone: this.customerPhone().trim(), customerEmail: this.customerEmail().trim(),
-      paymentMethod: this.paymentMethod(), discountAmount: this.discount(), total: this.total(), tax: this.tax(), state: 'queued'
+      items: this.lines().map(l => ({ productId: l.productId, name: l.product.name, image: l.product.primaryImageUrl, unitPrice: l.unitPrice, quantity: l.quantity, discountAmount: l.discount })),
+      customerName: this.customerName().trim(), customerPhone: this.customerPhone().trim(), customerEmail: this.customerEmail().trim(), note: this.note().trim(),
+      paymentMethod: main.method === CARD ? 'card' : 'cash', payments, discountAmount: this.discount(), redeemPoints: this.redeemed().points, redeemAmount: this.redeemed().amount,
+      total: this.total(), tax: this.tax(), shiftId: this.shift.current()?.id ?? null, cashierId: user?.id, cashierName: user ? `${user.firstName} ${user.lastName}`.trim() : undefined, state: 'queued'
     };
-    const change = this.paymentMethod() === 'cash' && this.tendered() != null ? this.change() : 0;
-    try {
-      await this.local.saveSale(sale);
-      this.sales.update(list => [...list, sale]);
-      const qty = new Map(sale.items.map(i => [i.productId, i.quantity]));
-      const updated = this.products().map(p => qty.has(p.id) ? { ...p, stockQuantity: Math.max(0, p.stockQuantity - qty.get(p.id)!) } : p);
-      this.products.set(updated);
-      try { await this.local.cacheProducts(updated); } catch { /* sale itself is persisted */ }
-      this.clearCart();
-      this.lastSale.set(sale); this.lastChange.set(change);
-      this.panel.set('receipt');
-      this.saving.set(false);
-      if (this.online()) await this.syncPending();
-      else this.toast('warn', this.i18n.t('pos.toast.savedOffline', { id: sale.transactionId.slice(0, 8).toUpperCase() }));
-    } catch (e) {
-      this.toast('error', this.message(e, this.i18n.t('pos.toast.saveFailed')));
-      this.saving.set(false);
-    }
+    try { await this.local.saveSale(sale); }
+    catch (e) { this.saving.set(false); this.toast('error', errorText(e, this.i18n.t('pos.toast.saveFailed'))); return; }
+
+    this.sales.update(list => [...list, sale]);
+    const sold = new Map(sale.items.map(i => [i.productId, i.quantity]));
+    this.products.update(list => list.map(p => sold.has(p.id) ? { ...p, stockQuantity: Math.max(0, p.stockQuantity - sold.get(p.id)!) } : p));
+    void this.local.replaceProducts(this.products()).catch(() => undefined);
+    this.clearTicket();
+    this.lastSale.set(sale); this.panel.set('receipt'); this.saving.set(false);
+    await this.syncPending();
+    if (this.autoPrint()) this.printer.local(this.sales().find(s => s.transactionId === sale.transactionId) ?? sale);
+  }
+  changeFor(s: PosSaleRecord) { return round((s.payments ?? []).reduce((n, p) => n + Math.max(0, (p.tendered ?? p.amount) - p.amount), 0)); }
+
+  private async replaceSale(sale: PosSaleRecord) {
+    await this.local.saveSale(sale);
+    this.sales.update(list => list.map(s => s.transactionId === sale.transactionId ? sale : s));
+    if (this.lastSale()?.transactionId === sale.transactionId) this.lastSale.set(sale);
   }
 
-  async syncPending() {
-    if (!navigator.onLine || this.syncing()) return;
-    this.online.set(true); this.syncing.set(true);
+  /** Sends waiting sales oldest first. A sale rung up while this runs is picked up by the same pass. */
+  async syncPending(manual = false) {
+    if (this.syncing()) return;
+    if (!navigator.onLine) { if (manual) this.toast('warn', this.i18n.t('pos.toast.youAreOffline')); return; }
+    const tried = new Set<string>();
+    const next = () => this.sales().filter(s => s.state === 'queued' && !tried.has(s.transactionId)).sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))[0];
+    if (!next()) { if (manual) this.toast('ok', this.i18n.t('pos.toast.nothingToSync')); return; }
+    this.syncing.set(true);
+    let sent = 0, points = 0, rejected = 0;
     try {
-      const pending = (await this.local.getSales()).filter(s => s.state === 'queued');
-      if (!pending.length) return;
-      for (const sale of pending) {
+      try { await this.shift.flush(); }
+      catch (e) { if (isRetryable(e)) { this.online.set(false); return; } this.toast('error', errorText(e, this.i18n.t('pos.requestFailed'))); }
+      for (let sale = next(); sale; sale = next()) {
+        tried.add(sale.transactionId);
         try {
-          const result = await firstValueFrom(this.http.post<PosSaleResult>(`${this.api}/pos/sales`, {
-            transactionId: sale.transactionId,
-            items: sale.items.map(i => ({ productId: i.productId, quantity: i.quantity, expectedUnitPrice: i.unitPrice })),
-            paymentMethod: sale.paymentMethod === 'cash' ? 5 : 6,
-            discountAmount: sale.discountAmount,
-            customerName: sale.customerName || null, customerPhone: sale.customerPhone || null, customerEmail: sale.customerEmail || null,
-            recordedAt: sale.recordedAt
-          }));
-          const saved: PosSaleRecord = { ...sale, state: 'synced', orderNumber: result?.orderNumber, total: result?.total ?? sale.total, tax: result?.tax ?? sale.tax, customerPhone: '', customerEmail: '', loyaltyPointsEarned: result?.loyaltyPointsEarned ?? 0 };
-          await this.local.saveSale(saved);
-          this.sales.update(list => list.map(s => s.transactionId === sale.transactionId ? saved : s));
-          if (this.lastSale()?.transactionId === sale.transactionId) this.lastSale.set(saved);
-        } catch (e: any) {
-          const status = e?.status ?? 0;
-          if (!status || status === 401 || status >= 500) {
-            if (!status || status >= 500) this.online.set(false);
-            this.toast('warn', this.i18n.t('pos.toast.waitingSession'));
-            break;
-          }
-          const failed: PosSaleRecord = { ...sale, state: 'needs-review', error: e?.error?.message ?? 'The store could not accept this sale.' };
-          await this.local.saveSale(failed);
-          this.sales.update(list => list.map(s => s.transactionId === sale.transactionId ? failed : s));
-          await this.refreshCatalog();
+          const r = await this.api.recordSale(sale, this.shift.resolve(sale.shiftId));
+          // Contact details are on the server now, so they need not stay on this device.
+          await this.replaceSale({ ...sale, state: 'synced', error: undefined, orderId: r.id, orderNumber: r.orderNumber, total: r.total, tax: r.tax, customerPhone: '', customerEmail: '', loyaltyPointsEarned: r.loyaltyPointsEarned });
+          this.online.set(true); sent++; points += r.loyaltyPointsEarned;
+        } catch (e) {
+          const status = (e as { status?: number })?.status;
+          // One sale the server cannot process must not hold up the rest.
+          if (status === 500) continue;
+          if (isRetryable(e)) { if (status !== 401) this.online.set(false); this.toast('warn', this.i18n.t('pos.toast.waitingSession')); break; }
+          await this.replaceSale({ ...sale, state: 'needs-review', error: errorText(e, this.i18n.t('pos.requestFailed')) });
+          rejected++;
         }
       }
-      const remaining = (await this.local.getSales()).filter(s => s.state === 'queued').length;
-      if (!remaining && !this.reviewCount()) {
-        const awarded = this.sales().filter(s => pending.some(p => p.transactionId === s.transactionId)).reduce((sum, s) => sum + (s.loyaltyPointsEarned ?? 0), 0);
-        this.toast('ok', this.i18n.t('pos.toast.synced', { n: pending.length }) + (awarded ? this.i18n.t('pos.toast.pointsAwarded', { n: awarded }) : ''));
-      } else if (this.reviewCount()) this.toast('error', this.i18n.t('pos.toast.needReview', { n: this.reviewCount() }));
-    } catch (e) { this.toast('error', this.message(e, this.i18n.t('pos.toast.queueFailed'))); }
+      if (sent) {
+        void this.shift.refresh().catch(() => undefined);
+        if (sent > 1 || manual || points) this.toast('ok', this.i18n.t('pos.toast.synced', { n: sent }) + (points ? this.i18n.t('pos.toast.pointsAwarded', { n: points }) : ''));
+      }
+      if (rejected) this.toast('error', this.i18n.t('pos.toast.needReview', { n: rejected }));
+    } catch (e) { this.toast('error', errorText(e, this.i18n.t('pos.toast.queueFailed'))); }
     finally { this.syncing.set(false); }
   }
-
-  // ---------- Receipt ----------
-  printSale(sale: PosSaleRecord, change = 0) {
-    const popup = window.open('', '_blank', 'width=420,height=720');
-    if (!popup) { this.toast('error', this.i18n.t('pos.toast.popups')); return; }
-    const ent: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-    const esc = (v: string) => v.replace(/[&<>"']/g, c => ent[c]);
-    const money = (v: number) => new Intl.NumberFormat(this.i18n.lang().code, { style: 'currency', currency: this.currencyCode() }).format(v);
-    const t = (k: string) => esc(this.i18n.t(k));
-    const sub = sale.items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
-    const rows = sale.items.map(i => `<tr><td>${esc(i.name)}<br><small>${i.quantity} × ${money(i.unitPrice)}</small></td><td>${money(i.unitPrice * i.quantity)}</td></tr>`).join('');
-    popup.document.write(`<!doctype html><html lang="${this.i18n.lang().code}" dir="${this.i18n.lang().dir}"><head><meta charset="utf-8"><title>Receipt ${esc(sale.orderNumber ?? sale.transactionId.slice(0, 8))}</title><style>body{font:13px ui-monospace,Menlo,monospace;max-width:320px;margin:20px auto;color:#111}header{text-align:center;margin-bottom:14px}h1{font:800 22px system-ui;margin:0}p{margin:3px 0;color:#444}table{width:100%;border-collapse:collapse;margin:10px 0}td{padding:6px 0;border-bottom:1px dashed #bbb;vertical-align:top}td:last-child{text-align:end;white-space:nowrap}small{color:#666}.t td{border:0;padding:3px 0}.g td{font-weight:700;font-size:16px;border-top:2px solid #111;padding-top:8px}footer{text-align:center;margin-top:18px;font-size:11px}</style></head><body><header><h1>${esc(this.storeName())}</h1><p>${t('receipt.title')}</p><p>${esc(sale.orderNumber ?? this.i18n.t('pos.offlineReceipt', { id: sale.transactionId.slice(0, 8).toUpperCase() }))}</p><p>${new Date(sale.recordedAt).toLocaleString(this.i18n.lang().code)}</p>${sale.customerName ? `<p>${t('receipt.customer')}: ${esc(sale.customerName)}</p>` : ''}</header><table>${rows}</table><table><tr class="t"><td>${t('pos.subtotal')}</td><td>${money(sub)}</td></tr>${sale.discountAmount ? `<tr class="t"><td>${t('pos.discount')}</td><td>−${money(sale.discountAmount)}</td></tr>` : ''}<tr class="t"><td>${esc(this.taxLabel())}</td><td>${money(sale.tax)}</td></tr><tr class="g"><td>${t('pos.total')}</td><td>${money(sale.total)}</td></tr><tr class="t"><td>${t('receipt.paidBy')}</td><td>${sale.paymentMethod === 'cash' ? t('pos.cash') : t('pos.card')}</td></tr>${change ? `<tr class="t"><td>${t('receipt.change')}</td><td>${money(change)}</td></tr>` : ''}${sale.loyaltyPointsEarned ? `<tr class="t"><td>${t('receipt.points')}</td><td>+${sale.loyaltyPointsEarned}</td></tr>` : ''}</table>${this.receiptFooter() ? `<footer>${esc(this.receiptFooter())}</footer>` : ''}<script>window.onload=()=>{window.print()}</script></body></html>`);
-    popup.document.close();
-  }
+  async retrySale(sale: PosSaleRecord) { await this.replaceSale({ ...sale, state: 'queued', error: undefined }); await this.syncPending(); }
+  afterRefund() { void this.shift.refresh().catch(() => undefined); void this.refreshCatalog(); }
 
   // ---------- Misc ----------
-  toggleFullscreen() { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.(); }
-  toast(kind: Toast['kind'], text: string) {
+  signOut() {
+    const leave = () => this.auth.logout();
+    if (this.pendingCount()) this.question.set({ title: this.i18n.t('pos.signOut'), text: this.i18n.t('pos.signOutPending', { n: this.pendingCount() }), confirm: this.i18n.t('pos.signOut'), run: leave });
+    else leave();
+  }
+  toggleFullscreen() { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => undefined); }
+  toast(kind: Toast['kind'], text: string, undo?: () => void) {
     const id = ++this.toastSeq;
-    this.toasts.update(t => [...t.slice(-3), { id, kind, text }]);
-    setTimeout(() => this.dismissToast(id), kind === 'error' ? 6000 : 3500);
+    this.toasts.update(t => [...t.slice(-2), { id, kind, text, undo }]);
+    setTimeout(() => this.dismissToast(id), kind === 'error' || undo ? 6000 : 3500);
   }
   dismissToast(id: number) { this.toasts.update(t => t.filter(x => x.id !== id)); }
+  private beep(ok: boolean) {
+    if (!untracked(this.sound)) return;
+    try {
+      const ctx = this.audio ??= new AudioContext();
+      const osc = ctx.createOscillator(), gain = ctx.createGain(), end = ctx.currentTime + (ok ? 0.07 : 0.28);
+      osc.frequency.value = ok ? 1250 : 220; gain.gain.value = 0.06;
+      osc.connect(gain).connect(ctx.destination); osc.start(); osc.stop(end);
+    } catch { /* sound is a convenience */ }
+  }
   initials(name: string) { return name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join('') || '?'; }
-  saleItemCount(s: PosSaleRecord) { return s.items.reduce((n, i) => n + i.quantity, 0); }
-  isAdmin() { return this.auth.isAdmin; }
-  private message(e: unknown, fallback: string) { return e instanceof Error ? e.message : fallback; }
 }
 
-function round(n: number) { return Math.round(n * 100) / 100; }
+function readJson<T>(storage: Storage, key: string): T | null { try { return JSON.parse(storage.getItem(key) ?? 'null'); } catch { return null; } }

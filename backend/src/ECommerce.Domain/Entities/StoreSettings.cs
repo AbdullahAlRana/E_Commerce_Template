@@ -18,6 +18,12 @@ public sealed class StoreSettings
     public decimal? FreeShippingThreshold { get; set; } = 100m;
     /// <summary>Eligible spend needed for one loyalty point.</summary>
     public decimal LoyaltySpendPerPoint { get; set; } = 100m;
+    /// <summary>Store credit one point is worth at the register. Zero turns redemption off.</summary>
+    public decimal LoyaltyPointValue { get; set; }
+    /// <summary>Largest discount (percent of the ticket) an employee may give. Zero keeps discounts administrator-only.</summary>
+    public decimal PosMaxCashierDiscountPercent { get; set; }
+    /// <summary>Whether employees, not only administrators, may refund POS sales.</summary>
+    public bool PosCashierCanRefund { get; set; }
     public int LowStockThreshold { get; set; } = 5;
     public string? ReceiptFooter { get; set; } = "Thank you for shopping with us!";
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

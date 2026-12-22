@@ -42,6 +42,12 @@ public enum PaymentMethod
     CardTerminal = 6
 }
 
+public enum CashMovementType
+{
+    PayIn = 0,
+    PayOut = 1
+}
+
 public enum CouponType
 {
     Percentage = 0,

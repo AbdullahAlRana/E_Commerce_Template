@@ -12,6 +12,9 @@ public sealed class StoreSettingsDto
     public decimal ShippingFlatRate { get; set; }
     public decimal? FreeShippingThreshold { get; set; }
     public decimal LoyaltySpendPerPoint { get; set; }
+    public decimal LoyaltyPointValue { get; set; }
+    public decimal PosMaxCashierDiscountPercent { get; set; }
+    public bool PosCashierCanRefund { get; set; }
     public int LowStockThreshold { get; set; }
     public string? ReceiptFooter { get; set; }
     public DateTime UpdatedAt { get; set; }
@@ -27,6 +30,9 @@ public sealed class UpdateStoreSettingsRequest
     [Range(typeof(decimal), "0", "1000000")] public decimal ShippingFlatRate { get; set; }
     [Range(typeof(decimal), "0", "100000000")] public decimal? FreeShippingThreshold { get; set; }
     [Range(typeof(decimal), "0.01", "100000000")] public decimal LoyaltySpendPerPoint { get; set; } = 100m;
+    [Range(typeof(decimal), "0", "1000000")] public decimal LoyaltyPointValue { get; set; }
+    [Range(typeof(decimal), "0", "100")] public decimal PosMaxCashierDiscountPercent { get; set; }
+    public bool PosCashierCanRefund { get; set; }
     [Range(0, 100000)] public int LowStockThreshold { get; set; } = 5;
     [StringLength(240)] public string? ReceiptFooter { get; set; }
 }

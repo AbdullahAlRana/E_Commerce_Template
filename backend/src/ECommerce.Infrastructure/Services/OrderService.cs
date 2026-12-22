@@ -325,6 +325,9 @@ public class OrderService : IOrderService
         if (o == null) return null;
         var wasClosed = o.Status is OrderStatus.Cancelled or OrderStatus.Refunded;
         var isClosing = request.Status is OrderStatus.Cancelled or OrderStatus.Refunded;
+        // The POS refund restocks what came back, moves the drawer and reverses loyalty; doing it here would skip all of that.
+        if (!string.IsNullOrWhiteSpace(o.PosTransactionId) && ((isClosing && request.Status != o.Status) || (request.PaymentStatus.HasValue && request.PaymentStatus != o.PaymentStatus)))
+            throw new InvalidOperationException("This is a completed in-store sale. Refund it from the point of sale instead.");
         if (wasClosed && !isClosing)
             throw new InvalidOperationException("A cancelled or refunded order can't be reopened.");
 

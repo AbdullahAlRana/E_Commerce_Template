@@ -37,6 +37,9 @@ public sealed class StoreSettingsService : IStoreSettingsService
         row.ShippingFlatRate = decimal.Round(r.ShippingFlatRate, 2);
         row.FreeShippingThreshold = r.FreeShippingThreshold is null ? null : decimal.Round(r.FreeShippingThreshold.Value, 2);
         row.LoyaltySpendPerPoint = decimal.Round(r.LoyaltySpendPerPoint, 2);
+        row.LoyaltyPointValue = decimal.Round(r.LoyaltyPointValue, 2);
+        row.PosMaxCashierDiscountPercent = decimal.Round(r.PosMaxCashierDiscountPercent, 2);
+        row.PosCashierCanRefund = r.PosCashierCanRefund;
         row.LowStockThreshold = r.LowStockThreshold;
         row.ReceiptFooter = string.IsNullOrWhiteSpace(r.ReceiptFooter) ? null : r.ReceiptFooter.Trim();
         row.UpdatedAt = DateTime.UtcNow;
@@ -50,6 +53,7 @@ public sealed class StoreSettingsService : IStoreSettingsService
     {
         StoreName = s.StoreName, Currency = s.Currency, Language = s.Language, TaxRate = s.TaxRate, TaxLabel = s.TaxLabel,
         ShippingFlatRate = s.ShippingFlatRate, FreeShippingThreshold = s.FreeShippingThreshold, LoyaltySpendPerPoint = s.LoyaltySpendPerPoint,
+        LoyaltyPointValue = s.LoyaltyPointValue, PosMaxCashierDiscountPercent = s.PosMaxCashierDiscountPercent, PosCashierCanRefund = s.PosCashierCanRefund,
         LowStockThreshold = s.LowStockThreshold, ReceiptFooter = s.ReceiptFooter, UpdatedAt = s.UpdatedAt
     };
 }

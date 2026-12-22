@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, inject, input } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
 const TAGS = new Set(['P', 'BR', 'HR', 'H2', 'H3', 'H4', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'MARK', 'SPAN', 'SUB', 'SUP', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'CODE', 'PRE', 'A', 'IMG', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'COLGROUP', 'COL']);
@@ -21,19 +22,24 @@ const CSS = new Set(['color', 'background-color', 'font-size', 'text-align', 'fo
 export class RichContentComponent {
   html = input<string | null | undefined>('');
   private dom = inject(DomSanitizer);
-  safe = computed<SafeHtml>(() => this.dom.bypassSecurityTrustHtml(clean(this.html() ?? '')));
+  private doc = inject(DOCUMENT);
+  safe = computed<SafeHtml>(() => this.dom.bypassSecurityTrustHtml(clean(this.html() ?? '', this.doc)));
 }
 
-export function clean(input: string): string {
+/** Parses into a detached document, where scripts don't run and images don't load. Also works on the server, which has no DOMParser. */
+function parse(html: string, doc: Document) { const d = doc.implementation.createHTMLDocument(''); d.body.innerHTML = html; return d.body; }
+function childElements(el: Element) { const out: Element[] = []; for (let c = el.firstElementChild; c; c = c.nextElementSibling) out.push(c); return out; }
+
+export function clean(input: string, owner: Document): string {
   if (!input.trim()) return '';
   // Plain text from before the editor existed: keep paragraphs and line breaks.
   if (!/<\/?[a-z][\s\S]*>/i.test(input)) {
     const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return input.split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
   }
-  const doc = new DOMParser().parseFromString(`<body>${input}</body>`, 'text/html');
+  const body = parse(input, owner);
   const walk = (el: Element) => {
-    for (const child of Array.from(el.children)) {
+    for (const child of childElements(el)) {
       if (!TAGS.has(child.tagName)) { child.replaceWith(...(/^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|TEMPLATE)$/.test(child.tagName) ? [] : Array.from(child.childNodes))); continue; }
       for (const a of Array.from(child.attributes)) {
         const name = a.name.toLowerCase();
@@ -48,14 +54,15 @@ export function clean(input: string): string {
       walk(child);
     }
   };
-  walk(doc.body);
-  return doc.body.innerHTML;
+  walk(body);
+  return body.innerHTML;
 }
 
 /** Plain-text excerpt of rich content, for meta descriptions and summaries. */
-export function excerpt(input: string | null | undefined, max = 160): string {
+export function excerpt(input: string | null | undefined, owner: Document, max = 160): string {
   if (!input) return '';
-  const text = new DOMParser().parseFromString(input, 'text/html').body.textContent ?? '';
+  // A space between blocks, so "Heading" and "text" don't run together.
+  const text = parse(input.replace(/<\/(p|h\d|li|td|th|tr|div)>|<br\s*\/?>/gi, '$& '), owner).textContent ?? '';
   const flat = text.replace(/\s+/g, ' ').trim();
   return flat.length > max ? flat.slice(0, max - 1).replace(/\s+\S*$/, '') + '…' : flat;
 }

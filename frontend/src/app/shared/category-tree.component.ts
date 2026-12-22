@@ -1,5 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { CategoryLinkPipe } from './category-link';
 import { CategoryNode } from '../core/models';
 
 /** Collapsible category tree for the storefront filter sidebar. The branch holding the selection opens automatically. */
@@ -10,7 +12,7 @@ import { CategoryNode } from '../core/models';
   template: `
     <ul class="ctree" role="tree" aria-label="Categories">
       <li role="treeitem" [attr.aria-selected]="!selected()">
-        <button type="button" class="row" [class.on]="!selected()" (click)="pick.emit('')"><span class="caret-space"></span><span class="label">All categories</span></button>
+        <a class="row" [class.on]="!selected()" routerLink="/products" [queryParams]="{ page: null }" queryParamsHandling="merge" (click)="pick.emit()"><span class="caret-space"></span><span class="label">All categories</span></a>
       </li>
       <ng-container *ngTemplateOutlet="branch; context: { $implicit: nodes() }" />
     </ul>
@@ -23,9 +25,9 @@ import { CategoryNode } from '../core/models';
                 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
               </button>
             } @else { <span class="caret-space"></span> }
-            <button type="button" class="row" [class.on]="selected() === n.id" (click)="pick.emit(n.id)">
+            <a class="row" [class.on]="selected() === n.id" [routerLink]="n.id | categoryLink:n.name" [queryParams]="{ page: null }" queryParamsHandling="merge" (click)="pick.emit()">
               <span class="label">{{ n.name }}</span><span class="count">{{ n.totalProductCount }}</span>
-            </button>
+            </a>
           </div>
           @if (n.children.length && isOpen(n.id)) {
             <ul role="group"><ng-container *ngTemplateOutlet="branch; context: { $implicit: n.children }" /></ul>
@@ -33,7 +35,7 @@ import { CategoryNode } from '../core/models';
         </li>
       }
     </ng-template>`,
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, RouterLink, CategoryLinkPipe],
   styles: [`
     ul { list-style: none; margin: 0; padding: 0; }
     .row-wrap { display: flex; align-items: center; padding-left: calc(var(--indent, 0) * 14px); }
@@ -53,7 +55,7 @@ import { CategoryNode } from '../core/models';
 export class CategoryTreeComponent {
   nodes = input<CategoryNode[]>([]);
   selected = input<string>('');
-  pick = output<string>();
+  pick = output<void>();
   private open = signal<Set<string>>(new Set());
   private parents = computed(() => {
     const map = new Map<string, string | undefined>();

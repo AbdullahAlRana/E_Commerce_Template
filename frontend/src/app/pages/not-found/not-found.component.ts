@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { Meta } from '@angular/platform-browser';
+import { SeoService } from '../../shared/seo.service';
 
 /** Shown for unknown URLs instead of silently sending people to the home page. */
 @Component({
@@ -34,6 +34,6 @@ import { Meta } from '@angular/platform-browser';
 export class NotFoundComponent {
   private router = inject(Router);
   q = '';
-  constructor() { inject(Meta).updateTag({ name: 'robots', content: 'noindex' }); }
+  constructor() { const seo = inject(SeoService); seo.set({ title: 'Page not found', noindex: true }); seo.notFound(); }
   search() { this.router.navigate(['/products'], { queryParams: { search: this.q.trim() || null } }); }
 }

@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { environment } from '../../environments/environment';
+import { CategoryLinkPipe } from './category-link';
 import { CategoryNode } from '../core/models';
 import { SITE } from '../core/site.config';
 import { I18nService } from '../core/i18n/i18n.service';
@@ -22,7 +23,7 @@ const SOCIAL_ICONS: Record<string, string> = {
 @Component({
   selector: 'app-site-footer',
   standalone: true,
-  imports: [FormsModule, RouterLink, TranslatePipe, CurrencyPipe],
+  imports: [FormsModule, RouterLink, TranslatePipe, CurrencyPipe, CategoryLinkPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './site-footer.component.html',
   styleUrl: './site-footer.component.css'

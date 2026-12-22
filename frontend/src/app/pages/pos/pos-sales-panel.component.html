@@ -1,0 +1,99 @@
+<aside class="drawer wide" posDialog aria-labelledby="sales-title">
+  <header>
+    <h3 id="sales-title">
+      @if (sale()) { <button class="x" type="button" [attr.aria-label]="'pos.back' | t" (click)="back()"><s-icon name="chevronLeft" /></button> }
+      {{ refunding() ? ('pos.refund' | t) + ' · ' : '' }}{{ sale()?.orderNumber ?? ('pos.history' | t) }}
+    </h3>
+    <button class="x" type="button" [attr.aria-label]="'pos.close' | t" (click)="closed.emit()"><s-icon name="close" [size]="16" /></button>
+  </header>
+
+  <div class="drawer-body">
+    @if (error()) { <div class="notice bad" role="alert">{{ error() }}</div> }
+
+    @if (sale(); as s) {
+      @if (refunding()) {
+        <!-- Refund -->
+        <div class="between"><p class="lead">{{ 'pos.refundPick' | t }}</p><button class="btn ghost sm" type="button" (click)="selectAll()">{{ 'pos.refundAll' | t }}</button></div>
+        @for (i of s.items; track i.id) {
+          <div class="refund-line" [class.off]="!left(i)">
+            <div><b>{{ i.name }}</b><small>{{ 'pos.refundable' | t:{ n: left(i), total: i.quantity } }}</small></div>
+            <div class="stepper"><button type="button" [attr.aria-label]="'pos.less' | t" [disabled]="!qty()[i.id]" (click)="step(i, -1)">−</button><output>{{ qty()[i.id] || 0 }}</output><button type="button" [attr.aria-label]="'pos.more' | t" [disabled]="(qty()[i.id] || 0) >= left(i)" (click)="step(i, 1)">+</button></div>
+            @if (qty()[i.id]) { <label class="check-row"><input type="checkbox" [ngModel]="damaged()[i.id]" (ngModelChange)="markDamaged(i.id, $event)" /> {{ 'pos.damaged' | t }}</label> }
+          </div>
+        }
+        <div class="methods">
+          <button type="button" [class.on]="method() === CASH" (click)="method.set(CASH)"><s-icon name="banknote" [size]="20" />{{ 'pos.cash' | t }}</button>
+          <button type="button" [class.on]="method() === CARD" (click)="method.set(CARD)"><s-icon name="card" [size]="20" />{{ 'pos.cardTerminal' | t }}</button>
+        </div>
+        @if (method() === CARD) { <p class="fine">{{ 'pos.refundTerminalFirst' | t }}</p> }
+        <label class="field">{{ 'pos.reason' | t }}<input type="text" maxlength="300" [ngModel]="reason()" (ngModelChange)="reason.set($event)" /></label>
+        <button class="btn danger big full" type="button" [disabled]="!canSubmitRefund()" (click)="refund()">{{ preview() != null ? ('pos.refundAmount' | t:{ amount: (preview() | currency:currency()) ?? '' }) : ('pos.refund' | t) }}</button>
+      } @else {
+        <!-- Detail -->
+        <p class="fine">{{ s.createdAt | date:'medium' }}@if (s.cashier) { · {{ s.cashier }} }@if (s.registerName) { · {{ s.registerName }} }@if (s.customerName) { · {{ s.customerName }} }</p>
+        @if (s.reviewNote) { <div class="notice warn"><span>{{ s.reviewNote }}</span>@if (isAdmin()) { <button class="btn ghost sm" type="button" [disabled]="busy()" (click)="markReviewed()">{{ 'pos.markReviewed' | t }}</button> }</div> }
+        <dl class="sheet">
+          @for (i of s.items; track i.id) {
+            <div><dt>{{ i.quantity }} × {{ i.name }}@if (i.refundedQuantity) { <em class="tag">{{ 'pos.refundedN' | t:{ n: i.refundedQuantity } }}</em> }</dt><dd>{{ i.total | currency:currency() }}</dd></div>
+          }
+          <div class="rule"><dt>{{ 'pos.subtotal' | t }}</dt><dd>{{ s.subTotal | currency:currency() }}</dd></div>
+          @if (s.discount) { <div><dt>{{ 'pos.discount' | t }}</dt><dd>−{{ s.discount | currency:currency() }}</dd></div> }
+          <div><dt>{{ 'pos.tax' | t }}</dt><dd>{{ s.tax | currency:currency() }}</dd></div>
+          <div class="total"><dt>{{ 'pos.total' | t }}</dt><dd>{{ s.total | currency:currency() }}</dd></div>
+          @for (p of s.payments; track $index) { <div><dt>{{ (p.method === CASH ? 'pos.cash' : 'pos.card') | t }}@if (p.reference) { · {{ p.reference }} }</dt><dd>{{ p.amount | currency:currency() }}</dd></div> }
+          @for (r of s.refunds; track r.id) { <div class="bad"><dt>{{ 'pos.refunded' | t }} · {{ r.createdAt | date:'MMM d, HH:mm' }} · {{ r.reason }}</dt><dd>−{{ r.amount | currency:currency() }}</dd></div> }
+        </dl>
+        @if (s.note) { <div class="notice"><s-icon name="note" [size]="15" /><span>{{ s.note }}</span></div> }
+        @if (emailTo() !== null) {
+          <div class="inline-form"><input class="input" type="email" maxlength="256" placeholder="name@example.com" [attr.aria-label]="'pos.email' | t" [ngModel]="emailTo()" (ngModelChange)="emailTo.set($event)" (keydown.enter)="sendEmail()" /><button class="btn primary" type="button" [disabled]="busy() || !emailTo()?.includes('@')" (click)="sendEmail()">{{ 'pos.send' | t }}</button></div>
+        }
+        <div class="two">
+          <button class="btn ghost" type="button" (click)="printer.saved(s)"><s-icon name="printer" />{{ 'pos.printReceipt' | t }}</button>
+          <button class="btn ghost" type="button" (click)="emailTo.set(emailTo() === null ? (s.customerEmail ?? '') : null)"><s-icon name="mail" />{{ 'pos.emailReceipt' | t }}</button>
+        </div>
+        @if (s.refundedAmount < s.total && s.status !== 5 && s.status !== 6) {
+          <button class="btn danger full" type="button" [disabled]="!canRefund() || shift.current()?.state !== 'open'" (click)="startRefund()"><s-icon name="undo" />{{ 'pos.refund' | t }}</button>
+          @if (!canRefund()) { <p class="fine">{{ 'pos.refundAdminOnly' | t }}</p> } @else if (shift.current()?.state !== 'open') { <p class="fine">{{ 'pos.refundNeedsShift' | t }}</p> }
+        }
+      }
+    } @else {
+      <!-- Lists -->
+      <div class="seg wide">
+        <button type="button" [class.on]="tab() === 'store'" [disabled]="!online()" (click)="show('store')">{{ 'pos.allSales' | t }}</button>
+        <button type="button" [class.on]="tab() === 'device'" (click)="show('device')">{{ 'pos.thisDevice' | t }}@if (waiting()) { <span class="count">{{ waiting() }}</span> }</button>
+      </div>
+      <div class="inline-form">
+        <input data-autofocus class="input" type="search" [placeholder]="'pos.searchHistory' | t" [attr.aria-label]="'pos.searchHistory' | t" [ngModel]="query()" (ngModelChange)="search($event)" />
+        @if (tab() === 'store') { <button class="btn ghost" type="button" [class.on]="review()" [attr.aria-pressed]="review()" (click)="toggleReview()"><s-icon name="alert" [size]="16" />{{ 'pos.reviewShort' | t }}</button> }
+        @else { <button class="btn ghost" type="button" [disabled]="syncing()" (click)="sync.emit()"><s-icon name="refresh" [size]="16" />{{ (syncing() ? 'pos.syncing' : 'pos.syncNow') | t }}</button> }
+      </div>
+
+      @if (tab() === 'store') {
+        @for (s of list(); track s.id) {
+          <button class="row-btn" type="button" (click)="openSale(s.id)">
+            <s-icon [name]="s.paymentMethod === CASH ? 'banknote' : 'card'" />
+            <span><b>{{ s.orderNumber }}</b><small>{{ s.createdAt | date:'MMM d, HH:mm' }} · {{ s.itemCount === 1 ? ('pos.item' | t) : ('pos.items' | t:{ n: s.itemCount }) }}@if (s.customerName) { · {{ s.customerName }} }@if (s.cashier) { · {{ s.cashier }} }</small></span>
+            @if (s.refundedAmount) { <span class="state needs-review">{{ 'pos.refunded' | t }}</span> } @else if (s.needsReview) { <span class="state">{{ 'pos.reviewShort' | t }}</span> }
+            <strong>{{ s.total | currency:currency() }}</strong>
+          </button>
+        } @empty { @if (!busy() && !error()) { <div class="empty small"><s-icon name="receipt" [size]="30" /><b>{{ 'pos.noSales' | t }}</b><small>{{ 'pos.noSalesHint' | t }}</small></div> } }
+        @if (page() < pages()) { <button class="btn ghost full" type="button" [disabled]="busy()" (click)="load(page() + 1)">{{ 'pos.loadMore' | t }}</button> }
+      } @else {
+        @for (s of deviceList(); track s.transactionId) {
+          <div class="row-btn static">
+            <s-icon [name]="s.paymentMethod === 'cash' ? 'banknote' : 'card'" />
+            <span><b>{{ s.orderNumber || ('pos.offlineReceipt' | t:{ id: s.transactionId.slice(0, 8).toUpperCase() }) }}</b><small>{{ s.recordedAt | date:'MMM d, HH:mm' }} · {{ count(s) === 1 ? ('pos.item' | t) : ('pos.items' | t:{ n: count(s) }) }}</small>
+              @if (s.error) { <small class="bad">{{ s.error }}</small> }</span>
+            <span class="state" [class]="s.state">{{ (s.state === 'synced' ? 'pos.synced' : s.state === 'queued' ? 'pos.waiting' : 'pos.reviewShort') | t }}</span>
+            <strong>{{ s.total | currency:currency() }}</strong>
+            <span class="row-actions">
+              @if (s.state === 'needs-review') { <button class="btn ghost sm" type="button" [disabled]="syncing() || !online()" (click)="retry.emit(s)">{{ 'pos.retry' | t }}</button> }
+              @if (s.orderId && online()) { <button class="btn ghost sm" type="button" (click)="openSale(s.orderId)">{{ 'pos.view' | t }}</button> }
+              <button class="btn ghost sm" type="button" [attr.aria-label]="'pos.printReceipt' | t" (click)="printer.local(s)"><s-icon name="printer" [size]="15" /></button>
+            </span>
+          </div>
+        } @empty { <div class="empty small"><s-icon name="receipt" [size]="30" /><b>{{ 'pos.noSales' | t }}</b><small>{{ 'pos.noSalesHint' | t }}</small></div> }
+      }
+    }
+  </div>
+</aside>

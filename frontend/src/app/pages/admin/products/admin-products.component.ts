@@ -17,10 +17,10 @@ import { ConfirmService, ToastService } from '../ui/feedback';
 import { debounce, stockTone } from '../ui/labels';
 
 interface ProductForm {
-  name: string; sku: string; description: string; price: number | null; discountPrice: number | null; stockQuantity: number | null;
+  name: string; sku: string; barcode: string; description: string; price: number | null; discountPrice: number | null; stockQuantity: number | null;
   categoryId: string; brandId: string; images: string[]; isActive: boolean; isFeatured: boolean;
 }
-const emptyForm = (): ProductForm => ({ name: '', sku: '', description: '', price: null, discountPrice: null, stockQuantity: 0, categoryId: '', brandId: '', images: [], isActive: true, isFeatured: false });
+const emptyForm = (): ProductForm => ({ name: '', sku: '', barcode: '', description: '', price: null, discountPrice: null, stockQuantity: 0, categoryId: '', brandId: '', images: [], isActive: true, isFeatured: false });
 
 @Component({
   selector: 'app-admin-products',
@@ -166,14 +166,14 @@ export class AdminProductsComponent implements OnInit {
   openCreate() { this.editing.set(null); this.setForm(emptyForm()); this.drawerOpen.set(true); }
   openEdit(p: Product) {
     this.editing.set(p);
-    this.setForm({ name: p.name, sku: p.sku, description: p.description ?? '', price: p.price, discountPrice: p.discountPrice ?? null, stockQuantity: p.stockQuantity,
+    this.setForm({ name: p.name, sku: p.sku, barcode: p.barcode ?? '', description: p.description ?? '', price: p.price, discountPrice: p.discountPrice ?? null, stockQuantity: p.stockQuantity,
       categoryId: p.categoryId, brandId: p.brandId ?? '', images: [...(p.images ?? [])].sort((a, b) => a.sortOrder - b.sortOrder).map(i => i.url), isActive: p.isActive, isFeatured: p.isFeatured });
     this.drawerOpen.set(true);
   }
   duplicate(p: Product) {
     this.openEdit(p);
     this.editing.set(null);
-    this.form.update(f => ({ ...f, name: `${f.name} (copy)`, sku: `${f.sku}-COPY`, isActive: false }));
+    this.form.update(f => ({ ...f, name: `${f.name} (copy)`, sku: `${f.sku}-COPY`, barcode: '', isActive: false }));
   }
   private setForm(f: ProductForm) { this.form.set(f); this.snapshot = JSON.stringify(f); this.submitted.set(false); this.imageUrl = ''; }
   patch(change: Partial<ProductForm>) { this.form.update(f => ({ ...f, ...change })); }
@@ -189,7 +189,7 @@ export class AdminProductsComponent implements OnInit {
     if (publish !== undefined) this.patch({ isActive: publish });
     if (Object.keys(this.errors()).length) { this.toast.show('Please fix the highlighted fields.', 'error'); return; }
     const f = this.form();
-    const body = { name: f.name.trim(), sku: f.sku.trim(), description: f.description.trim() || null, price: f.price, discountPrice: f.discountPrice, stockQuantity: f.stockQuantity,
+    const body = { name: f.name.trim(), sku: f.sku.trim(), barcode: f.barcode.trim() || null, description: f.description.trim() || null, price: f.price, discountPrice: f.discountPrice, stockQuantity: f.stockQuantity,
       categoryId: f.categoryId, brandId: f.brandId || null, imageUrls: f.images, isActive: f.isActive, isFeatured: f.isFeatured };
     const edit = this.editing();
     this.saving.set(true);
@@ -227,7 +227,7 @@ export class AdminProductsComponent implements OnInit {
   storeLink(p: Product) { return `/products/${p.slug}`; }
 
   private payload(p: Product, change: Partial<{ isActive: boolean; isFeatured: boolean }>) {
-    return { name: p.name, sku: p.sku, description: p.description ?? null, price: p.price, discountPrice: p.discountPrice ?? null, stockQuantity: p.stockQuantity,
+    return { name: p.name, sku: p.sku, barcode: p.barcode ?? null, description: p.description ?? null, price: p.price, discountPrice: p.discountPrice ?? null, stockQuantity: p.stockQuantity,
       categoryId: p.categoryId, brandId: p.brandId ?? null, imageUrls: [...(p.images ?? [])].sort((a, b) => a.sortOrder - b.sortOrder).map(i => i.url),
       isActive: p.isActive, isFeatured: p.isFeatured, ...change };
   }

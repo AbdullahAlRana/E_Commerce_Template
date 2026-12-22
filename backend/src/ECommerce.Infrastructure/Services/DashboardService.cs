@@ -15,7 +15,7 @@ public class DashboardService : IDashboardService
         var totalUsers = await _db.Users.CountAsync(ct);
         var totalProducts = await _db.Products.CountAsync(p => !p.IsDeleted, ct);
         var totalOrders = await _db.Orders.CountAsync(o => !o.IsDeleted, ct);
-        var totalRevenue = await _db.Orders.Where(o => !o.IsDeleted && o.Status != Domain.Enums.OrderStatus.Cancelled && o.Status != Domain.Enums.OrderStatus.Refunded).SumAsync(o => (decimal?)o.Total, ct) ?? 0;
+        var totalRevenue = await _db.Orders.Where(o => !o.IsDeleted && o.Status != Domain.Enums.OrderStatus.Cancelled && o.Status != Domain.Enums.OrderStatus.Refunded).SumAsync(o => (decimal?)(o.Total - o.RefundedAmount), ct) ?? 0;
         var pendingOrders = await _db.Orders.CountAsync(o => !o.IsDeleted && o.Status == Domain.Enums.OrderStatus.Pending, ct);
         var lowStock = await _db.Products.CountAsync(p => !p.IsDeleted && p.StockQuantity <= 5, ct);
         var recentOrders = await _db.Orders.Where(o => !o.IsDeleted).OrderByDescending(o => o.CreatedAt).Take(6)
@@ -32,7 +32,7 @@ public class DashboardService : IDashboardService
         var from = today.AddDays(-59);
         var counted = _db.Orders.Where(o => !o.IsDeleted && o.Status != Domain.Enums.OrderStatus.Cancelled && o.Status != Domain.Enums.OrderStatus.Refunded);
         var daily = await counted.Where(o => o.CreatedAt >= from)
-            .GroupBy(o => o.CreatedAt.Date).Select(g => new { Day = g.Key, Revenue = g.Sum(o => o.Total), Orders = g.Count() }).ToListAsync(ct);
+            .GroupBy(o => o.CreatedAt.Date).Select(g => new { Day = g.Key, Revenue = g.Sum(o => o.Total - o.RefundedAmount), Orders = g.Count() }).ToListAsync(ct);
         var salesSeries = Enumerable.Range(0, 30).Select(i => today.AddDays(i - 29)).Select(d => new
         {
             date = d,

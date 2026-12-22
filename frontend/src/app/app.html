@@ -9,26 +9,9 @@
     <nav class="desktop-nav" aria-label="Main navigation">
       <a routerLink="/products" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">{{ 'nav.shopAll' | t }}</a>
       @if (categories.length) {
-        <div class="mega" (keydown.escape)="megaOpen = false">
-          <button type="button" class="mega-trigger" [class.open]="megaOpen" (click)="megaOpen = !megaOpen" aria-haspopup="true" [attr.aria-expanded]="megaOpen">{{ 'nav.categories' | t }}
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-          @if (megaOpen) {
-            <div class="mega-panel" role="menu">
-              <div class="mega-grid">
-                @for (c of categories; track c.id) {
-                  <div class="mega-col">
-                    <a class="mega-top" routerLink="/products" [queryParams]="{ category: c.id }" (click)="megaOpen = false">{{ c.name }}<span>{{ c.totalProductCount }}</span></a>
-                    @for (s of c.children.slice(0, 6); track s.id) {
-                      <a class="mega-sub" routerLink="/products" [queryParams]="{ category: s.id }" (click)="megaOpen = false">{{ s.name }}</a>
-                    }
-                    @if (c.children.length > 6) { <a class="mega-more" routerLink="/products" [queryParams]="{ category: c.id }" (click)="megaOpen = false">{{ 'nav.more' | t:{ n: c.children.length - 6 } }}</a> }
-                  </div>
-                }
-              </div>
-              <div class="mega-foot"><a routerLink="/products" (click)="megaOpen = false">{{ 'nav.browseAll' | t }}</a><a routerLink="/products" [queryParams]="{ featured: true }" (click)="megaOpen = false">{{ 'nav.featuredPicks' | t }}</a></div>
-            </div>
-          }
-        </div>
+        <span class="cat-wrap" [class.dancing]="catHint()"><button type="button" class="cat-trigger" [attr.aria-label]="'nav.categories' | t" [class.open]="catOpen() && !catMobile()" (click)="toggleCategories($event)" (pointerenter)="hoverCategories($event, true)" (pointerleave)="hoverCategories($event, false)" (keydown.escape)="closeCategories(true)" [attr.aria-expanded]="catOpen() && !catMobile()"><span class="dance" aria-hidden="true">@for (l of catLetters(); track $index) {<span [style.--i]="$index">{{ l }}</span>}</span>
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          @if (catHint()) { @defer { <button type="button" class="cat-peek" (click)="toggleCategories($event)"><app-category-hint [categories]="categories" /></button> } }</span>
       }
       <a routerLink="/products" [queryParams]="{ featured: true }">{{ 'nav.featured' | t }}</a>
       @if (auth.user()) { <a routerLink="/account/orders" routerLinkActive="active">{{ 'nav.orders' | t }}</a> }
@@ -78,7 +61,10 @@
       <button class="icon-link bag-link" type="button" (click)="openCart()" aria-label="Open shopping bag"><span class="action-icon">⌑</span><span class="action-label">{{ 'account.bag' | t }}</span></button>
     </div>
   </div>
-  <div class="mobile-nav"><a routerLink="/products">{{ 'mobile.shop' | t }}</a><a [routerLink]="auth.user() ? '/account/wishlist' : '/login'">{{ 'mobile.saved' | t }}</a><a [routerLink]="auth.user() ? '/account' : '/login'">{{ 'mobile.account' | t }}</a><button type="button" (click)="openCart()">{{ 'account.bag' | t }}</button></div>
+  <div class="mobile-nav"><a routerLink="/products">{{ 'mobile.shop' | t }}</a>@if (categories.length) { <span class="cat-wrap" [class.dancing]="catHint()"><button type="button" class="cat-trigger" [attr.aria-label]="'nav.categories' | t" (click)="toggleCategories($event, true)" aria-haspopup="dialog"><span class="dance" aria-hidden="true">@for (l of catLetters(); track $index) {<span [style.--i]="$index">{{ l }}</span>}</span></button>@if (catHint()) { @defer { <button type="button" class="cat-peek" (click)="toggleCategories($event, true)"><app-category-hint [categories]="categories" /></button> } }</span> }<a [routerLink]="auth.user() ? '/account/wishlist' : '/login'">{{ 'mobile.saved' | t }}</a><a [routerLink]="auth.user() ? '/account' : '/login'">{{ 'mobile.account' | t }}</a><button type="button" (click)="openCart()">{{ 'account.bag' | t }}</button></div>
+  @defer (when catOpen(); prefetch on idle) {
+    @if (catOpen()) { <app-category-menu [categories]="categories" [mobile]="catMobile()" [takeFocus]="catFocus()" (closed)="closeCategories($event)" (hovering)="hoverPanel($event)" /> }
+  }
 </header>
 <main class="page-width page-main"><router-outlet /></main>
 <app-site-footer [categories]="categories" />

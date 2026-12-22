@@ -1,9 +1,14 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, LOCALE_ID, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { merge, shareReplay, take, tap } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CurrencyPipe } from '@angular/common';
 import { ProductService } from '../../core/services/product.service';
 import { CategoryService } from '../../core/services/category.service';
+import { StoreSettingsService, moneyText } from '../../core/services/store-settings.service';
+import { CategoryLinkPipe, categoryPath } from '../../shared/category-link';
+import { NotFoundComponent } from '../not-found/not-found.component';
 import { CategoryNode, PagedResult, Product } from '../../core/models';
 import { BreadcrumbsComponent } from '../../shared/breadcrumbs.component';
 import { CategoryTreeComponent } from '../../shared/category-tree.component';
@@ -15,9 +20,10 @@ const SORTS = [
 
 @Component({
   selector: 'app-products', standalone: true,
-  imports: [RouterLink, FormsModule, CurrencyPipe, BreadcrumbsComponent, CategoryTreeComponent],
+  imports: [RouterLink, FormsModule, CurrencyPipe, BreadcrumbsComponent, CategoryTreeComponent, CategoryLinkPipe, NotFoundComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+  @if (missing()) { <app-not-found /> } @else {
   <app-breadcrumbs [items]="crumbs()" />
   <section class="catalog-intro">
     <div>
@@ -31,7 +37,7 @@ const SORTS = [
   @if (category()?.children?.length) {
     <nav class="subcats" aria-label="Subcategories">
       @for (c of category()!.children; track c.id) {
-        <a [routerLink]="[]" [queryParams]="{ category: c.id, page: null }" queryParamsHandling="merge" class="subcat">{{ c.name }}<span>{{ c.totalProductCount }}</span></a>
+        <a [routerLink]="c.id | categoryLink:c.name" [queryParams]="{ page: null }" queryParamsHandling="merge" class="subcat">{{ c.name }}<span>{{ c.totalProductCount }}</span></a>
       }
     </nav>
   }
@@ -44,7 +50,7 @@ const SORTS = [
         <input id="catalog-search" name="q" [(ngModel)]="searchDraft" placeholder="What are you looking for?" class="field" type="search" />
       </form>
       <span class="field-label group-label">Category</span>
-      <app-category-tree [nodes]="tree()" [selected]="categoryId()" (pick)="apply({ category: $event || null })" />
+      <app-category-tree [nodes]="tree()" [selected]="categoryId()" (pick)="filtersOpen.set(false)" />
       <span class="field-label group-label">Price</span>
       <form class="price-row" (ngSubmit)="applyPrice()">
         <input class="field" type="number" min="0" name="min" [(ngModel)]="minDraft" placeholder="Min" aria-label="Minimum price" />
@@ -74,7 +80,7 @@ const SORTS = [
       @if (loading()) {
         <div class="product-grid">@for (i of [1,2,3,4,5,6]; track i) { <div class="card-skeleton"><div></div><span></span><span class="short"></span></div> }</div>
       } @else if (error()) {
-        <div class="empty-state"><p>{{ error() }}</p><button class="button-secondary" (click)="load()">Try again</button></div>
+        <div class="empty-state"><p>{{ error() }}</p><button class="button-secondary" (click)="retry()">Try again</button></div>
       } @else if (result()?.items?.length) {
         <div class="product-grid">
           @for (p of result()!.items; track p.id) {
@@ -83,7 +89,7 @@ const SORTS = [
                 @if (p.stockQuantity <= 0) { <span class="product-badge muted-badge">Sold out</span> }
                 @else if (p.discountPrice && p.discountPrice < p.price) { <span class="product-badge sale-badge">−{{ off(p) }}%</span> }
                 @else if (p.isFeatured) { <span class="product-badge">Featured</span> }
-                <img [src]="p.primaryImageUrl || fallbackImage" [alt]="p.name" class="product-image" loading="lazy" />
+                <img [src]="p.primaryImageUrl || fallbackImage" [alt]="p.name" class="product-image" [attr.loading]="$index < 4 ? 'eager' : 'lazy'" />
               </div>
               <div class="product-title">{{ p.name }}</div>
               @if (p.categoryName) { <div class="product-meta">{{ p.categoryName }}</div> }
@@ -93,9 +99,9 @@ const SORTS = [
         </div>
         @if (result()!.totalPages > 1) {
           <nav class="pagination" aria-label="Pages">
-            <button (click)="goTo(page() - 1)" [disabled]="page() <= 1" class="button-secondary">← Previous</button>
+            @if (page() > 1) { <a [routerLink]="[]" [queryParams]="{ page: page() > 2 ? page() - 1 : null }" queryParamsHandling="merge" (click)="toTop()" rel="prev" class="button-secondary">← Previous</a> }
             <span>Page {{ page() }} of {{ result()!.totalPages }}</span>
-            <button (click)="goTo(page() + 1)" [disabled]="page() >= result()!.totalPages" class="button-secondary">Next →</button>
+            @if (page() < result()!.totalPages) { <a [routerLink]="[]" [queryParams]="{ page: page() + 1 }" queryParamsHandling="merge" (click)="toTop()" rel="next" class="button-secondary">Next →</a> }
           </nav>
         }
       } @else {
@@ -104,6 +110,7 @@ const SORTS = [
     </section>
   </div>
   @if (filtersOpen()) { <button type="button" class="filters-scrim" aria-label="Close filters" (click)="filtersOpen.set(false)"></button> }
+  }
   `,
   styles: [`
     .catalog-intro{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;padding:4px 0 24px}.catalog-intro h1{margin:7px 0 5px}.catalog-intro p{color:var(--muted);margin:0;max-width:560px}.result-count{font-size:12px;color:var(--muted);padding-bottom:5px;white-space:nowrap}
@@ -135,6 +142,10 @@ export class ProductsComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private seo = inject(SeoService);
+  private destroyRef = inject(DestroyRef);
+  private storeSettings = inject(StoreSettingsService);
+  private locale = inject(LOCALE_ID);
+  private money = (v: number) => moneyText(v, this.storeSettings.settings().currency, this.locale);
 
   readonly sorts = SORTS;
   readonly fallbackImage = 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=800&q=80';
@@ -143,6 +154,8 @@ export class ProductsComponent implements OnInit {
   loading = signal(true);
   error = signal('');
   filtersOpen = signal(false);
+  /** The address names a category that doesn't exist. */
+  missing = signal(false);
 
   // State comes from the URL so filters are shareable and survive back/forward.
   search = signal(''); categoryId = signal(''); sort = signal(''); featured = signal(false); min = signal<number | null>(null); max = signal<number | null>(null); page = signal(1);
@@ -164,7 +177,7 @@ export class ProductsComponent implements OnInit {
   heading = computed(() => this.search() ? `Results for “${this.search()}”` : this.category()?.name ?? (this.featured() ? 'Featured' : 'Shop the collection'));
   crumbs = computed<Crumb[]>(() => {
     const base: Crumb[] = [{ label: 'Shop', link: '/products' }];
-    const path = this.categoryPath().map(n => ({ label: n.name, link: '/products', queryParams: { category: n.id } }) as Crumb);
+    const path = this.categoryPath().map(n => ({ label: n.name, link: categoryPath(n.id, n.name) }) as Crumb);
     if (this.featured()) base.push({ label: 'Featured', link: '/products', queryParams: { featured: true } });
     const all = [...base, ...path];
     if (this.search()) all.push({ label: `“${this.search()}”` });
@@ -174,30 +187,58 @@ export class ProductsComponent implements OnInit {
     const f: { key: string; label: string; clear: Record<string, null> }[] = [];
     if (this.search()) f.push({ key: 'q', label: `“${this.search()}”`, clear: { search: null } });
     if (this.category()) f.push({ key: 'c', label: this.category()!.name, clear: { category: null } });
-    if (this.min() !== null || this.max() !== null) f.push({ key: 'p', label: `${this.min() !== null ? '$' + this.min() : 'Any'} – ${this.max() !== null ? '$' + this.max() : 'any'}`, clear: { min: null, max: null } as Record<string, null> });
+    if (this.min() !== null || this.max() !== null) f.push({ key: 'p', label: `${this.min() !== null ? this.money(this.min()!) : 'Any'} – ${this.max() !== null ? this.money(this.max()!) : 'any'}`, clear: { min: null, max: null } as Record<string, null> });
     if (this.featured()) f.push({ key: 'f', label: 'Featured', clear: { featured: null } });
     return f;
   });
 
+  private tree$ = this.cs.tree().pipe(tap(t => this.tree.set(t)), shareReplay(1));
+  private shown = '';
+
   ngOnInit() {
-    this.cs.tree().subscribe({ next: t => { this.tree.set(t); this.updateSeo(); }, error: () => undefined });
-    this.route.queryParamMap.subscribe(q => {
-      const num = (k: string) => { const v = q.get(k); return v !== null && v !== '' && !isNaN(+v) ? +v : null; };
-      this.search.set(q.get('search') ?? ''); this.searchDraft = this.search();
-      this.categoryId.set(q.get('category') ?? '');
-      this.sort.set(q.get('sort') ?? '');
-      this.featured.set(q.get('featured') === 'true');
-      this.min.set(num('min')); this.max.set(num('max')); this.minDraft = this.min(); this.maxDraft = this.max();
-      this.page.set(Math.max(1, num('page') ?? 1));
-      this.load();
-      this.updateSeo();
-    });
+    this.tree$.subscribe({ error: () => undefined });
+    // The path and the filters can change together; read both once per navigation.
+    merge(this.route.paramMap, this.route.queryParamMap).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.show());
   }
 
+  private show() {
+    const { paramMap, queryParamMap: q } = this.route.snapshot;
+    const slug = paramMap.get('category'), legacyId = q.get('category');
+    const key = JSON.stringify([slug, q.keys.map(k => [k, q.get(k)])]);
+    if (key === this.shown) return;
+    this.shown = key;
+    const num = (k: string) => { const v = q.get(k); return v !== null && v !== '' && !isNaN(+v) ? +v : null; };
+    this.search.set(q.get('search') ?? ''); this.searchDraft = this.search();
+    this.sort.set(q.get('sort') ?? '');
+    this.featured.set(q.get('featured') === 'true');
+    this.min.set(num('min')); this.max.set(num('max')); this.minDraft = this.min(); this.maxDraft = this.max();
+    this.page.set(Math.max(1, Math.floor(num('page') ?? 1)));
+    this.missing.set(false);
+    if (!slug && !legacyId) { this.categoryId.set(''); this.load(); return; }
+
+    this.loading.set(true); this.error.set('');
+    this.tree$.pipe(take(1)).subscribe({
+      next: () => {
+        if (key !== this.shown) return; // the shopper has already moved on
+        const wanted = (legacyId ?? slug!.slice(-8)).replace(/-/g, '').toLowerCase();
+        const found = wanted.length >= 8 ? [...this.index().values()].find(c => c.id.replace(/-/g, '').startsWith(wanted)) : undefined;
+        if (!found) { this.categoryId.set(''); this.missing.set(true); this.loading.set(false); return; }
+        // Old "?category=" links and renamed categories go to the current address for good.
+        const address = categoryPath(found.id, found.name);
+        if (legacyId || address !== `/category/${slug}`) { this.seo.moved(); this.router.navigate([address], { queryParams: { category: null }, queryParamsHandling: 'merge', replaceUrl: true }); return; }
+        this.categoryId.set(found.id);
+        this.load();
+      },
+      error: () => { this.error.set('We couldn’t load products right now.'); this.loading.set(false); this.seo.unavailable(); this.shown = ''; this.tree$ = this.cs.tree().pipe(tap(t => this.tree.set(t)), shareReplay(1)); }
+    });
+  }
+  retry() { if (this.shown) this.load(); else this.show(); }
+
   /** Merge a change into the URL; any filter change goes back to page 1. */
-  apply(change: Record<string, unknown>) {
+  apply({ category, ...change }: Record<string, unknown>) {
     this.filtersOpen.set(false);
-    this.router.navigate([], { queryParams: { ...change, page: null }, queryParamsHandling: 'merge' });
+    // The category is part of the address; null leaves it for the whole shop.
+    this.router.navigate(category === null ? ['/products'] : [], { queryParams: { ...change, page: null }, queryParamsHandling: 'merge' });
   }
   applyPrice() {
     const min = this.minDraft === null || (this.minDraft as unknown) === '' ? null : Math.max(0, +this.minDraft);
@@ -205,20 +246,33 @@ export class ProductsComponent implements OnInit {
     if (min !== null && max !== null && max < min) max = min;
     this.apply({ min, max });
   }
-  clearAll() { this.filtersOpen.set(false); this.router.navigate([], { queryParams: {} }); }
-  goTo(p: number) { this.router.navigate([], { queryParams: { page: p > 1 ? p : null }, queryParamsHandling: 'merge' }); scrollTo({ top: 0, behavior: 'smooth' }); }
+  clearAll() { this.filtersOpen.set(false); this.router.navigate(['/products']); }
+  toTop() { scrollTo({ top: 0, behavior: 'smooth' }); }
   off(p: Product) { return Math.round((1 - p.effectivePrice / p.price) * 100); }
 
   load() {
     this.loading.set(true); this.error.set('');
     this.ps.getAll({ page: this.page(), pageSize: this.pageSize, search: this.search(), categoryId: this.categoryId(), featured: this.featured() || undefined, sort: this.sort(), minPrice: this.min(), maxPrice: this.max() }).subscribe({
-      next: r => { this.result.set(r); this.loading.set(false); },
-      error: () => { this.error.set('We couldn’t load products right now.'); this.loading.set(false); }
+      next: r => { this.result.set(r); this.loading.set(false); this.updateSeo(); },
+      error: () => { this.error.set('We couldn’t load products right now.'); this.loading.set(false); this.seo.unavailable(); }
     });
   }
 
   private updateSeo() {
-    const c = this.category();
-    this.seo.set({ title: this.search() ? `Search: ${this.search()}` : c?.name ?? (this.featured() ? 'Featured' : 'Shop'), description: c?.description || undefined, image: c?.imageUrl });
+    const c = this.category(), r = this.result(), store = this.storeSettings.settings().storeName;
+    const base = c ? categoryPath(c.id, c.name) : '/products';
+    // Search engines list each category and page once. Price and sort variations point to the plain page; searches and empty pages stay out.
+    const params = new URLSearchParams();
+    if (this.featured()) params.set('featured', 'true');
+    if (this.page() > 1) params.set('page', String(this.page()));
+    const name = c?.name ?? (this.featured() ? 'Featured' : 'Shop all products');
+    const count = r?.totalCount ? `${r.totalCount} ${r.totalCount === 1 ? 'product' : 'products'}` : 'our products';
+    this.seo.set({
+      title: this.search() ? `Search: ${this.search()}` : this.page() > 1 ? `${name} – page ${this.page()}` : name,
+      description: (c?.description?.length ?? 0) >= 60 ? c!.description : (c ? `Shop ${c.name} at ${store}: compare prices and see what’s in stock across ${count}.` : `Browse ${count} at ${store}, with clear prices and up-to-date stock.`),
+      image: c?.imageUrl ?? r?.items[0]?.primaryImageUrl,
+      path: params.size ? `${base}?${params}` : base,
+      noindex: !!this.search() || r?.items.length === 0
+    });
   }
 }

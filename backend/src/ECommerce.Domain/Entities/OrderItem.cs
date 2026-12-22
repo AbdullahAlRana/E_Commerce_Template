@@ -12,5 +12,7 @@ public class OrderItem : BaseEntity
     public string? ProductImage { get; set; }
     public decimal UnitPrice { get; set; }
     public int Quantity { get; set; }
+    /// <summary>Discount on the whole line, already taken off <see cref="Total"/>.</summary>
+    public decimal DiscountAmount { get; set; }
     public decimal Total { get; set; }
 }

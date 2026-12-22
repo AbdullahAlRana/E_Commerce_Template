@@ -39,6 +39,7 @@ export class AdminSettingsComponent implements OnInit {
     return a.storeName !== b.storeName || a.currency !== b.currency || a.language !== b.language
       || a.taxRate !== b.taxRate || a.taxLabel !== b.taxLabel || a.shippingFlatRate !== b.shippingFlatRate
       || a.freeShippingThreshold !== b.freeShippingThreshold || a.loyaltySpendPerPoint !== b.loyaltySpendPerPoint
+      || a.loyaltyPointValue !== b.loyaltyPointValue || a.posMaxCashierDiscountPercent !== b.posMaxCashierDiscountPercent || a.posCashierCanRefund !== b.posCashierCanRefund
       || a.lowStockThreshold !== b.lowStockThreshold || a.receiptFooter !== b.receiptFooter;
   });
   taxPercent = computed(() => Math.round(this.form().taxRate * 10000) / 100);
@@ -86,7 +87,7 @@ export class AdminSettingsComponent implements OnInit {
     const p = this.payload();
     const valid = p.storeName.trim().length > 0 && p.taxLabel.trim().length > 0
       && p.shippingFlatRate >= 0 && (p.freeShippingThreshold == null || p.freeShippingThreshold >= 0)
-      && p.loyaltySpendPerPoint > 0 && Number.isInteger(p.lowStockThreshold) && p.lowStockThreshold >= 0;
+      && p.loyaltySpendPerPoint > 0 && p.loyaltyPointValue >= 0 && p.posMaxCashierDiscountPercent >= 0 && p.posMaxCashierDiscountPercent <= 100 && Number.isInteger(p.lowStockThreshold) && p.lowStockThreshold >= 0;
     if (!valid) { this.toast.error(null, this.i18n.t('settings.invalid')); return; }
     this.saving.set(true);
     const before = this.original();

@@ -12,6 +12,8 @@ export const SITE = {
   supportHours: 'Mon–Fri, 9am–5pm',
   address: '123 Market Street, Springfield',
   returnDays: 30,
+  /** From Google Search Console → Settings → Ownership → HTML tag (only the content value). Not needed if you verify by DNS. */
+  googleSiteVerification: '',
   social: {
     instagram: '',
     facebook: '',

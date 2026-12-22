@@ -3,6 +3,7 @@ using ECommerce.Application.Common;
 using ECommerce.Application.DTOs.Products;
 using ECommerce.Application.Services.Interfaces;
 using ECommerce.Domain.Entities;
+using ECommerce.Domain.Enums;
 using ECommerce.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,6 +28,7 @@ public class ProductService : IProductService
         Slug = p.Slug,
         Description = p.Description,
         SKU = p.SKU,
+        Barcode = p.Barcode,
         Price = p.Price,
         DiscountPrice = p.DiscountPrice,
         StockQuantity = p.StockQuantity,
@@ -52,10 +54,14 @@ public class ProductService : IProductService
     public Task<ProductDto?> GetByIdAsync(Guid id, bool includeInactive = false, CancellationToken ct = default)
         => GetOneAsync(p => p.Id == id, includeInactive, ct);
 
-    public Task<ProductDto?> GetBySlugAsync(string slug, bool includeInactive = false, CancellationToken ct = default)
+    /// <summary>Also finds a product by a name it had before; the result then carries the current slug, so the page can redirect.</summary>
+    public async Task<ProductDto?> GetBySlugAsync(string slug, bool includeInactive = false, CancellationToken ct = default)
     {
         var normalized = (slug ?? string.Empty).Trim().ToLowerInvariant();
-        return GetOneAsync(p => p.Slug == normalized, includeInactive, ct);
+        var current = await GetOneAsync(p => p.Slug == normalized, includeInactive, ct);
+        if (current != null) return current;
+        var renamed = await _db.ProductOldSlugs.AsNoTracking().Where(s => s.Slug == normalized).Select(s => (Guid?)s.ProductId).FirstOrDefaultAsync(ct);
+        return renamed is { } id ? await GetOneAsync(p => p.Id == id, includeInactive, ct) : null;
     }
 
     private async Task<ProductDto?> GetOneAsync(System.Linq.Expressions.Expression<Func<Product, bool>> match, bool includeInactive, CancellationToken ct)
@@ -66,6 +72,43 @@ public class ProductService : IProductService
         var dto = Map(p);
         dto.CategoryPath = (await _categoryTree.GetByIdAsync(p.CategoryId, ct))?.Path ?? new();
         return dto;
+    }
+
+    public async Task<HomeProductsDto> GetHomeAsync(CancellationToken ct = default)
+    {
+        const int take = 10;
+        var since = DateTime.UtcNow.AddDays(-30);
+        var live = _db.Products.AsNoTracking().Where(p => p.IsActive && !p.IsDeleted && p.StockQuantity > 0);
+
+        var featured = await live.Where(p => p.IsFeatured)
+            .OrderByDescending(p => p.AverageRating).ThenByDescending(p => p.CreatedAt).ThenBy(p => p.Id)
+            .Select(p => new { p.Id, p.CategoryId }).ToListAsync(ct);
+        // The first of each category, then the second of each, and so on, so one category can't fill the list.
+        static List<Guid> Mix(IEnumerable<(Guid Id, Guid Category)> ranked) => ranked.GroupBy(p => p.Category).SelectMany(g => g.Select((p, rank) => (p.Id, rank)))
+            .OrderBy(x => x.rank).Select(x => x.Id).Take(take).ToList();
+        var picks = Mix(featured.Select(p => (p.Id, p.CategoryId)));
+
+        var sale = await live.Where(p => p.DiscountPrice != null && p.DiscountPrice < p.Price && p.Price > 0)
+            .OrderByDescending(p => (p.Price - p.DiscountPrice!.Value) / p.Price).ThenBy(p => p.Id).Select(p => p.Id).Take(take).ToListAsync(ct);
+        var recent = await live.OrderByDescending(p => p.CreatedAt).ThenBy(p => p.Id).Select(p => new { p.Id, p.CategoryId }).Take(60).ToListAsync(ct);
+        var newest = Mix(recent.Select(p => (p.Id, p.CategoryId)));
+
+        // An order says more about popularity than a bag add, and a bag add more than a visit.
+        var score = new Dictionary<Guid, int>();
+        void Count(IEnumerable<KeyValuePair<Guid, int>> rows, int weight) { foreach (var (id, n) in rows) score[id] = score.GetValueOrDefault(id) + n * weight; }
+        Count(await _db.ProductViews.Where(v => v.StartedAt >= since).GroupBy(v => v.ProductId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct), 1);
+        Count(await _db.ProductCartAdds.Where(a => a.CreatedAt >= since).GroupBy(a => a.ProductId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct), 3);
+        Count(await _db.OrderItems.Where(i => !i.Order.IsDeleted && i.Order.CreatedAt >= since && i.Order.Status != OrderStatus.Cancelled && i.Order.Status != OrderStatus.Refunded)
+            .GroupBy(i => i.ProductId).Select(g => new { g.Key, N = g.Select(i => i.OrderId).Distinct().Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct), 8);
+        var scored = score.Keys.ToList();
+        var popular = (await live.Where(p => scored.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct))
+            .OrderByDescending(id => score[id]).ThenBy(id => id).Take(take).ToList();
+
+        var ids = picks.Concat(sale).Concat(newest).Concat(popular).Distinct().ToList();
+        var products = (await _db.Products.AsNoTracking().Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images).Where(p => ids.Contains(p.Id)).ToListAsync(ct))
+            .ToDictionary(p => p.Id, Map);
+        List<ProductDto> Named(List<Guid> list) => list.Where(products.ContainsKey).Select(id => products[id]).ToList();
+        return new HomeProductsDto { Picks = Named(picks), Popular = Named(popular), OnSale = Named(sale), Newest = Named(newest) };
     }
 
     /// <summary>Other live products from the same category, then from its parent's branch; in-stock first.</summary>
@@ -91,6 +134,7 @@ public class ProductService : IProductService
             Slug = await UniqueSlugAsync(request.Name, null, ct),
             Description = RichTextSanitizer.Clean(request.Description),
             SKU = request.SKU,
+            Barcode = await CheckedBarcodeAsync(request.Barcode, null, ct),
             Price = request.Price,
             DiscountPrice = request.DiscountPrice,
             StockQuantity = request.StockQuantity,
@@ -104,6 +148,7 @@ public class ProductService : IProductService
         {
             p.Images.Add(new ProductImage { Url = url, IsPrimary = i == 0, SortOrder = i++ });
         }
+        await ReleaseOldSlugAsync(p.Slug, ct);
         await _repo.AddAsync(p, ct);
         await _uow.SaveChangesAsync(ct);
         return (await GetByIdAsync(p.Id, true, ct))!;
@@ -113,12 +158,21 @@ public class ProductService : IProductService
     {
         var tracked = await _repo.Query().Include(x => x.Images).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (tracked == null) return null;
-        // The URL follows the name: renaming a product gives it a new address.
+        // The URL follows the name: renaming a product gives it a new address, and the old one keeps redirecting to it.
         if (!string.Equals(tracked.Name, request.Name, StringComparison.Ordinal) || string.IsNullOrEmpty(tracked.Slug))
+        {
+            var before = tracked.Slug;
             tracked.Slug = await UniqueSlugAsync(request.Name, tracked.Id, ct);
+            if (tracked.Slug != before)
+            {
+                await ReleaseOldSlugAsync(tracked.Slug, ct);
+                if (!string.IsNullOrEmpty(before)) _db.ProductOldSlugs.Add(new ProductOldSlug { Slug = before, ProductId = tracked.Id });
+            }
+        }
         tracked.Name = request.Name;
         tracked.Description = RichTextSanitizer.Clean(request.Description);
         tracked.SKU = request.SKU;
+        tracked.Barcode = await CheckedBarcodeAsync(request.Barcode, tracked.Id, ct);
         tracked.Price = request.Price;
         tracked.DiscountPrice = request.DiscountPrice;
         tracked.StockQuantity = request.StockQuantity;
@@ -138,6 +192,23 @@ public class ProductService : IProductService
         }
         await _uow.SaveChangesAsync(ct);
         return await GetByIdAsync(id, true, ct);
+    }
+
+    /// <summary>A barcode must identify exactly one product, or a scan would ring up the wrong item.</summary>
+    private async Task<string?> CheckedBarcodeAsync(string? barcode, Guid? exceptId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(barcode)) return null;
+        var value = barcode.Trim();
+        if (value.Length > 64) throw new InvalidOperationException("A barcode can be at most 64 characters.");
+        var owner = await _db.Products.AsNoTracking().Where(p => p.Barcode == value && (exceptId == null || p.Id != exceptId)).Select(p => p.Name).FirstOrDefaultAsync(ct);
+        if (owner != null) throw new InvalidOperationException($"Barcode {value} is already used by {owner}.");
+        return value;
+    }
+
+    /// <summary>A product that takes this address now owns it, so it must no longer redirect elsewhere.</summary>
+    private async Task ReleaseOldSlugAsync(string slug, CancellationToken ct)
+    {
+        if (await _db.ProductOldSlugs.FindAsync([slug], ct) is { } old) _db.ProductOldSlugs.Remove(old);
     }
 
     /// <summary>"Linen Throw — Large!" → "linen-throw-large"; adds -2, -3… when another product already uses it.</summary>

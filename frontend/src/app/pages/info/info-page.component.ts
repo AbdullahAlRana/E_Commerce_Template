@@ -3,17 +3,18 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
-import { CURRENCIES, StoreSettingsService } from '../../core/services/store-settings.service';
+import { CURRENCIES, StoreSettingsService, moneyText } from '../../core/services/store-settings.service';
 import { SITE } from '../../core/site.config';
 import { BreadcrumbsComponent } from '../../shared/breadcrumbs.component';
 import { SeoService } from '../../shared/seo.service';
+import { NotFoundComponent } from '../not-found/not-found.component';
 import { INFO_PAGES } from './info-content';
 
 /** Help and legal pages (/help/:page, /legal/:page) with a sidebar of related pages. */
 @Component({
   selector: 'app-info-page',
   standalone: true,
-  imports: [RouterLink, BreadcrumbsComponent],
+  imports: [RouterLink, BreadcrumbsComponent, NotFoundComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (page(); as p) {
@@ -50,7 +51,7 @@ import { INFO_PAGES } from './info-content';
           </div>
         </article>
       </div>
-    }
+    } @else { <app-not-found /> }
   `,
   styleUrl: './info-page.component.css'
 })
@@ -61,10 +62,7 @@ export class InfoPageComponent {
   private locale = inject(LOCALE_ID);
   auth = inject(AuthService);
 
-  private money(v: number) {
-    const c = this.store.settings().currency;
-    try { return new Intl.NumberFormat(this.locale, { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v); } catch { return `${v} ${c}`; }
-  }
+  private money = (v: number) => moneyText(v, this.store.settings().currency, this.locale);
 
   /** Fills delivery/currency tokens in the copy from Studio → Settings (see info-content.ts). */
   fill(text: string): string {
@@ -72,7 +70,7 @@ export class InfoPageComponent {
     const currencyName = CURRENCIES.find(c => c.code === s.currency.toUpperCase())?.name ?? s.currency;
     const freeDeliveryNote = s.freeShippingThreshold != null ? ` Delivery is free on orders over ${this.money(s.freeShippingThreshold)}.` : '';
     const deliveryCosts = s.freeShippingThreshold != null
-      ? `Orders of ${this.money(s.freeShippingThreshold)} or more ship free. Below that, standard delivery is a flat ${this.money(s.shippingFlatRate)}.`
+      ? `Orders over ${this.money(s.freeShippingThreshold)} ship free. Otherwise, standard delivery is a flat ${this.money(s.shippingFlatRate)}.`
       : `Standard delivery is a flat ${this.money(s.shippingFlatRate)} on every order.`;
     return text.replace('{freeDeliveryNote}', freeDeliveryNote).replace('{deliveryCosts}', deliveryCosts).replace('{currencyName}', currencyName);
   }

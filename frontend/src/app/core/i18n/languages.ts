@@ -15,7 +15,7 @@ export const LANGUAGES: Language[] = [
 export const LANGUAGE_OVERRIDE_KEY = 'app.language';
 
 export function resolveLanguage(storeDefault: string): Language {
-  const wanted = localStorage.getItem(LANGUAGE_OVERRIDE_KEY) || storeDefault || 'en';
+  const wanted = (typeof localStorage === 'undefined' ? null : localStorage.getItem(LANGUAGE_OVERRIDE_KEY)) || storeDefault || 'en';
   return LANGUAGES.find(l => l.code === wanted) ?? LANGUAGES[0];
 }
 

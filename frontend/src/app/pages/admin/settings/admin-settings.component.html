@@ -92,6 +92,22 @@
           <span class="field-hint">{{ 'settings.lowStockHint' | t }}</span>
         </div>
       </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="st-pv">{{ 'settings.pointValue' | t }}</label>
+          <div class="input-affix"><span>{{ symbol() }}</span><input id="st-pv" class="input" type="number" min="0" step="0.01" name="loyaltyPointValue" [ngModel]="form().loyaltyPointValue" (ngModelChange)="patch({ loyaltyPointValue: +$event || 0 })" /></div>
+          <span class="field-hint">{{ 'settings.pointValueHint' | t }}</span>
+        </div>
+        <div class="field">
+          <label for="st-disc">{{ 'settings.cashierDiscount' | t }}</label>
+          <div class="input-affix suffix"><span>%</span><input id="st-disc" class="input" type="number" min="0" max="100" step="1" name="posMaxCashierDiscountPercent" [ngModel]="form().posMaxCashierDiscountPercent" (ngModelChange)="patch({ posMaxCashierDiscountPercent: +$event || 0 })" /></div>
+          <span class="field-hint">{{ 'settings.cashierDiscountHint' | t }}</span>
+        </div>
+      </div>
+      <div class="field">
+        <label><button type="button" class="switch switch-sm" role="switch" [attr.aria-checked]="form().posCashierCanRefund" [attr.aria-label]="'settings.cashierRefund' | t" (click)="patch({ posCashierCanRefund: !form().posCashierCanRefund })"><span class="switch-knob"></span></button>
+          <span class="switch-label">{{ 'settings.cashierRefund' | t }}</span></label>
+      </div>
       <div class="field">
         <label for="st-foot">{{ 'settings.receiptFooter' | t }} <span class="optional">{{ 'settings.optional' | t }}</span></label>
         <textarea id="st-foot" class="input" rows="2" maxlength="240" name="receiptFooter" [ngModel]="form().receiptFooter" (ngModelChange)="patch({ receiptFooter: $event })"></textarea>

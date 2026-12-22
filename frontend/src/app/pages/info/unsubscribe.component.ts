@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Meta } from '@angular/platform-browser';
+import { SeoService } from '../../shared/seo.service';
 import { environment } from '../../../environments/environment';
 
 /** Landing page for the one-click unsubscribe link in newsletter emails. */
@@ -23,7 +23,7 @@ export class UnsubscribeComponent implements OnInit {
   private route = inject(ActivatedRoute);
   state = signal<'working' | 'done' | 'failed'>('working');
   message = signal('');
-  constructor() { inject(Meta).updateTag({ name: 'robots', content: 'noindex' }); }
+  constructor() { inject(SeoService).set({ title: 'Email preferences', noindex: true }); }
   ngOnInit() {
     const token = this.route.snapshot.queryParamMap.get('token');
     if (!token) { this.state.set('failed'); this.message.set('The link is incomplete. Open it straight from the email.'); return; }

@@ -41,7 +41,7 @@
         <ul>
           <li><a routerLink="/products">Shop all</a></li>
           <li><a routerLink="/products" [queryParams]="{ featured: true }">Featured</a></li>
-          @for (c of categories().slice(0, 5); track c.id) { <li><a routerLink="/products" [queryParams]="{ category: c.id }">{{ c.name }}</a></li> }
+          @for (c of categories().slice(0, 5); track c.id) { <li><a [routerLink]="c.id | categoryLink:c.name">{{ c.name }}</a></li> }
         </ul>
       </div>
       <div class="col" [class.open]="openCol() === 'help'">

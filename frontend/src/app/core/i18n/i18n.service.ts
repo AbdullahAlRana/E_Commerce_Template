@@ -33,5 +33,5 @@ export class I18nService {
     if (code) localStorage.setItem(LANGUAGE_OVERRIDE_KEY, code); else localStorage.removeItem(LANGUAGE_OVERRIDE_KEY);
     location.reload();
   }
-  get deviceOverride() { return localStorage.getItem(LANGUAGE_OVERRIDE_KEY); }
+  get deviceOverride() { return typeof localStorage === 'undefined' ? null : localStorage.getItem(LANGUAGE_OVERRIDE_KEY); }
 }

@@ -24,6 +24,14 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Coupon> Coupons => Set<Coupon>();
     public DbSet<NewsletterSubscriber> NewsletterSubscribers => Set<NewsletterSubscriber>();
     public DbSet<LoyaltyMember> LoyaltyMembers => Set<LoyaltyMember>();
+    public DbSet<RegisterShift> RegisterShifts => Set<RegisterShift>();
+    public DbSet<CashMovement> CashMovements => Set<CashMovement>();
+    public DbSet<PosPayment> PosPayments => Set<PosPayment>();
+    public DbSet<PosRefund> PosRefunds => Set<PosRefund>();
+    public DbSet<PosRefundItem> PosRefundItems => Set<PosRefundItem>();
+    public DbSet<ProductView> ProductViews => Set<ProductView>();
+    public DbSet<ProductCartAdd> ProductCartAdds => Set<ProductCartAdd>();
+    public DbSet<ProductOldSlug> ProductOldSlugs => Set<ProductOldSlug>();
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
     public DbSet<DeliveryPartner> DeliveryPartners => Set<DeliveryPartner>();
     public DbSet<ReturnRequest> ReturnRequests => Set<ReturnRequest>();
@@ -64,6 +72,12 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
         });
         builder.Entity<Product>().Property(p => p.Slug).HasMaxLength(120);
         builder.Entity<Product>().HasIndex(p => p.Slug).IsUnique();
+        builder.Entity<ProductOldSlug>(e =>
+        {
+            e.HasKey(s => s.Slug);
+            e.Property(s => s.Slug).HasMaxLength(120);
+            e.HasOne(s => s.Product).WithMany().HasForeignKey(s => s.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
         builder.Entity<Product>()
             .HasOne(p => p.Category).WithMany(c => c.Products).HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<Product>()
@@ -82,6 +96,57 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             .HasOne(o => o.ShippingAddress).WithMany().HasForeignKey(o => o.ShippingAddressId).OnDelete(DeleteBehavior.SetNull);
         builder.Entity<Order>().HasIndex(o => o.PosTransactionId).IsUnique().HasFilter("\"PosTransactionId\" IS NOT NULL");
         builder.Entity<Order>().HasOne<LoyaltyMember>().WithMany().HasForeignKey(o => o.LoyaltyMemberId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<Order>().Property(o => o.PosReviewNote).HasMaxLength(4000);
+        builder.Entity<Order>().HasOne<RegisterShift>().WithMany().HasForeignKey(o => o.ShiftId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Product>().Property(p => p.Barcode).HasMaxLength(64);
+        builder.Entity<Product>().HasIndex(p => p.Barcode).IsUnique().HasFilter("\"Barcode\" IS NOT NULL");
+        builder.Entity<RegisterShift>(e =>
+        {
+            e.Property(s => s.RegisterName).HasMaxLength(60);
+            e.Property(s => s.OpenedByUserId).HasMaxLength(450);
+            e.Property(s => s.ClosedByUserId).HasMaxLength(450);
+            e.Property(s => s.ClosingNote).HasMaxLength(500);
+            e.HasIndex(s => s.OpenedAt);
+            // A register has one drawer, so it can have only one open shift.
+            e.HasIndex(s => s.RegisterName).IsUnique().HasFilter("\"ClosedAt\" IS NULL");
+        });
+        builder.Entity<CashMovement>(e =>
+        {
+            e.Property(m => m.Reason).HasMaxLength(200);
+            e.Property(m => m.UserId).HasMaxLength(450);
+            e.HasOne(m => m.Shift).WithMany(s => s.Movements).HasForeignKey(m => m.ShiftId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<PosPayment>(e =>
+        {
+            e.Property(p => p.Reference).HasMaxLength(40);
+            e.HasOne(p => p.Order).WithMany(o => o.PosPayments).HasForeignKey(p => p.OrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<PosRefund>(e =>
+        {
+            e.Property(r => r.TransactionId).HasMaxLength(32);
+            e.Property(r => r.Reason).HasMaxLength(300);
+            e.Property(r => r.UserId).HasMaxLength(450);
+            e.HasIndex(r => r.TransactionId).IsUnique();
+            e.HasOne(r => r.Order).WithMany(o => o.PosRefunds).HasForeignKey(r => r.OrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.Shift).WithMany().HasForeignKey(r => r.ShiftId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<PosRefundItem>(e =>
+        {
+            e.HasOne(i => i.Refund).WithMany(r => r.Items).HasForeignKey(i => i.RefundId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(i => i.OrderItem).WithMany().HasForeignKey(i => i.OrderItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<ProductView>(e =>
+        {
+            e.HasIndex(v => new { v.ProductId, v.VisitorId });
+            e.HasIndex(v => v.StartedAt);
+            e.HasIndex(v => v.LiveUntil);
+            e.HasOne(v => v.Product).WithMany().HasForeignKey(v => v.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<ProductCartAdd>(e =>
+        {
+            e.HasIndex(a => a.CreatedAt);
+            e.HasOne(a => a.Product).WithMany().HasForeignKey(a => a.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
         builder.Entity<DeliveryPartner>(e =>
         {
             e.Property(p => p.Name).HasMaxLength(120);

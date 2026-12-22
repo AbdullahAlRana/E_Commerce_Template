@@ -14,6 +14,13 @@ public class Order : BaseEntity
     public string? PosCustomerPhone { get; set; }
     public Guid? LoyaltyMemberId { get; set; }
     public int LoyaltyPointsEarned { get; set; }
+    public int LoyaltyPointsRedeemed { get; set; }
+    /// <summary>Register shift the sale was rung up in (POS only).</summary>
+    public Guid? ShiftId { get; set; }
+    /// <summary>Total returned to the customer by in-store refunds (POS only).</summary>
+    public decimal RefundedAmount { get; set; }
+    /// <summary>Differences a manager should check on a POS sale, e.g. an old offline price or a stock shortfall.</summary>
+    public string? PosReviewNote { get; set; }
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
     public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.Pending;
     public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.CashOnDelivery;
@@ -41,5 +48,7 @@ public class Order : BaseEntity
     public string? DeliveredTo { get; set; }
 
     public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();
+    public ICollection<PosPayment> PosPayments { get; set; } = new List<PosPayment>();
+    public ICollection<PosRefund> PosRefunds { get; set; } = new List<PosRefund>();
     public ICollection<ReturnRequest> Returns { get; set; } = new List<ReturnRequest>();
 }

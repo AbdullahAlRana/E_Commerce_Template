@@ -1,3 +1,4 @@
+using ECommerce.Application.DTOs.Pos;
 using ECommerce.Application.Common;
 using ECommerce.Application.DTOs.Addresses;
 using ECommerce.Application.DTOs.Auth;
@@ -67,6 +68,7 @@ public interface IProductService
     Task<PagedResult<ProductDto>> GetAllAsync(int page, int pageSize, string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default);
     Task<ProductDto?> GetByIdAsync(Guid id, bool includeInactive = false, CancellationToken ct = default);
     Task<ProductDto?> GetBySlugAsync(string slug, bool includeInactive = false, CancellationToken ct = default);
+    Task<HomeProductsDto> GetHomeAsync(CancellationToken ct = default);
     Task<IReadOnlyList<ProductDto>> GetRelatedAsync(Guid id, int take, CancellationToken ct = default);
     Task<ProductDto> CreateAsync(CreateProductRequest request, CancellationToken ct = default);
     Task<ProductDto?> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default);
@@ -178,6 +180,18 @@ public interface INewsletterService
     Task<bool> UnsubscribeAsync(string token, CancellationToken ct = default);
 }
 
+public interface IProductInsightsService
+{
+    /// <summary>Marks the page as open and returns how many people have it open, or null if the product is not for sale.</summary>
+    Task<int?> CheckInAsync(Guid productId, Guid visitorId, CancellationToken ct = default);
+    Task LeaveAsync(Guid productId, Guid visitorId, CancellationToken ct = default);
+    Task<int> ViewersAsync(Guid productId, CancellationToken ct = default);
+    Task<bool> RecordCartAddAsync(Guid productId, int quantity, CancellationToken ct = default);
+    Task<ECommerce.Application.DTOs.Insights.StoreInsightsDto> GetStoreAsync(int days, CancellationToken ct = default);
+    Task<ECommerce.Application.DTOs.Insights.ProductInsightsDto?> GetProductAsync(Guid productId, CancellationToken ct = default);
+    Task<int> DeleteOldAsync(CancellationToken ct = default);
+}
+
 public interface IDashboardService
 {
     Task<object> GetStatsAsync(CancellationToken ct = default);
@@ -187,4 +201,22 @@ public interface IStoreSettingsService
 {
     Task<ECommerce.Application.DTOs.Settings.StoreSettingsDto> GetAsync(CancellationToken ct = default);
     Task<ECommerce.Application.DTOs.Settings.StoreSettingsDto> UpdateAsync(ECommerce.Application.DTOs.Settings.UpdateStoreSettingsRequest request, CancellationToken ct = default);
+}
+
+public interface IPosService
+{
+    Task<PosMembershipResponse> LookupMembershipAsync(string? email, string? phone, CancellationToken ct = default);
+    Task<PosSaleResponse> RecordSaleAsync(PosActor actor, PosSaleRequest request, CancellationToken ct = default);
+    Task<PagedResult<PosSaleSummaryDto>> GetSalesAsync(string? search, Guid? shiftId, bool reviewOnly, int page, int pageSize, CancellationToken ct = default);
+    Task<PosSaleResponse?> GetSaleAsync(Guid id, CancellationToken ct = default);
+    Task<decimal> PreviewRefundAsync(Guid orderId, PosRefundPreviewRequest request, CancellationToken ct = default);
+    Task<PosSaleResponse> RefundAsync(PosActor actor, Guid orderId, PosRefundRequest request, CancellationToken ct = default);
+    Task ClearReviewAsync(Guid orderId, CancellationToken ct = default);
+    Task EmailReceiptAsync(Guid orderId, string email, CancellationToken ct = default);
+    Task<ShiftReportDto?> GetCurrentShiftAsync(string registerName, CancellationToken ct = default);
+    Task<ShiftReportDto> OpenShiftAsync(PosActor actor, OpenShiftRequest request, CancellationToken ct = default);
+    Task<ShiftReportDto> AddMovementAsync(PosActor actor, Guid shiftId, CashMovementRequest request, CancellationToken ct = default);
+    Task<ShiftReportDto> CloseShiftAsync(PosActor actor, Guid shiftId, CloseShiftRequest request, CancellationToken ct = default);
+    Task<ShiftReportDto> GetShiftReportAsync(PosActor actor, Guid shiftId, CancellationToken ct = default);
+    Task<PagedResult<ShiftSummaryDto>> GetShiftsAsync(PosActor actor, int page, int pageSize, CancellationToken ct = default);
 }

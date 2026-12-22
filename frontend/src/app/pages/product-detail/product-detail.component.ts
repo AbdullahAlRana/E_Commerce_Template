@@ -12,14 +12,18 @@ import { BreadcrumbsComponent } from '../../shared/breadcrumbs.component';
 import { RichContentComponent, excerpt } from '../../shared/rich-content.component';
 import { Crumb, SeoService } from '../../shared/seo.service';
 import { RecentlyViewedService, ViewedProduct } from '../../shared/recently-viewed.service';
-import { StoreSettingsService } from '../../core/services/store-settings.service';
-const FALLBACK = 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=1200&q=80';
-type Tab = 'description' | 'details' | 'delivery';
+import { CategoryLinkPipe, categoryPath } from '../../shared/category-link';
+import { StoreSettingsService, moneyText } from '../../core/services/store-settings.service';
+import { ProductInsightsService } from '../../core/services/product-insights.service';
+import { ProductInsightsComponent } from './product-insights.component';
+import { ProductTileComponent } from '../../shared/product-tile.component';
+import { SITE } from '../../core/site.config';
+
 
 @Component({
   selector: 'app-product-detail',
   standalone: true,
-  imports: [RouterLink, CurrencyPipe, DatePipe, FormsModule, BreadcrumbsComponent, RichContentComponent],
+  imports: [RouterLink, CurrencyPipe, DatePipe, FormsModule, BreadcrumbsComponent, RichContentComponent, ProductInsightsComponent, ProductTileComponent, CategoryLinkPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './product-detail.component.html',
   styleUrl: './product-detail.component.css'
@@ -37,24 +41,37 @@ export class ProductDetailComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   private storeSettings = inject(StoreSettingsService);
   private locale = inject(LOCALE_ID);
+  private insights = inject(ProductInsightsService);
   auth = inject(AuthService);
 
-  readonly fallback = FALLBACK;
+  readonly returnDays = SITE.returnDays;
   product = signal<Product | null>(null);
   loading = signal(true);
   notFound = signal(false);
+  failed = signal(false);
   crumbs = signal<Crumb[]>([{ label: 'Shop', link: '/products' }]);
   related = signal<Product[]>([]);
   recent = signal<ViewedProduct[]>([]);
 
+  /** People with this page open right now, this shopper included. Null until known, or when the store can't be reached. */
+  viewers = signal<number | null>(null);
+  viewersText = computed(() => {
+    const n = this.viewers();
+    if (n === null) return '';
+    if (n === 0) return this.auth.isStaff ? 'No shoppers are viewing this right now' : '';
+    return n === 1 ? '1 person is viewing this right now' : `${n.toLocaleString(this.locale)} people are viewing this right now`;
+  });
+
   // gallery
   active = signal(0);
-  lightbox = signal(false);
-  zoom = signal<{ x: number; y: number } | null>(null);
+  private viewer = viewChild<ElementRef<HTMLDialogElement>>('viewer');
+  private broken = signal<ReadonlySet<string>>(new Set());
+  private touchX = 0;
+  /** Primary photo first. Photos that don't load are left out; with none left the page shows the product's initial. */
   images = computed(() => {
     const p = this.product();
     const list = [...(p?.images ?? [])].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder).map(i => i.url);
-    return list.length ? list : [p?.primaryImageUrl || FALLBACK];
+    return list.filter(u => !this.broken().has(u));
   });
 
   // purchase
@@ -68,25 +85,18 @@ export class ProductDetailComponent implements OnInit {
   stock = computed(() => {
     const q = this.product()?.stockQuantity ?? 0;
     if (q <= 0) return { tone: 'out', label: 'Out of stock', note: 'We’re restocking soon. Save it to your wishlist so you don’t lose it.' };
-    if (q <= 5) return { tone: 'low', label: `Only ${q} left`, note: 'Order soon — this one is running low.' };
-    return { tone: 'in', label: 'In stock', note: 'Ready to ship, usually within 1–2 business days.' };
+    if (q <= 5) return { tone: 'low', label: `Only ${q} left`, note: 'Ships within 1–2 business days.' };
+    return { tone: 'in', label: 'In stock', note: 'Ships within 1–2 business days.' };
   });
   /** How far the bag (plus this item) is from free delivery, per Studio → Settings. Null when free delivery is off. */
   freeShipping = computed(() => {
     const p = this.product(); if (!p) return null;
     const threshold = this.storeSettings.settings().freeShippingThreshold; if (threshold == null) return null;
-    const bag = this.cartTotal() + (this.added() ? 0 : p.effectivePrice * this.qty());
-    return bag >= threshold ? { done: true, remaining: 0, pct: 100 } : { done: false, remaining: threshold - bag, pct: Math.round(bag / threshold * 100) };
+    const bag = Math.round((this.cartTotal() + (this.added() ? 0 : p.effectivePrice * this.qty())) * 100) / 100;
+    // Same rule as checkout: the bag has to be over the threshold, not equal to it.
+    return bag > threshold ? { done: true, remaining: 0, pct: 100 } : { done: false, remaining: Math.max(0.01, threshold - bag), pct: Math.round(bag / threshold * 100) };
   });
-  private money0 = (v: number) => {
-    const c = this.storeSettings.settings().currency;
-    try { return new Intl.NumberFormat(this.locale, { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v); } catch { return `${v} ${c}`; }
-  };
-  /** Delivery promise line, from the store's delivery settings. */
-  deliveryPromise = computed(() => {
-    const s = this.storeSettings.settings();
-    return s.freeShippingThreshold != null ? `Free over ${this.money0(s.freeShippingThreshold)} · ships in 1–2 days` : `Flat ${this.money0(s.shippingFlatRate)} delivery · ships in 1–2 days`;
-  });
+  private money0 = (v: number) => moneyText(v, this.storeSettings.settings().currency, this.locale);
   /** Delivery tab copy, from the store's delivery settings. */
   deliveryTab = computed(() => {
     const s = this.storeSettings.settings();
@@ -96,9 +106,6 @@ export class ProductDetailComponent implements OnInit {
     return `Orders ship within 1–2 business days with tracking. ${charge} You’ll get an email when your order ships.`;
   });
   private cartTotal = signal(0);
-
-  // content
-  tab = signal<Tab>('description');
 
   // reviews
   reviews = signal<Review[]>([]);
@@ -128,50 +135,66 @@ export class ProductDetailComponent implements OnInit {
   constructor() {
     // Watch the buy button once it is rendered (it appears after the product loads).
     effect(() => this.watchBuyBox(this.buyBox()?.nativeElement));
+    // Count this page as open for as long as the product is on screen.
+    effect(onCleanup => {
+      const p = this.product();
+      if (!p?.isActive) return;
+      const sub = this.insights.watch(p.id).subscribe(n => this.viewers.set(n));
+      onCleanup(() => { sub.unsubscribe(); this.viewers.set(null); });
+    });
   }
 
   ngOnInit() {
     this.route.paramMap.subscribe(params => this.load(params.get('slug')!));
     this.cart.cart$.subscribe(c => this.cartTotal.set(c?.subTotal ?? 0));
-    this.destroyRef.onDestroy(() => { this.observer?.disconnect(); this.doc.getElementById('ld-product')?.remove(); this.doc.body.style.overflow = ''; });
+    this.destroyRef.onDestroy(() => { this.observer?.disconnect(); });
   }
 
+  retry() { this.load(this.route.snapshot.paramMap.get('slug')!); }
   private load(slug: string) {
-    this.loading.set(true); this.notFound.set(false); this.product.set(null); this.related.set([]); this.reviews.set([]);
-    this.active.set(0); this.qty.set(1); this.added.set(false); this.message.set(null); this.tab.set('description');
+    this.loading.set(true); this.notFound.set(false); this.failed.set(false); this.product.set(null); this.related.set([]); this.reviews.set([]);
+    this.active.set(0); this.qty.set(1); this.added.set(false); this.message.set(null);
     this.newRating.set(0); this.newComment.set(''); this.reviewMessage.set(null);
     this.recent.set(this.recentlyViewed.othersThan(slug).slice(0, 8));
     this.ps.getBySlug(slug).subscribe({
       next: p => {
+        // Renamed since this link was made: go to the current address, and tell search engines to do the same.
+        if (p.slug !== slug) { this.seo.moved(); this.router.navigate(['/products', p.slug], { replaceUrl: true, queryParamsHandling: 'preserve' }); return; }
         this.recent.set(this.recentlyViewed.others(p.id).slice(0, 8));
         this.rs.byProduct(p.id).subscribe({ next: r => { this.reviews.set(r); this.structuredData(p); }, error: () => this.reviews.set([]) });
         if (this.auth.isLoggedIn) this.ws.get().subscribe({ next: ids => this.saved.set(ids.includes(p.id)), error: () => undefined });
         this.product.set(p); this.loading.set(false);
-        this.crumbs.set([{ label: 'Shop', link: '/products' }, ...(p.categoryPath ?? []).map(c => ({ label: c.name, link: '/products', queryParams: { category: c.id } })), { label: p.name }]);
-        this.seo.set({ title: p.name, description: excerpt(p.description) || `${p.name} from Everyday${p.categoryName ? ' · ' + p.categoryName : ''}.`, image: p.primaryImageUrl });
+        this.crumbs.set([{ label: 'Shop', link: '/products' }, ...(p.categoryPath ?? []).map(c => ({ label: c.name, link: categoryPath(c.id, c.name) })), { label: p.name }]);
+const by = p.brandName && !p.name.toLowerCase().includes(p.brandName.toLowerCase()) ? ` by ${p.brandName}` : '';
+        const category = p.categoryName ? ` in ${p.categoryName}` : '';
+        this.seo.set({ title: p.name + by, description: excerpt(p.description, this.doc) || `Shop ${p.name}${by}${category}. ${this.deliveryTab()}`, image: p.primaryImageUrl, path: `/products/${p.slug}`, type: 'product', noindex: !p.isActive });
         if (p.isActive) this.recentlyViewed.add(p);
         this.ps.related(p.id, 8).subscribe({ next: r => this.related.set(r), error: () => this.related.set([]) });
         this.structuredData(p);
       },
-      error: () => { this.loading.set(false); this.notFound.set(true); this.seo.set({ title: 'Product not found' }); }
+      error: e => {
+        this.loading.set(false);
+        if (e?.status === 404) { this.notFound.set(true); this.seo.set({ title: 'Product not found', noindex: true }); this.seo.notFound(); }
+        else { this.failed.set(true); this.seo.unavailable(); }
+      }
     });
     this.saved.set(false);
   }
 
   // ---- gallery
-  select(i: number) { const n = this.images().length; this.active.set((i + n) % n); }
-  onZoomMove(e: MouseEvent) {
-    if (matchMedia('(hover: none)').matches) return;
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    this.zoom.set({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 });
+  select(i: number) { const n = this.images().length; if (n) this.active.set((i + n) % n); }
+  imageFailed(url: string) { this.broken.update(b => new Set([...b, url])); this.active.set(0); }
+  touchStart(e: TouchEvent) { this.touchX = e.touches.length === 1 ? e.touches[0].clientX : NaN; }
+  touchEnd(e: TouchEvent) {
+    const moved = e.changedTouches[0].clientX - this.touchX;
+    if (Math.abs(moved) > 45) this.select(this.active() + (moved < 0 ? 1 : -1));
   }
-  openLightbox() { this.lightbox.set(true); this.doc.body.style.overflow = 'hidden'; }
-  closeLightbox() { this.lightbox.set(false); this.doc.body.style.overflow = ''; }
+  openLightbox() { this.viewer()?.nativeElement.showModal(); }
+  closeLightbox() { this.viewer()?.nativeElement.close(); }
   @HostListener('document:keydown', ['$event'])
   onKey(e: KeyboardEvent) {
-    if (!this.lightbox()) return;
-    if (e.key === 'Escape') this.closeLightbox();
-    else if (e.key === 'ArrowRight') this.select(this.active() + 1);
+    if (!this.viewer()?.nativeElement.open) return;
+    if (e.key === 'ArrowRight') this.select(this.active() + 1);
     else if (e.key === 'ArrowLeft') this.select(this.active() - 1);
   }
 
@@ -232,18 +255,33 @@ export class ProductDetailComponent implements OnInit {
     this.observer.observe(el);
   }
 
-  /** schema.org Product so search results can show price, stock and rating. */
+  /** schema.org Product so search results can show price, stock and rating. Ratings come from real reviews only. */
   private structuredData(p: Product) {
     const s = this.ratingSummary();
-    const data: Record<string, unknown> = {
-      '@context': 'https://schema.org', '@type': 'Product', name: p.name, sku: p.sku, image: this.images(),
-      description: excerpt(p.description, 500) || undefined, brand: p.brandName ? { '@type': 'Brand', name: p.brandName } : undefined,
+    const code = p.barcode ?? '';
+    this.seo.structured('ld-product', {
+      '@type': 'Product', name: p.name, sku: p.sku, image: this.images().map(u => this.seo.absolute(u)),
+      description: excerpt(p.description, this.doc, 5000) || undefined, brand: p.brandName ? { '@type': 'Brand', name: p.brandName } : undefined,
+      gtin: isGtin(code) ? code : undefined,
       category: (p.categoryPath ?? []).map(c => c.name).join(' > ') || undefined,
-      offers: { '@type': 'Offer', priceCurrency: this.storeSettings.settings().currency, price: p.effectivePrice.toFixed(2), url: location.href, availability: p.stockQuantity > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' },
-      ...(s.total ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: s.avg.toFixed(1), reviewCount: s.total } } : {})
-    };
-    let el = this.doc.getElementById('ld-product');
-    if (!el) { el = this.doc.createElement('script'); el.id = 'ld-product'; el.setAttribute('type', 'application/ld+json'); this.doc.head.appendChild(el); }
-    el.textContent = JSON.stringify(data);
+      offers: {
+        '@type': 'Offer', priceCurrency: this.storeSettings.settings().currency, price: p.effectivePrice.toFixed(2), url: this.seo.absolute(`/products/${p.slug}`),
+        availability: p.stockQuantity > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', itemCondition: 'https://schema.org/NewCondition'
+      },
+      ...(s.total ? {
+        aggregateRating: { '@type': 'AggregateRating', ratingValue: s.avg.toFixed(1), reviewCount: s.total },
+        review: this.reviews().slice(0, 5).map(r => ({ '@type': 'Review', author: { '@type': 'Person', name: r.userName }, datePublished: r.createdAt.slice(0, 10), reviewRating: { '@type': 'Rating', ratingValue: r.rating }, reviewBody: r.comment || undefined }))
+      } : {})
+    });
   }
+}
+
+/** A worldwide product number with a valid check digit, not a code made up in the store (same rule as the API's Google feed). */
+function isGtin(code: string) {
+  if (!/^(\d{8}|\d{12,14})$/.test(code)) return false;
+  const full = code.padStart(14, '0');
+  if ((code.length === 12 || code.length === 13) && (full[1] === '2' || /^00[24]/.test(full))) return false;
+  if (code.length === 8 && /^[02]/.test(code)) return false;
+  const sum = [...full.slice(0, 13)].reduce((t, c, i) => t + +c * (i % 2 ? 1 : 3), 0);
+  return (10 - sum % 10) % 10 === +full[13];
 }
