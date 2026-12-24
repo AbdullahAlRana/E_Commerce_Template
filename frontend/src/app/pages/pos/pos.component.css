@@ -112,20 +112,27 @@ pos-payment,pos-shift-panel,pos-sales-panel{display:contents}
 .toast{display:flex;align-items:center;gap:10px;padding:10px 8px 10px 14px;border-radius:12px;background:#111827;color:#fff;font-size:13.5px;box-shadow:0 10px 30px rgb(0 0 0/.3);animation:rise .2s}
 .toast span{flex:1}.toast.warn{background:#78350f}.toast.error{background:#991b1b}.toast button{min-height:32px;padding:0 10px;border-radius:8px;font-weight:700;color:#fff}.toast button:hover{background:rgb(255 255 255/.15)}.toast .dismiss{opacity:.7;display:grid;place-items:center}
 
-/* Phones: the ticket sits under the catalog, so a bar follows the cashier down to it. */
-.ticket-bar{display:none}.only-sm{display:none!important}
+/* Phones: the catalog has the whole screen; a bar at the bottom opens the ticket over it. */
+.ticket-bar,.ticket-back{display:none}.only-sm{display:none!important}
 @media (max-width:1280px){.hide-md{display:none}}
 @media (max-width:1100px){.toolbar .select{max-width:130px}.layout{gap:12px;padding-inline:14px}.topbar{padding-inline:14px}.grid{grid-template-columns:repeat(auto-fill,minmax(144px,1fr))}}
 @media (max-width:860px){
   :host{height:auto;min-height:100dvh}.layout{display:flex;flex-direction:column}
-  .products-scroll{max-height:56vh}.lines{max-height:none;overflow:visible}
-  .cta .big{min-height:60px}.ticket{overflow:visible;scroll-margin-top:8px}
-  .ticket-bar{position:sticky;bottom:10px;z-index:5;display:flex;align-items:center;gap:10px;min-height:54px;padding:0 16px;border-radius:14px;background:var(--brand);color:var(--brand-ink);font-weight:650;box-shadow:0 6px 20px rgb(0 0 0/.25)}
+  .layout{padding-bottom:0}.products-scroll{overflow:visible;padding-inline:0}
+  .toolbar{position:sticky;top:0;z-index:4;margin-inline:-14px;padding:8px 14px;background:var(--bg)}
+  .pager{padding-bottom:6px}.name,.linfo b{font-size:14.5px}.meta,.stock{font-size:12.5px}
+  .ticket{position:fixed;z-index:30;inset:0;border:0;border-radius:0;padding-top:env(safe-area-inset-top);visibility:hidden;transform:translateY(100%);transition:transform .28s cubic-bezier(.2,.8,.2,1),visibility .28s}
+  .ticket.open{visibility:visible;transform:none}
+  .ticket-head{padding:10px 12px 10px 6px}.ticket-head h2{flex:1}.ticket-back{display:grid;place-items:center;width:44px;height:44px;border-radius:12px}
+  .chip-btn{height:42px}.summary{padding-bottom:calc(14px + env(safe-area-inset-bottom))}.stepper button{min-width:42px;min-height:42px}.lright .x{min-width:42px;min-height:42px}
+  .cta .big{min-height:56px}.toasts{bottom:calc(84px + env(safe-area-inset-bottom));inset-inline:14px;max-width:none}
+  .ticket-bar{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5;flex:none;margin-bottom:calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;min-height:54px;padding:0 16px;border-radius:14px;background:var(--brand);color:var(--brand-ink);font-weight:650;box-shadow:0 6px 20px rgb(0 0 0/.25)}
   .ticket-bar .count{background:var(--brand-ink);color:var(--brand)}.ticket-bar b{margin-inline-start:auto;font-size:18px;font-variant-numeric:tabular-nums}
 }
 @media (max-width:720px){
-  .hide-sm{display:none}.only-sm{display:flex!important}.topbar{flex-wrap:wrap;gap:8px}.brand>span:last-child{display:none}.toolbar{flex-wrap:wrap}.search{flex-basis:100%}.toolbar .select{flex:1;max-width:none}
+  .hide-sm{display:none}.only-sm{display:flex!important}.topbar{gap:8px;padding-top:calc(8px + env(safe-area-inset-top))}.shift-btn{min-width:0;flex:0 1 auto}.shift-btn small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top-actions{flex:1;justify-content:flex-end;gap:4px}.brand>span:last-child{display:none}.toolbar{flex-wrap:wrap}.search{flex-basis:100%}.toolbar .select{flex:1;max-width:none}
 }
 @media (max-height:800px) and (min-width:861px){.summary{padding-block:8px 12px}.customer{margin-bottom:6px}}
 
 .options{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:10px}.options button{display:grid;gap:3px;min-height:76px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-align:start}.options button:hover:not(:disabled),.options button:focus-visible{border-color:var(--brand)}.options button:disabled{opacity:.45}.options small{color:var(--muted)}
+@media (max-width:860px) and (prefers-reduced-motion:reduce){.ticket{transition:none}}

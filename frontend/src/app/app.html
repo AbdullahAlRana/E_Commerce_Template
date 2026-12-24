@@ -54,13 +54,22 @@
       <button class="icon-link bag-link" type="button" (click)="openCart()" aria-haspopup="dialog" [attr.aria-expanded]="cartOpen" [attr.aria-label]="'Open shopping bag, ' + bagCount() + ' items'"><span class="bag-ico"><s-icon name="bag" [size]="22" />@if (bagCount()) { <span class="bag-count">{{ bagCount() > 99 ? '99+' : bagCount() }}</span> }</span><span class="action-label">{{ 'account.bag' | t }}</span></button>
     </div>
   </div>
-  <div class="mobile-nav"><a routerLink="/products">{{ 'mobile.shop' | t }}</a>@if (categories.length) { <span class="cat-wrap" [class.dancing]="catHint()"><button type="button" class="cat-trigger" [attr.aria-label]="'nav.categories' | t" (click)="toggleCategories($event, true)" aria-haspopup="dialog"><span class="dance" aria-hidden="true">@for (l of catLetters(); track $index) {<span [style.--i]="$index">{{ l }}</span>}</span></button>@if (catHint()) { @defer { <button type="button" class="cat-peek" (click)="toggleCategories($event, true)"><app-category-hint [categories]="categories" /></button> } }</span> }<a [routerLink]="auth.user() ? '/account/wishlist' : '/login'">{{ 'mobile.saved' | t }}</a><a [routerLink]="auth.user() ? '/account' : '/login'">{{ 'mobile.account' | t }}</a><button type="button" (click)="openCart()">{{ 'account.bag' | t }}</button></div>
   @defer (when catOpen(); prefetch on idle) {
     @if (catOpen()) { <app-category-menu [categories]="categories" [mobile]="catMobile()" [takeFocus]="catFocus()" (closed)="closeCategories($event)" (hovering)="hoverPanel($event)" /> }
   }
 </header>
 <main class="page-width page-main"><router-outlet /></main>
 <app-site-footer [categories]="categories" />
+<nav class="tabbar" [attr.aria-label]="'mobile.nav' | t">
+  <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="samePage" ariaCurrentWhenActive="page"><s-icon name="home" [size]="22" />{{ 'mobile.home' | t }}</a>
+  <a routerLink="/products" routerLinkActive="on" [routerLinkActiveOptions]="samePage" ariaCurrentWhenActive="page"><s-icon name="store" [size]="22" />{{ 'mobile.shop' | t }}</a>
+  @if (categories.length) {
+    <span class="cat-wrap" [class.dancing]="catHint()"><button type="button" class="cat-trigger" [class.on]="catOpen()" [attr.aria-label]="'nav.categories' | t" (click)="toggleCategories($event, true)" aria-haspopup="dialog"><s-icon name="grid" [size]="22" /><span class="dance" aria-hidden="true">@for (l of catLetters(); track $index) {<span [style.--i]="$index">{{ l }}</span>}</span></button>
+      @if (catHint()) { @defer { <button type="button" class="cat-peek" (click)="toggleCategories($event, true)"><app-category-hint [categories]="categories" /></button> } }</span>
+  }
+  <a [routerLink]="auth.user() ? '/account/wishlist' : '/login'" [queryParams]="auth.user() ? null : { returnUrl: '/account/wishlist' }" [class.on]="path() === '/account/wishlist'"><s-icon name="heart" [size]="22" />{{ 'mobile.saved' | t }}</a>
+  <a [routerLink]="auth.user() ? '/account' : '/login'" [class.on]="path().startsWith('/account') && path() !== '/account/wishlist' || path() === '/login'"><s-icon name="user" [size]="22" />{{ (auth.user() ? 'mobile.account' : 'account.signIn') | t }}</a>
+</nav>
 
 @defer (on idle) { <app-chat-widget [style.--chat-end]="checkout ? 'calc(100vw - 98px)' : null" /> }
 

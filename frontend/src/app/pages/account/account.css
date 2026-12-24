@@ -113,3 +113,4 @@
   .studio .card { box-shadow: none; break-inside: avoid; }
   .page-main { padding: 0 !important; }
 }
+@media (max-width: 560px) { .studio .segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; } .studio .segmented button { flex: none; } }

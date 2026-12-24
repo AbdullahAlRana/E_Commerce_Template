@@ -173,6 +173,9 @@ export class PosComponent implements OnInit, OnDestroy {
   taxable = computed(() => round(this.subtotal() - this.discount() - this.redeemed().amount));
   tax = computed(() => round(this.taxable() * this.taxRate(), this.decimals()));
   total = computed(() => round(this.taxable() + this.tax()));
+  /** Phones: whether the ticket covers the catalog. It closes by itself when a sale is done. */
+  ticketOpen = signal(false);
+  private closeTicket = effect(() => { if (!this.itemCount()) untracked(() => this.ticketOpen.set(false)); });
   itemCount = computed(() => this.lines().reduce((s, l) => s + l.quantity, 0));
   hasCustomer = computed(() => !!(this.customerName().trim() || this.customerPhone().trim() || this.customerEmail().trim()));
 

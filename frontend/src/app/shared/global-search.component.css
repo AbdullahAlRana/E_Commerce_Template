@@ -62,7 +62,8 @@ mark { padding: 0; background: none; color: var(--brand-dark); font-weight: 700;
   .gs:not(.mobile) .gs-panel { display: none; }
   .gs.mobile .gs-box input { padding-left: 34px; font-size: 16px; } /* 16px stops iOS zooming in */
   .gs.mobile .gs-glass { left: 50px; }
-  .gs.mobile .gs-panel { position: static; width: auto; max-height: calc(100vh - 80px); margin-top: 10px; border: 0; box-shadow: none; padding: 0; }
+  .gs.mobile .gs-panel { position: static; width: auto; max-height: calc(100dvh - 80px); overscroll-behavior: contain; margin-top: 10px; border: 0; box-shadow: none; padding: 0; }
   .gs-foot { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .gs, .gs-panel { transition: none; animation: none; } }
+@media (max-width: 900px) { .gs-chips { gap: 8px; } .gs-chip { height: 42px; padding: 0 16px; border-radius: 21px; font-size: 14px; } .gs-back { width: 44px; height: 44px; } }

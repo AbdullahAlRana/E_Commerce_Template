@@ -13,6 +13,7 @@ import { TranslatePipe } from '../core/i18n/t.pipe';
     :host{display:flex;align-items:center;gap:10px;padding:7px 18px 7px 8px;border-radius:99px;background:var(--brand-dark);color:#fff;font-size:13.5px;font-weight:600;white-space:nowrap;box-shadow:0 12px 30px rgba(20,28,22,.24);transform-origin:50% -10px;animation:pop .55s cubic-bezier(.3,1.5,.5,1) both}
     :host-context([dir=rtl]){padding:7px 8px 7px 18px}
     :host::before{content:'';position:absolute;top:-5px;left:50%;width:12px;height:12px;margin-left:-6px;border-radius:3px;background:inherit;transform:rotate(45deg)}
+    :host-context(.tabbar){transform-origin:50% calc(100% + 10px)}:host-context(.tabbar)::before{top:auto;bottom:-5px}
     .photos{display:flex;flex:none}
     img{flex:none;width:36px;max-width:none;height:36px;border:2px solid var(--brand-dark);border-radius:50%;object-fit:cover;animation:hop .6s cubic-bezier(.3,1.5,.5,1) calc(.2s + var(--i)*.1s) both}
     img+img{margin-inline-start:-12px}

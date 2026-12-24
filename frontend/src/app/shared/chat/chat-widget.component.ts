@@ -1,6 +1,7 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { NavigationStart, Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { ChatMessage, ChatService } from '../../core/services/chat.service';
 import { NotificationService } from '../../core/services/notification.service';
@@ -38,6 +39,10 @@ export class ChatWidgetComponent {
 
   constructor() {
     effect(() => { if (this.chat.open()) { const b = this.box(); if (b) setTimeout(() => b.nativeElement.focus()); } });
+    // On phones the chat covers the page, so going to another page (or Back) has to uncover it.
+    this.router.events.pipe(takeUntilDestroyed()).subscribe(e => {
+      if (e instanceof NavigationStart && this.chat.open() && e.url.split(/[?#]/)[0] !== this.router.url.split(/[?#]/)[0] && matchMedia('(max-width: 560px)').matches) this.chat.hide();
+    });
     if (new URLSearchParams(location.search).get('chat') === 'open') { this.chat.show(); void this.router.navigate([], { queryParams: { chat: null }, queryParamsHandling: 'merge', replaceUrl: true }); }
   }
 

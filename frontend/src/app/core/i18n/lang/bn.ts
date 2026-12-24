@@ -28,7 +28,7 @@ const dict: Record<string, string> = {
   'account.personal': 'ব্যক্তিগত তথ্য', 'account.security': 'সাইন-ইন ও নিরাপত্তা', 'account.openPos': 'পয়েন্ট অফ সেল খুলুন',
   'account.storeTools': 'স্টোর টুলস',
   'account.signOut': 'সাইন আউট', 'account.signIn': 'সাইন ইন', 'account.bag': 'ব্যাগ',
-  'mobile.shop': 'শপ', 'mobile.saved': 'সংরক্ষিত', 'mobile.account': 'অ্যাকাউন্ট', 'lang.label': 'ভাষা', 'lang.storeDefault': 'স্টোরের ডিফল্ট ({name})',
+  'mobile.home': 'হোম', 'mobile.nav': 'দোকানের মেনু', 'mobile.shop': 'শপ', 'mobile.saved': 'সংরক্ষিত', 'mobile.account': 'অ্যাকাউন্ট', 'lang.label': 'ভাষা', 'lang.storeDefault': 'স্টোরের ডিফল্ট ({name})',
   'admin.Point of sale': 'পয়েন্ট অফ সেল', 'admin.Overview': 'সারসংক্ষেপ', 'admin.Catalog': 'ক্যাটালগ', 'admin.Sales': 'বিক্রয়', 'admin.People': 'মানুষ', 'admin.Store': 'স্টোর',
   'admin.Register': 'রেজিস্টার', 'admin.Dashboard': 'ড্যাশবোর্ড', 'admin.Products': 'পণ্য', 'admin.Categories': 'বিভাগ', 'admin.Brands': 'ব্র্যান্ড',
   'admin.Orders': 'অর্ডার', 'admin.Deliveries': 'ডেলিভারি', 'admin.Coupons': 'কুপন', 'admin.Customers': 'গ্রাহক', 'admin.Settings': 'সেটিংস', 'admin.Studio': 'স্টুডিও',

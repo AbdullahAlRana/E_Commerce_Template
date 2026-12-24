@@ -27,7 +27,7 @@ const dict: Record<string, string> = {
   'account.overview': 'अकाउंट सारांश', 'account.orders': 'ऑर्डर', 'account.wishlist': 'विशलिस्ट', 'account.addresses': 'पते', 'account.personal': 'व्यक्तिगत जानकारी',
   'account.security': 'साइन-इन और सुरक्षा', 'account.openPos': 'पॉइंट ऑफ़ सेल खोलें', 'account.storeTools': 'स्टोर टूल्स',
 
-  'account.signOut': 'साइन आउट', 'account.signIn': 'साइन इन', 'account.bag': 'बैग', 'mobile.shop': 'शॉप', 'mobile.saved': 'सहेजे गए', 'mobile.account': 'अकाउंट',
+  'account.signOut': 'साइन आउट', 'account.signIn': 'साइन इन', 'account.bag': 'बैग', 'mobile.home': 'होम', 'mobile.nav': 'दुकान मेनू', 'mobile.shop': 'शॉप', 'mobile.saved': 'सहेजे गए', 'mobile.account': 'अकाउंट',
   'lang.label': 'भाषा', 'lang.storeDefault': 'स्टोर डिफ़ॉल्ट ({name})',
   'admin.Point of sale': 'पॉइंट ऑफ़ सेल', 'admin.Overview': 'सारांश', 'admin.Catalog': 'कैटलॉग', 'admin.Sales': 'बिक्री', 'admin.People': 'लोग', 'admin.Store': 'स्टोर',
   'admin.Register': 'रजिस्टर', 'admin.Dashboard': 'डैशबोर्ड', 'admin.Products': 'उत्पाद', 'admin.Categories': 'श्रेणियाँ', 'admin.Brands': 'ब्रांड',

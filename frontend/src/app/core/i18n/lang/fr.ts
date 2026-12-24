@@ -27,7 +27,7 @@ const dict: Record<string, string> = {
   'account.orders': 'Commandes', 'account.wishlist': 'Favoris', 'account.addresses': 'Adresses', 'account.personal': 'Informations personnelles', 'account.security': 'Connexion et sécurité',
   'account.openPos': 'Ouvrir la caisse', 'account.storeTools': 'Outils boutique',
   'account.signOut': 'Se déconnecter',
-  'account.signIn': 'Se connecter', 'account.bag': 'Panier', 'mobile.shop': 'Boutique', 'mobile.saved': 'Favoris', 'mobile.account': 'Compte', 'lang.label': 'Langue',
+  'account.signIn': 'Se connecter', 'account.bag': 'Panier', 'mobile.home': 'Accueil', 'mobile.nav': 'Navigation de la boutique', 'mobile.shop': 'Boutique', 'mobile.saved': 'Favoris', 'mobile.account': 'Compte', 'lang.label': 'Langue',
   'lang.storeDefault': 'Par défaut ({name})',
   'admin.Point of sale': 'Caisse', 'admin.Overview': 'Aperçu', 'admin.Catalog': 'Catalogue', 'admin.Sales': 'Ventes', 'admin.People': 'Personnes', 'admin.Store': 'Boutique',
   'admin.Register': 'Caisse', 'admin.Dashboard': 'Tableau de bord', 'admin.Products': 'Produits', 'admin.Categories': 'Catégories', 'admin.Brands': 'Marques', 'admin.Orders': 'Commandes',

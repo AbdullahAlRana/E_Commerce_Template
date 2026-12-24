@@ -49,7 +49,7 @@ function everyDay(r: SalesReport): SalesReport['days'] {
               <div class="tip" [class.left]="p.x > W / 2" [style.left.%]="p.x / W * 100"><span>{{ p.d.day | date:'EEE, MMM d':'UTC' }}</span><b><i class="s1"></i>{{ p.d.revenue | currency }}</b><b><i class="s2"></i>{{ p.d.profit | currency }}</b></div> }
           </div>
           <div class="x"><span>{{ d.days[0].day | date:'MMM d':'UTC' }}</span><span>{{ d.days[d.days.length - 1].day | date:'MMM d':'UTC' }}</span></div>
-          <details><summary>Show the numbers</summary><div class="table-wrap scroll"><table class="table"><thead><tr><th>Day</th><th class="num">Sales</th><th class="num">Profit</th></tr></thead><tbody>@for (x of d.days; track x.day) { <tr><td>{{ x.day | date:'MMM d, y':'UTC' }}</td><td class="num">{{ x.revenue | currency }}</td><td class="num">{{ x.profit | currency }}</td></tr> }</tbody></table></div></details>
+          <details><summary>Show the numbers</summary><div class="table-wrap scroll"><table class="table table-plain"><thead><tr><th>Day</th><th class="num">Sales</th><th class="num">Profit</th></tr></thead><tbody>@for (x of d.days; track x.day) { <tr><td>{{ x.day | date:'MMM d, y':'UTC' }}</td><td class="num">{{ x.revenue | currency }}</td><td class="num">{{ x.profit | currency }}</td></tr> }</tbody></table></div></details>
         } @else { <p class="empty">Nothing was sold in this period.</p> }
       </section>
 

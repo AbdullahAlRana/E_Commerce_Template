@@ -1,5 +1,5 @@
 import { I18nService } from '../../core/i18n/i18n.service';
-import { ChangeDetectionStrategy, Component, ViewEncapsulation, DestroyRef, ElementRef, HostListener, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ViewEncapsulation, DestroyRef, ElementRef, HostListener, OnInit, computed, inject, signal, viewChild, NgZone, afterNextRender } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -19,6 +19,17 @@ import { StoreSettingsService, moneyText } from '../../core/services/store-setti
 type Need = Permission | 'admin';
 interface NavItem { label: string; icon: string; link: string; exact?: boolean; badge?: () => number; need: Need; }
 interface Command { label: string; hint: string; icon: string; need?: Need; run: () => void; }
+
+/** On phones each table row becomes a card, where every value carries the name of its column. */
+function nameCells(root: HTMLElement) {
+  for (const table of Array.from(root.querySelectorAll<HTMLTableElement>('table.table'))) {
+    const names = Array.from(table.tHead?.rows[0]?.cells ?? []).map(c => c.classList.contains('col-actions') || c.classList.contains('col-check') ? '' : c.textContent?.trim() ?? '');
+    for (const body of Array.from(table.tBodies)) for (const row of Array.from(body.rows)) Array.from(row.cells).forEach((cell, i) => {
+      const name = cell.colSpan > 1 ? '' : names[i] ?? '';
+      if ((cell.dataset['label'] ?? '') !== name) cell.dataset['label'] = name;
+    });
+  }
+}
 
 @Component({
   selector: 'app-admin',
@@ -89,6 +100,24 @@ export class AdminComponent implements OnInit {
   private allowed(need?: Need) { return !need || (need === 'admin' ? this.auth.isAdmin : this.auth.can(need)); }
   /** Only the pages this person may open. */
   readonly visibleGroups = computed(() => { this.auth.user(); return this.groups.map(g => ({ ...g, items: g.items.filter(i => this.allowed(i.need)) })).filter(g => g.items.length); });
+
+  /** The phone's tab bar: this person's four most used pages, with everything else behind Menu. */
+  readonly tabs = computed(() => {
+    const mine = this.visibleGroups().flatMap(g => g.items);
+    const first = ['/admin', '/admin/orders', '/admin/products', '/admin/messages', '/pos', '/admin/feedback', '/admin/stock', '/admin/coupons', '/admin/reports'];
+    return first.map(l => mine.find(i => i.link === l)).filter((i): i is NavItem => !!i).slice(0, 4);
+  });
+
+  private content = viewChild<ElementRef<HTMLElement>>('content');
+  private zone = inject(NgZone);
+  private readonly cards = afterNextRender(() => this.zone.runOutsideAngular(() => {
+    const root = this.content()?.nativeElement;
+    if (!root) return;
+    const watch = new MutationObserver(() => nameCells(root));
+    watch.observe(root, { childList: true, subtree: true });
+    nameCells(root);
+    this.destroyRef.onDestroy(() => watch.disconnect());
+  }));
 
   private readonly commands: Command[] = [
     ...this.groups.flatMap(g => g.items.map(i => ({ label: `Go to ${i.label}`, hint: g.title, icon: i.icon, need: i.need, run: () => this.router.navigate([i.link]) }))),

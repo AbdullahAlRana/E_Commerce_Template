@@ -70,6 +70,7 @@ const SORTS = [
       <label class="check-row"><input type="checkbox" [checked]="available()" (change)="apply({ available: available() ? null : 'true' })" /> In stock only</label>
       <label class="check-row"><input type="checkbox" [checked]="featured()" (change)="apply({ featured: featured() ? null : 'true' })" /> Featured only</label>
       @if (activeFilters().length) { <button type="button" class="button-quiet clear-button" (click)="clearAll()">Clear all filters</button> }
+      <div class="show-results"><button type="button" class="button-primary" (click)="filtersOpen.set(false)">{{ loading() || !result() ? 'Show results' : result()!.totalCount === 1 ? 'Show 1 piece' : 'Show ' + result()!.totalCount + ' pieces' }}</button></div>
     </aside>
 
     <section class="catalog-results" aria-live="polite">
@@ -137,13 +138,23 @@ const SORTS = [
     .sale-badge{background:#b5523f !important;color:#fff !important}.muted-badge{background:#e9e8e2 !important;color:#666b63 !important}
     .card-skeleton div{aspect-ratio:1/1.08;border-radius:7px;background:linear-gradient(90deg,#eeede8 25%,#f6f5f1 50%,#eeede8 75%);background-size:200% 100%;animation:sh 1.3s infinite}.card-skeleton span{display:block;height:12px;margin-top:12px;border-radius:6px;background:#eeede8;width:70%}.card-skeleton span.short{width:35%}@keyframes sh{to{background-position:-200% 0}}
     .pagination{display:flex;justify-content:center;align-items:center;gap:18px;margin-top:34px}.pagination span{font-size:12px;color:var(--muted)}
-    .filters-scrim{display:none}
+    .filters-scrim,.show-results{display:none}
     @media(max-width:860px){
       .catalog-layout{grid-template-columns:1fr;gap:0}.filter-toggle{display:inline-flex}
       .filters{position:fixed;z-index:70;left:0;top:0;bottom:0;width:min(320px,88vw);overflow:auto;border-radius:0;transform:translateX(-105%);transition:transform .25s ease;box-shadow:0 0 40px rgba(0,0,0,.15)}.filters:not(.open){visibility:hidden;transition:transform .25s ease,visibility 0s .25s}.filters.open{transform:none}.close-filters{display:inline-flex}
       .filters-scrim{display:block;position:fixed;inset:0;z-index:65;border:0;background:rgba(18,26,20,.4)}
-      .catalog-intro{padding-top:0}.result-count{display:none}
+      .catalog-intro{padding-top:0;padding-bottom:16px}.result-count{display:none}
+      .subcats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px 14px;padding-inline:16px}.subcat{flex:none;height:40px;border-radius:20px;font-size:14px}.subcat span{font-size:12.5px}
+      .results-toolbar{position:sticky;z-index:15;top:60px;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 -16px 12px;padding:8px 16px;background:rgba(251,250,247,.96);backdrop-filter:blur(14px)}
+      .filter-toggle{width:100%}.sort{font-size:0;gap:0}.sort .field{width:100%;min-height:44px}
+      .chips{grid-column:1/-1;grid-row:2;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.chips:empty,.chips:not(:has(.chip)){display:none}.chip{flex:none;height:38px;padding:0 14px;border-radius:19px;font-size:13.5px}.dot{font-size:12px}
+      .filters{display:flex;flex-direction:column;width:min(360px,90vw);padding:0 18px;overscroll-behavior:contain}.filters>*{flex:none}
+      .filters-head{position:sticky;top:0;z-index:1;margin:0 -18px 14px;padding:10px 18px;border-bottom:1px solid var(--line);background:#fff}.close-filters{min-height:44px;padding-inline:10px;margin-right:-10px}
+      .field-label{font-size:13.5px}.price-row .field,.search-form .field,.go{min-height:46px}.check-row{min-height:44px;margin-top:6px;font-size:15px}.check-row input{width:20px;height:20px}
+      .show-results{position:sticky;bottom:0;display:block;margin:auto -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#fff}.show-results button{width:100%;min-height:50px!important}
+      .pagination{gap:12px}.pagination span{font-size:13.5px}
     }
+    @media(max-width:480px){.results-toolbar{margin-inline:-14px;padding-inline:14px}.subcats{margin-inline:-14px;padding-inline:14px}}
   `]
 })
 export class ProductsComponent implements OnInit {

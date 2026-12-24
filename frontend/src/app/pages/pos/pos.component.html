@@ -100,11 +100,12 @@
     </section>
 
     <!-- ============ Ticket ============ -->
-    @if (itemCount()) {
-      <button class="ticket-bar" type="button" (click)="ticketEl.scrollIntoView({ behavior: 'smooth' })"><span class="count">{{ itemCount() }}</span><span>{{ 'pos.currentTicket' | t }}</span><b>{{ total() | currency:currencyCode() }}</b></button>
+    @if (!ticketOpen()) {
+      <button class="ticket-bar" type="button" aria-haspopup="dialog" (click)="ticketOpen.set(true)"><span class="count">{{ itemCount() }}</span><span>{{ 'pos.currentTicket' | t }}</span><b>{{ total() | currency:currencyCode() }}</b></button>
     }
-    <aside #ticketEl class="ticket" [attr.aria-label]="'pos.currentTicket' | t">
+    <aside class="ticket" [class.open]="ticketOpen()" [attr.aria-label]="'pos.currentTicket' | t">
       <div class="ticket-head">
+        <button class="ticket-back" type="button" [attr.aria-label]="'nav.back' | t" (click)="ticketOpen.set(false)"><s-icon name="chevronDown" [size]="22" /></button>
         <h2>{{ 'pos.currentTicket' | t }} @if (itemCount()) { <span class="count">{{ itemCount() }}</span> }</h2>
         <div class="head-actions">
           <button class="chip-btn" type="button" (click)="openPanel('held')" [title]="('pos.heldTickets' | t) + ' (F6)'"><s-icon name="pause" [size]="14" />{{ 'pos.held' | t }} @if (held().length) { <span class="count">{{ held().length }}</span> }</button>

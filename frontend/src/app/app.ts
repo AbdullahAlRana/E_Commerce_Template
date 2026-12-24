@@ -139,7 +139,7 @@ export class App {
     this.cartService.load().subscribe({ error: () => undefined });
     categoryService.tree().subscribe({ next: t => { this.categories = t; this.inviteToCategories(); }, error: () => undefined });
     const start = inject(DOCUMENT).location.pathname;
-    this.checkout = start === '/checkout';
+    this.path.set(start); this.checkout = start === '/checkout';
     this.isStudio = start.startsWith('/admin') || start.startsWith('/pos');
     inject(SeoService); // clears the previous page's search data on every navigation
     let page = start;
@@ -147,13 +147,16 @@ export class App {
       const url = (e as NavigationEnd).urlAfterRedirects, path = url.split(/[?#]/)[0];
       // Another page starts at the top. Filters and tabs keep their place, and Back is left to the browser.
       if (typeof window !== 'undefined' && path !== page && !url.includes('#') && router.lastSuccessfulNavigation()?.trigger === 'imperative') window.scrollTo({ top: 0, behavior: 'instant' });
-      page = path; this.checkout = path === '/checkout';
+      page = path; this.path.set(path); this.checkout = path === '/checkout';
       this.isStudio = url.startsWith('/admin') || url.startsWith('/pos'); this.profileOpen = false; this.closeCategories(); this.inviteToCategories();
     });
   }
 
   /** The chat button moves to the other side there, away from the total. */
   checkout = false;
+  /** The page on screen, without filters; marks its place in the phone's tab bar. */
+  readonly path = signal('');
+  readonly samePage = { paths: 'exact', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored' } as const;
   openCart() { this.cartOpen = true; }
 
   onEscape() { if (this.catHint()) this.endInvite(); }

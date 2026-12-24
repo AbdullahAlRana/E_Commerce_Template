@@ -27,5 +27,6 @@ form { padding: 12px 16px; border-top: 1px solid var(--s-border); }
 @media (max-width: 900px) {
   .inbox { grid-template-columns: minmax(0, 1fr); }
   .people { border: 0; } .talk.none, .inbox.reading .people { display: none; }
+  .inbox { height: calc(100dvh - 58px - 62px - var(--s-tabs, 0px) - env(safe-area-inset-top)); min-height: 380px; }
   .back { display: grid; } .quick button { min-height: 40px; }
 }

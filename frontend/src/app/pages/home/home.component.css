@@ -34,7 +34,8 @@ h1 span { display: block; color: var(--brand); }
 .scene:hover img { transform: scale(1.04); }
 .tag { position: absolute; inset-inline-start: 12px; bottom: 12px; max-width: calc(100% - 24px); padding: 9px 15px; border-radius: 13px; background: #fff; font-size: 13.5px; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .tag strong { display: block; font-weight: 650; }
-.tag s { margin-inline-start: 6px; color: #6b7267; }
+.tag > span { display: flex; flex-wrap: wrap; column-gap: 6px; }
+.tag s { color: #6b7267; }
 
 /* Pick up where you left off */
 .again { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 32px; padding-block: 24px; border-bottom: 1px solid var(--line); }
@@ -96,3 +97,5 @@ h1 span { display: block; color: var(--brand); }
 }
 @media (prefers-reduced-motion: reduce) { .moving h1 span, .moving .scene:not(.blank) { animation: none; } .scene img { transition: none; } }
 @media (max-width: 480px) { .options { margin-inline: -14px; padding-inline: 14px; } }
+
+@media (max-width: 480px) { .cta a, .cta button { flex: none; white-space: nowrap; } }

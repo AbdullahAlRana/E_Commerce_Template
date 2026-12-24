@@ -1,5 +1,5 @@
 button { cursor: pointer; }
-.launcher { position: fixed; z-index: 40; bottom: var(--chat-bottom, 24px); inset-inline-end: var(--chat-end, 24px); display: grid; place-items: center; width: 58px; height: 58px; border: 0; border-radius: 50%; background: var(--brand-dark); color: #fff; box-shadow: 0 8px 28px rgba(27, 39, 29, .25); transition: transform .2s; }
+.launcher { position: fixed; z-index: 40; bottom: var(--chat-bottom, 24px); inset-inline-end: var(--chat-end, 24px); display: var(--chat-launcher, grid); place-items: center; width: 58px; height: 58px; border: 0; border-radius: 50%; background: var(--brand-dark); color: #fff; box-shadow: 0 8px 28px rgba(27, 39, 29, .25); transition: transform .2s; }
 .launcher:hover { transform: translateY(-2px); }
 .count { position: absolute; top: -4px; inset-inline-end: -4px; min-width: 20px; height: 20px; padding: 0 5px; display: grid; place-items: center; box-sizing: content-box; border: 2px solid var(--paper); border-radius: 99px; background: #a9432f; color: #fff; font-size: 12px; font-weight: 700; }
 .window { position: fixed; z-index: 55; bottom: 24px; inset-inline-end: 24px; display: flex; flex-direction: column; width: 390px; height: min(620px, calc(100dvh - 48px)); overflow: hidden; border-radius: 24px; background: #fff; box-shadow: 0 30px 80px rgba(20, 28, 22, .28); animation: rise .22s ease-out; }
@@ -34,8 +34,11 @@ textarea { max-height: 130px; resize: none; field-sizing: content; line-height: 
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 @media (max-width: 560px) {
   .window { inset: 0; width: auto; height: 100dvh; border-radius: 0; }
-  .launcher { inset-inline-end: var(--chat-end, 16px); bottom: var(--chat-bottom, 16px); width: 54px; height: 54px; }
+  .launcher { inset-inline-end: var(--chat-end, 16px); bottom: var(--chat-bottom, 16px); width: 50px; height: 50px; }
   .notices .notice, .peek { inset-inline-end: 12px; }
+  .notices .notice { top: calc(100px + env(safe-area-inset-top)); }
+  header { padding-top: calc(18px + env(safe-area-inset-top)); }
+  form { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { .window, .notice { animation: none; } }
 @media print { :host { display: none; } }

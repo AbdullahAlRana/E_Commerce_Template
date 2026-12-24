@@ -49,6 +49,7 @@ import { LiveService } from '../../core/services/live.service';
             @if (auth.isStaff) {
               <span class="acct-nav-title">Store team</span>
               <a [routerLink]="auth.staffHome"><s-icon name="store" />Open Studio</a>
+              @if (auth.can('pos')) { <a routerLink="/pos"><s-icon name="drawer" />Open register</a> }
             }
             <button type="button" class="danger" (click)="signOut()"><s-icon name="logout" />Sign out</button>
           </nav>
@@ -84,6 +85,11 @@ export class AccountComponent implements OnInit {
     let r = this.route; while (r.firstChild) r = r.firstChild;
     const extra = (r.snapshot.data['crumbs'] as Crumb[] | undefined) ?? [];
     this.crumbs.set(extra.length ? [{ label: 'Account', link: '/account' }, ...extra] : [{ label: 'Account' }]);
+    // On phones the menu is one scrolling row: keep the current page's tab in view.
+    if (typeof window !== 'undefined') setTimeout(() => {
+      const nav = document.querySelector<HTMLElement>('.acct-nav'), on = nav?.querySelector<HTMLElement>('a.active');
+      if (nav && on && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: on.offsetLeft - nav.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
+    });
   }
 
   async signOut() {

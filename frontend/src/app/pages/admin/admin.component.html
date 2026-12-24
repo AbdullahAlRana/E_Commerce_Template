@@ -75,11 +75,18 @@
       </div>
     </header>
 
-    <main id="studio-main" class="content" tabindex="-1">
+    <main #content id="studio-main" class="content" tabindex="-1">
       @if (auth.user()?.mustSetUpTwoStep) { <div class="notice notice-danger" role="alert"><s-icon name="shield" [size]="18" /><span>This store asks its staff to use two-step sign-in. <a routerLink="/account/security" class="link">Set it up now</a>.</span></div> }
       <router-outlet />
     </main>
   </div>
+
+  <nav class="s-tabs" aria-label="Main pages">
+    @for (item of tabs(); track item.link) {
+      <a [routerLink]="item.link" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: !!item.exact }"><span class="s-tab-ico"><s-icon [name]="item.icon" [size]="21" />@if (item.badge && item.badge() > 0) { <b>{{ item.badge() > 99 ? '99+' : item.badge() }}</b> }</span>{{ i18n.label(item.label) }}</a>
+    }
+    <button type="button" (click)="mobileNav.set(true)" aria-haspopup="true" [attr.aria-expanded]="mobileNav()"><span class="s-tab-ico"><s-icon name="menu" [size]="21" /></span>Menu</button>
+  </nav>
 
   @if (paletteOpen()) {
     <div class="modal-backdrop" (click)="closePalette()"></div>

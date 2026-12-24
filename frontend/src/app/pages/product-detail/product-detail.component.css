@@ -165,11 +165,12 @@ article { padding: 22px 0; border-bottom: 1px solid #e0e4db; }
   .about, .reviews { padding-top: 48px; }
   .more { padding-top: 56px; }
   .four { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 12px; }
-  .sticky { position: fixed; z-index: 55; inset: auto 0 0; display: flex; align-items: center; gap: 16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #fff; box-shadow: 0 -8px 28px rgba(20, 28, 22, .12); animation: up .25s cubic-bezier(.2, .8, .2, 1); }
+  .sticky { position: fixed; z-index: 55; inset: auto 0 0; display: flex; align-items: center; gap: 16px; padding: 10px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: #fff; box-shadow: 0 -8px 28px rgba(20, 28, 22, .12); animation: up .25s cubic-bezier(.2, .8, .2, 1); }
   .sticky div { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; }
   .sticky strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sticky .btn { min-height: 48px; padding: 0 24px; }
 }
+@media (max-width: 800px) { .rating, .foot button { min-height: 44px; } .foot { align-items: center; } }
 @media (max-width: 480px) { .btn { padding: 0 18px; } .qty button { width: 40px; } .qty input { width: 28px; } }
 @keyframes up { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { .sticky, .facts .live i, .sk { animation: none; } }

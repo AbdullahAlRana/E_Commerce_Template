@@ -27,7 +27,7 @@ const dict: Record<string, string> = {
   'account.orders': 'الطلبات', 'account.wishlist': 'المفضلة', 'account.addresses': 'العناوين', 'account.personal': 'البيانات الشخصية', 'account.security': 'تسجيل الدخول والأمان',
   'account.openPos': 'فتح نقطة البيع', 'account.storeTools': 'أدوات المتجر',
   'account.signOut': 'تسجيل الخروج', 'account.signIn': 'تسجيل الدخول', 'account.bag': 'الحقيبة',
-  'mobile.shop': 'تسوق', 'mobile.saved': 'المحفوظ', 'mobile.account': 'الحساب', 'lang.label': 'اللغة', 'lang.storeDefault': 'افتراضي المتجر ({name})',
+  'mobile.home': 'الرئيسية', 'mobile.nav': 'التنقل في المتجر', 'mobile.shop': 'تسوق', 'mobile.saved': 'المحفوظ', 'mobile.account': 'الحساب', 'lang.label': 'اللغة', 'lang.storeDefault': 'افتراضي المتجر ({name})',
   'admin.Point of sale': 'نقطة البيع', 'admin.Overview': 'نظرة عامة', 'admin.Catalog': 'الكتالوج', 'admin.Sales': 'المبيعات', 'admin.People': 'الأشخاص', 'admin.Store': 'المتجر',
   'admin.Register': 'الصندوق', 'admin.Dashboard': 'لوحة التحكم', 'admin.Products': 'المنتجات', 'admin.Categories': 'الفئات', 'admin.Brands': 'العلامات التجارية',
   'admin.Orders': 'الطلبات', 'admin.Deliveries': 'التوصيل', 'admin.Coupons': 'القسائم', 'admin.Customers': 'العملاء', 'admin.Settings': 'الإعدادات', 'admin.Studio': 'الاستوديو',

@@ -30,7 +30,7 @@ const dict: Record<string, string> = {
   'account.personal': 'Personal details', 'account.security': 'Sign-in & security',
   'account.openPos': 'Open point of sale', 'account.storeTools': 'Store tools',
   'account.signOut': 'Sign out',
-  'account.signIn': 'Sign in', 'account.bag': 'Bag', 'mobile.shop': 'Shop', 'mobile.saved': 'Saved', 'mobile.account': 'Account',
+  'account.signIn': 'Sign in', 'account.bag': 'Bag', 'mobile.home': 'Home', 'mobile.nav': 'Shop navigation', 'mobile.shop': 'Shop', 'mobile.saved': 'Saved', 'mobile.account': 'Account',
   'lang.label': 'Language', 'lang.storeDefault': 'Store default ({name})',
 
   // Studio (admin) navigation
