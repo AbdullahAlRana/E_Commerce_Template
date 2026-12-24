@@ -1,8 +1,12 @@
+import { Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { allPages } from '../../../core/services/all-pages';
+import { StoreSettingsService, moneyText } from '../../../core/services/store-settings.service';
 import { LiveService } from '../../../core/services/live.service';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, DestroyRef, LOCALE_ID } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { saveFile, today } from '../../../shared/save-file';
 import { StudioService } from '../../../core/services/studio.service';
 import { OrderService } from '../../../core/services/order.service';
@@ -88,21 +92,31 @@ export class AdminOrdersComponent implements OnInit {
   });
   private searchLater = debounce(() => { this.page.set(1); this.load(); }, 300);
 
-  constructor() { inject(LiveService).on(['orders', 'returns'], inject(DestroyRef), () => { this.load(); this.loadCounts(); }); }
+  private destroy = inject(DestroyRef);
+  private store = inject(StoreSettingsService);
+  private locale = inject(LOCALE_ID);
+  constructor() { inject(LiveService).on(['orders', 'returns'], this.destroy, () => { this.load(); this.loadCounts(); this.refetch(); }); }
   ngOnInit() {
-    const q = this.route.snapshot.queryParamMap;
-    if (q.get('status') !== null) this.status.set(+q.get('status')!);
-    this.load(); this.loadCounts();
+    this.loadCounts();
+    let first = true;
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroy)).subscribe(q => { if (first || q.keys.length) this.follow(q, first); first = false; });
     this.studio.courier().subscribe({ next: c => this.courier.set(c.name), error: () => undefined });
-    this.partnersSvc.getAll({ pageSize: 100 }).subscribe({ next: r => this.partners.set(r.items.filter(p => p.isActive)), error: () => undefined });
+    allPages(p => this.partnersSvc.getAll(p)).subscribe({ next: list => this.partners.set(list.filter(p => p.isActive)), error: () => undefined });
+  }
+  /** Links and the command palette: ?status= shows one tab, ?open= one order. Also while the page is already open. */
+  private follow(q: ParamMap, first: boolean) {
+    if (q.has('status')) { this.status.set(+q.get('status')!); this.search.set(''); this.page.set(1); }
+    if (first || q.has('status')) this.load();
     const id = q.get('open');
     if (id) this.svc.get(id).subscribe({ next: o => this.show(o), error: () => this.toast.show('That order could not be found.', 'error') });
     if (q.keys.length) this.router.navigate([], { queryParams: {}, replaceUrl: true });
   }
 
+  private request?: Subscription;
   load() {
+    this.request?.unsubscribe();
     this.loading.set(true);
-    this.svc.all(this.page(), this.pageSize(), this.status(), this.search()).subscribe({
+    this.request = this.svc.all(this.page(), this.pageSize(), this.status(), this.search()).subscribe({
       next: r => { this.items.set(r.items); this.total.set(r.totalCount); this.loading.set(false); },
       error: err => { this.loading.set(false); this.toast.error(err, 'Orders could not be loaded.'); }
     });
@@ -125,16 +139,33 @@ export class AdminOrdersComponent implements OnInit {
     this.open.set(o); this.draftStatus.set(o.status); this.draftPayment.set(o.paymentStatus);
     this.initDelivery(o);
     // List rows already carry the customer; refresh to get the full record.
-    this.svc.get(o.id).subscribe({ next: full => { if (this.open()?.id === o.id) { const merged = { ...o, ...full, customerName: full.customerName ?? o.customerName, customerEmail: full.customerEmail ?? o.customerEmail }; this.open.set(merged); this.initDelivery(merged); } }, error: () => undefined });
+    this.refetch();
   }
+  /** Reads the open order again, so amounts and steps are those of this moment. */
+  private refetch() {
+    const id = this.open()?.id;
+    if (id) this.svc.get(id).subscribe({ next: full => { if (this.open()?.id === id && !this.saving() && !this.savingDelivery()) this.apply(full); }, error: () => undefined });
+  }
+  /** Shows a newer version of the open order. Fields somebody is editing keep what they typed; the others follow. */
+  private apply(full: Order) {
+    const o = this.open(); if (!o) return;
+    const merged = { ...o, ...full, customerName: full.customerName ?? o.customerName, customerEmail: full.customerEmail ?? o.customerEmail };
+    const status = this.draftStatus() === o.status, payment = this.draftPayment() === o.paymentStatus, delivery = !this.deliveryDirty(), pickups = this.pickupDrafts();
+    this.open.set(merged);
+    if (status) this.draftStatus.set(merged.status);
+    if (payment) this.draftPayment.set(merged.paymentStatus);
+    if (delivery) this.initDelivery(merged); else this.pickupDrafts.set(this.pickupsOf(merged));
+    // A pickup that is being filled in for a return still waiting for it.
+    this.pickupDrafts.update(now => ({ ...now, ...Object.fromEntries((merged.returns ?? []).filter(r => (r.status === 0 || r.status === 1) && pickups[r.id] && o.returns?.some(x => x.id === r.id)).map(r => [r.id, pickups[r.id]])) }));
+    this.items.update(list => list.map(x => x.id === merged.id ? merged : x));
+  }
+  private pickupsOf(o: Order) { return Object.fromEntries((o.returns ?? []).map(r => [r.id, { partnerId: r.pickupPartnerId ?? '', manName: r.pickupManName ?? '', manPhone: r.pickupManPhone ?? '' }])); }
   initDelivery(o: Order) {
     this.deliveryDraft.set({
       partnerId: o.deliveryPartnerId ?? '', manName: o.deliveryManName ?? '', manPhone: o.deliveryManPhone ?? '',
       tracking: o.trackingNumber ?? '', expected: toLocalInput(o.expectedDeliveryAt), deliveredTo: o.deliveredTo ?? ''
     });
-    const drafts: Record<string, PickupDraft> = {};
-    for (const r of o.returns ?? []) drafts[r.id] = { partnerId: r.pickupPartnerId ?? '', manName: r.pickupManName ?? '', manPhone: r.pickupManPhone ?? '' };
-    this.pickupDrafts.set(drafts);
+    this.pickupDrafts.set(this.pickupsOf(o));
   }
   patchDelivery(change: Partial<DeliveryDraft>) { this.deliveryDraft.update(d => ({ ...d, ...change })); }
   /** True when the order's partner is inactive/deleted so it isn't in the picker list. */
@@ -153,13 +184,11 @@ export class AdminOrdersComponent implements OnInit {
     this.svc.updateDelivery(o.id, {
       deliveryPartnerId: d.partnerId || null, deliveryManName: d.manName.trim() || null, deliveryManPhone: d.manPhone.trim() || null,
       trackingNumber: d.tracking.trim() || null, expectedDeliveryAt: d.expected ? new Date(d.expected).toISOString() : null,
-      deliveredTo: d.deliveredTo.trim() || null
+      deliveredTo: d.deliveredTo.trim() // empty clears it
     }).subscribe({
       next: updated => {
         this.savingDelivery.set(false);
-        const merged = { ...o, ...updated, customerName: o.customerName, customerEmail: o.customerEmail };
-        this.open.set(merged); this.initDelivery(merged);
-        this.items.update(list => list.map(x => x.id === o.id ? merged : x));
+        if (this.open()?.id === o.id) { this.initDelivery(this.open()!); this.apply(updated); } else this.load();
         this.toast.success('Delivery assignment saved.');
       },
       error: err => { this.savingDelivery.set(false); this.toast.error(err, 'Delivery assignment could not be saved.'); }
@@ -179,7 +208,9 @@ export class AdminOrdersComponent implements OnInit {
       next: updated => {
         this.returnBusy.set(null);
         this.open.update(cur => cur ? { ...cur, returns: (cur.returns ?? []).map(x => x.id === updated.id ? updated : x) } : cur);
-        this.toast.success(status === 4 ? `Return completed. Refund ${updated.refundAmount ?? 0}.` : 'Return updated.');
+        this.refetch(); // what has been refunded in total changed too
+        const refund = moneyText(updated.refundAmount ?? 0, this.store.currency(), this.locale);
+        this.toast.success(status !== 4 ? 'Return updated.' : updated.refundAmount ? `Return completed. Refund ${refund}.` : 'Return completed. This order was already refunded.');
       },
       error: err => { this.returnBusy.set(null); this.toast.error(err, 'The return could not be updated.'); }
     });
@@ -214,11 +245,9 @@ export class AdminOrdersComponent implements OnInit {
     // An online payment follows the gateway, so it's never sent from here.
     this.svc.updateStatus(o.id, o.paymentMethod === 7 ? { status } : { status, paymentStatus: this.draftPayment() }).subscribe({
       next: updated => {
-        const merged = { ...o, ...updated, customerName: o.customerName, customerEmail: o.customerEmail };
-        this.open.set(merged); this.draftStatus.set(merged.status); this.draftPayment.set(merged.paymentStatus);
-        this.items.update(list => list.map(x => x.id === o.id ? merged : x));
-        this.saving.set(false); this.loadCounts(); this.events.ordersChanged.next();
-        this.toast.success(`${o.orderNumber} is now ${orderStatus(merged.status).label.toLowerCase()}.`);
+        this.saving.set(false);
+        if (this.open()?.id === o.id) { this.draftStatus.set(this.open()!.status); this.draftPayment.set(this.open()!.paymentStatus); this.apply(updated); } else this.load(); this.loadCounts(); this.events.ordersChanged.next();
+        this.toast.success(`${o.orderNumber} is now ${orderStatus(updated.status).label.toLowerCase()}.`);
       },
       error: err => { this.saving.set(false); this.toast.error(err, 'The order could not be updated.'); }
     });

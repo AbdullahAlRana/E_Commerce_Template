@@ -53,7 +53,9 @@ import { LiveService } from '../../core/services/live.service';
             <button type="button" class="danger" (click)="signOut()"><s-icon name="logout" />Sign out</button>
           </nav>
         </aside>
-        <div class="acct-main"><router-outlet /></div>
+        <div class="acct-main">
+          @if (state.failed()) { <div class="notice notice-warning" role="alert"><s-icon name="alert" [size]="17" />We couldn’t load your account details.<button type="button" class="btn btn-sm btn-ghost" (click)="state.refresh()" [disabled]="state.loading()">Try again</button></div> }
+          <router-outlet /></div>
       </div>
       <studio-toasts />
       <studio-confirm />

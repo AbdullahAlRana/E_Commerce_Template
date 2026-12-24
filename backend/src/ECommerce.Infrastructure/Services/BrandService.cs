@@ -14,10 +14,11 @@ public class BrandService : IBrandService
 
     public BrandService(IBrandRepository repo, IUnitOfWork uow) { _repo = repo; _uow = uow; }
 
-    public async Task<PagedResult<BrandDto>> GetAllAsync(int page, int pageSize, string? search, CancellationToken ct = default)
+    public async Task<PagedResult<BrandDto>> GetAllAsync(int page, int pageSize, string? search, bool includeInactive, CancellationToken ct = default)
     {
         var q = _repo.Query();
-        if (!string.IsNullOrWhiteSpace(search)) q = q.Where(b => b.Name.Contains(search));
+        if (!includeInactive) q = q.Where(b => b.IsActive);
+        if (!string.IsNullOrWhiteSpace(search)) { var s = search.Trim().ToLower(); q = q.Where(b => b.Name.ToLower().Contains(s)); }
         var total = await q.CountAsync(ct);
         var items = await q.OrderBy(b => b.Name).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return new PagedResult<BrandDto>

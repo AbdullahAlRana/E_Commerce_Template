@@ -266,6 +266,8 @@ if (!string.IsNullOrWhiteSpace(facebookAppId) && !string.IsNullOrWhiteSpace(face
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("Admin", p => p.RequireRole("Admin"));
+    // Product photos, and pictures in newsletters.
+    options.AddPolicy("photos", p => p.RequireAssertion(c => c.User.Can(StaffPermissions.Products) || c.User.Can(StaffPermissions.Marketing)));
     foreach (var permission in StaffPermissions.All) options.AddPolicy(StaffPermissions.Prefix + permission, p => p.RequireAssertion(c => c.User.Can(permission)));
 });
 
@@ -279,6 +281,8 @@ builder.Services.AddSignalR(o => { o.MaximumReceiveMessageSize = 4 * 1024; o.Max
 builder.Services.AddSingleton<ECommerce.API.Live.LivePresence>();
 builder.Services.AddSingleton<ILivePresence>(s => s.GetRequiredService<ECommerce.API.Live.LivePresence>());
 builder.Services.AddHostedService<ECommerce.API.Live.StoreChangeListener>();
+builder.Services.AddSingleton<ECommerce.API.Live.LiveSessionCheck>();
+builder.Services.AddHostedService(s => s.GetRequiredService<ECommerce.API.Live.LiveSessionCheck>());
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 
 var app = builder.Build();
@@ -390,7 +394,7 @@ app.UseAuthorization();
 app.UseOutputCache();
 
 app.MapControllers();
-// Closing with the token means a signed-out or blocked account can't keep listening.
+// LiveSessionCheck closes connections of accounts that were blocked or signed out in the meantime.
 app.MapHub<ECommerce.API.Live.StoreHub>("/api/live", o => o.CloseOnAuthenticationExpiration = true);
 // Liveness/readiness for load balancers and uptime monitors: 200 when the database is reachable.
 app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions

@@ -138,10 +138,11 @@ public sealed class PosService : IPosService
             var (member, conflict) = await FindMemberAsync(normalizedEmail, normalizedPhone, ct);
             if (conflict != null) notes.Add($"No loyalty points were applied. {conflict}");
             var earned = 0;
+            var taken = request.RedeemPoints; // a refund gives back no more than was really taken
             if (conflict == null && (normalizedEmail != null || normalizedPhone != null))
             {
                 if (member == null) { member = new LoyaltyMember(); _db.LoyaltyMembers.Add(member); }
-                else await _db.Entry(member).ReloadAsync(ct);
+                else await Loyalty.LockAsync(_db, member.Id, ct);
                 member.Name = customerName ?? member.Name;
                 if (normalizedEmail != null) { member.Email ??= customerEmail; member.NormalizedEmail ??= normalizedEmail; }
                 if (normalizedPhone != null) { member.Phone ??= customerPhone; member.NormalizedPhone ??= normalizedPhone; }
@@ -150,7 +151,8 @@ public sealed class PosService : IPosService
                     notes.Add($"{request.RedeemPoints} points were redeemed but the member had {member.Points}.");
                 if (request.RedeemPoints > 0 && Round(request.RedeemPoints * settings.LoyaltyPointValue) < redeemed)
                     notes.Add($"{request.RedeemPoints} points were redeemed for {Money(redeemed)}, more than they are worth now.");
-                member.Points = Math.Max(0, member.Points - request.RedeemPoints);
+                taken = Math.Min(request.RedeemPoints, member.Points);
+                member.Points -= taken;
 
                 earned = PointsFor(member.EligibleSpend + taxable, settings) - PointsFor(member.EligibleSpend, settings);
                 member.EligibleSpend += taxable;
@@ -170,7 +172,7 @@ public sealed class PosService : IPosService
                 PosCustomerPhone = customerPhone,
                 LoyaltyMemberId = conflict == null ? member?.Id : null,
                 LoyaltyPointsEarned = earned,
-                LoyaltyPointsRedeemed = request.RedeemPoints,
+                LoyaltyPointsRedeemed = taken,
                 OrderNumber = number,
                 CreatedAt = soldAt,
                 // The customer walks out with the goods, so there is nothing left to fulfil.
@@ -414,7 +416,7 @@ public sealed class PosService : IPosService
             order.UpdatedAt = DateTime.UtcNow;
             if (full) { order.Status = OrderStatus.Refunded; order.PaymentStatus = PaymentStatus.Refunded; }
 
-            if (order.LoyaltyMemberId is Guid memberId && await _db.LoyaltyMembers.FirstOrDefaultAsync(m => m.Id == memberId, ct) is { } member)
+            if (order.LoyaltyMemberId is Guid memberId && await Loyalty.LockAsync(_db, memberId, ct) is { } member)
             {
                 var spend = Math.Max(0, member.EligibleSpend - taxable);
                 var lost = PointsFor(member.EligibleSpend, settings) - PointsFor(spend, settings);

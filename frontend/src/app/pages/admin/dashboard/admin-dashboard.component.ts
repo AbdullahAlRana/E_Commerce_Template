@@ -41,7 +41,9 @@ export class AdminDashboardComponent implements OnInit {
   failed = signal(false);
   hover = signal<number | null>(null);
   orderStatus = orderStatus;
-  firstName = inject(AuthService).user()?.firstName ?? '';
+  readonly auth = inject(AuthService);
+  firstName = this.auth.user()?.firstName ?? '';
+  readonly usualLow = computed(() => this.storeSettings.settings().lowStockThreshold);
 
   greeting = (() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; })();
 

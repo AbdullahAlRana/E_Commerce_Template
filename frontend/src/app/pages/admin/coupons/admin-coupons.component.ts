@@ -1,3 +1,5 @@
+import { allPages } from '../../../core/services/all-pages';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LiveService } from '../../../core/services/live.service';
 import { StoreSettingsService } from '../../../core/services/store-settings.service';
 import { ChangeDetectionStrategy, Component, LOCALE_ID, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
@@ -33,6 +35,7 @@ export class AdminCouponsComponent implements OnInit {
   private confirm = inject(ConfirmService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private destroy = inject(DestroyRef);
 
   items = signal<Coupon[]>([]);
   loading = signal(true);
@@ -79,12 +82,12 @@ export class AdminCouponsComponent implements OnInit {
   constructor() { inject(LiveService).on(['coupons'], inject(DestroyRef), () => this.load()); }
   ngOnInit() {
     this.load();
-    if (this.route.snapshot.queryParamMap.get('new')) { this.openCreate(); this.router.navigate([], { queryParams: {}, replaceUrl: true }); }
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroy)).subscribe(q => { if (q.get('new')) { this.openCreate(); void this.router.navigate([], { queryParams: {}, replaceUrl: true }); } });
   }
   load() {
     this.loading.set(true);
-    this.svc.getAll({ pageSize: 100 }).subscribe({
-      next: r => { this.items.set(r.items); this.loading.set(false); },
+    allPages<Coupon>(p => this.svc.getAll(p)).subscribe({
+      next: list => { this.items.set(list); this.loading.set(false); },
       error: err => { this.loading.set(false); this.toast.error(err, 'Coupons could not be loaded.'); }
     });
   }

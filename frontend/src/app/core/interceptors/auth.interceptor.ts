@@ -8,7 +8,8 @@ const withToken = (req: HttpRequest<unknown>, token: string | null) =>
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
-  const isAuthCall = req.url.includes('/auth/');
+  // Confirming a phone number happens while signed in, so it is an ordinary call.
+  const isAuthCall = /\/auth\/(?!phone\/verification\/)/.test(req.url);
   return next(withToken(req, auth.accessToken)).pipe(
     catchError((error: unknown) => {
       // The access token lasts 60 minutes. On a 401, swap the refresh token for a new pair once and retry;
@@ -18,7 +19,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         switchMap(res => next(withToken(req, res.accessToken))),
         catchError(refreshError => {
           // Only a refused refresh token ends the session. A network drop or server error must not sign a cashier out mid-shift.
-          if (refreshError instanceof HttpErrorResponse && refreshError.url?.includes('/auth/refresh') && refreshError.status >= 400 && refreshError.status < 500 && refreshError.status !== 408 && refreshError.status !== 429) auth.logout();
+          if (refreshError instanceof HttpErrorResponse && refreshError.url?.includes('/auth/refresh') && refreshError.status >= 400 && refreshError.status < 500 && refreshError.status !== 408 && refreshError.status !== 429) auth.expire();
           return throwError(() => refreshError);
         })
       );

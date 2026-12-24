@@ -110,7 +110,7 @@ public sealed class PaymentService(AppDbContext db, IPaymentGateway gateway, IOr
             await notifications.AddAsync(o.UserId, $"paid:{orderId}", "order", "Payment received", $"{o.OrderNumber}. Thank you! We’ll let you know when it ships.", $"/account/orders/{orderId}", ct);
             await orders.SendPaidEmailAsync(orderId, ct);
         }
-        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "The customer could not be told that order {OrderId} is paid.", orderId); }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) { log.LogWarning(e, "The customer could not be told that order {OrderId} is paid.", orderId); }
     }
 
     public async Task<bool> CheckOrderAsync(Guid orderId, string? userId, CancellationToken ct = default)
@@ -143,7 +143,7 @@ public sealed class PaymentService(AppDbContext db, IPaymentGateway gateway, IOr
         async Task TryAsync<T>(Func<Task<T>> work)
         {
             try { await work(); }
-            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "A payment could not be checked. Trying again later."); }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) { log.LogWarning(e, "A payment could not be checked. Trying again later."); }
         }
     }
 

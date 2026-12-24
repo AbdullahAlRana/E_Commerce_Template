@@ -55,6 +55,19 @@ public sealed class ReturnService : IReturnService
 
     public async Task<ReturnRequestDto> CreateAsync(string userId, Guid orderId, CreateReturnRequest request, CancellationToken ct = default)
     {
+        var id = await _db.Database.CreateExecutionStrategy().ExecuteAsync(() => { _db.ChangeTracker.Clear(); return CreateCoreAsync(userId, orderId, request, ct); });
+        var saved = await Query().FirstAsync(r => r.Id == id, ct);
+        await NotifyAsync(saved, "requested", "We’ve received your return request and will review it shortly.", ct);
+        return Map(saved);
+    }
+
+    private Task LockOrderAsync(Guid orderId, CancellationToken ct) => _db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Orders\" WHERE \"Id\" = {orderId} FOR UPDATE", ct);
+
+    private async Task<Guid> CreateCoreAsync(string userId, Guid orderId, CreateReturnRequest request, CancellationToken ct)
+    {
+        // Locked before anything is read, or two requests at once could both return the same item.
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        await LockOrderAsync(orderId, ct);
         var order = await LoadOrderAsync(orderId, ct)
             ?? throw new InvalidOperationException("Order not found.");
         if (order.UserId != userId || !string.IsNullOrWhiteSpace(order.PosTransactionId))
@@ -80,9 +93,8 @@ public sealed class ReturnService : IReturnService
 
         _db.ReturnRequests.Add(ret);
         await _db.SaveChangesAsync(ct);
-        var saved = await Query().FirstAsync(r => r.Id == ret.Id, ct);
-        await NotifyAsync(saved, "requested", "We’ve received your return request and will review it shortly.", ct);
-        return Map(saved);
+        await tx.CommitAsync(ct);
+        return ret.Id;
     }
 
     public async Task<IReadOnlyList<ReturnRequestDto>> GetForOrderAsync(Guid orderId, string? userId, bool isStaff, CancellationToken ct = default)
@@ -117,14 +129,15 @@ public sealed class ReturnService : IReturnService
 
     public async Task<ReturnRequestDto?> CancelAsync(Guid id, string userId, CancellationToken ct = default)
     {
-        var ret = await _db.ReturnRequests.Include(r => r.Order).Include(r => r.Items).Include(r => r.PickupPartner)
-            .FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted, ct);
+        var ret = await Query().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (ret == null || ret.UserId != userId) return null;
         if (ret.Status is not (ReturnStatus.Requested or ReturnStatus.Approved))
             throw new InvalidOperationException("This return can no longer be cancelled.");
-        ret.Status = ReturnStatus.Cancelled;
-        ret.UpdatedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync(ct);
+        // Checked again while saving: staff may have collected the items a moment ago.
+        if (await _db.ReturnRequests.Where(r => r.Id == id && (r.Status == ReturnStatus.Requested || r.Status == ReturnStatus.Approved))
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, ReturnStatus.Cancelled).SetProperty(r => r.UpdatedAt, DateTime.UtcNow), ct) != 1)
+            throw new InvalidOperationException("This return can no longer be cancelled.");
+        await _db.Entry(ret).ReloadAsync(ct);
         await NotifyAsync(ret, "cancelled", "Your return request was cancelled. The items stay with you and no refund is due.", ct);
         return Map(ret);
     }
@@ -142,6 +155,7 @@ public sealed class ReturnService : IReturnService
             ReturnStatus.Approved => ("approved", "Your return was approved. Our delivery partner will collect the items from you."),
             ReturnStatus.Rejected => ("was not approved", "We couldn’t approve this return. Reply to this email if you think this is a mistake."),
             ReturnStatus.PickedUp => ("was picked up", "We’ve received your returned items and will process your refund shortly."),
+            ReturnStatus.Completed when saved.RefundAmount is null or 0 => ("was completed", "We’ve received your items. This order was already refunded or cancelled as a whole, so there is no further refund for them."),
             ReturnStatus.Completed => ("was completed", $"Your refund of {(saved.RefundAmount ?? 0).ToString("N2", System.Globalization.CultureInfo.InvariantCulture)} is on its way back to your original payment method."),
             _ => ((string, string)?)null
         };
@@ -151,6 +165,10 @@ public sealed class ReturnService : IReturnService
 
     private async Task<bool> UpdateCoreAsync(Guid id, UpdateReturnRequest request, CancellationToken ct)
     {
+        // Locked before anything is read, so two returns of one order are handled one after the other.
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        var orderId = await _db.ReturnRequests.Where(r => r.Id == id).Select(r => r.OrderId).FirstOrDefaultAsync(ct);
+        await LockOrderAsync(orderId, ct);
         var ret = await _db.ReturnRequests.Include(r => r.Order).ThenInclude(o => o.Items)
             .Include(r => r.Order).ThenInclude(o => o.Returns).ThenInclude(x => x.Items)
             .Include(r => r.Items).Include(r => r.PickupPartner)
@@ -182,25 +200,20 @@ public sealed class ReturnService : IReturnService
         if (to == ReturnStatus.Completed && from != ReturnStatus.Completed)
         {
             var order = ret.Order;
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
-            // Two people completing the same return must not put the items back twice.
-            await _db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Orders\" WHERE \"Id\" = {order.Id} FOR UPDATE", ct);
-            if (await _db.ReturnRequests.AnyAsync(r => r.Id == id && r.Status == ReturnStatus.Completed, ct)) return true;
-            // An order that was refunded as a whole has already given everything back.
-            var closed = await _db.Orders.AnyAsync(o => o.Id == order.Id && (o.Status == OrderStatus.Refunded || o.Status == OrderStatus.Cancelled), ct);
+            // An order that was refunded or cancelled as a whole has already given everything back, money included.
+            var closed = order.Status is OrderStatus.Refunded or OrderStatus.Cancelled;
             if (!closed)
             {
                 foreach (var item in ret.Items.OrderBy(i => i.ProductId).ThenBy(i => i.VariantId))
                     await Stock.AddAsync(_db, item.ProductId, item.VariantId, item.Quantity, new(StockReason.Return, order.OrderNumber), ct);
                 var value = ret.Items.Sum(l => order.Items.First(i => i.Id == l.OrderItemId) is { Quantity: > 0 } i ? i.Total * l.Quantity / i.Quantity : 0);
-                await Loyalty.ReverseAsync(_db, order, order.SubTotal == 0 ? 0 : decimal.Round(value - order.Discount * value / order.SubTotal, 2), 0, await _settings.GetAsync(ct), ct);
+                await Loyalty.ReverseAsync(_db, order, order.SubTotal == 0 ? 0 : decimal.Round(value - order.Discount * value / order.SubTotal, 2), FullyReturned(order, ret) ? order.LoyaltyPointsRedeemed : 0, await _settings.GetAsync(ct), ct);
             }
-            ret.RefundAmount = ComputeRefund(order, ret);
+            ret.RefundAmount = closed ? 0 : ComputeRefund(order, ret);
             ret.CompletedAt = DateTime.UtcNow;
             ret.Status = ReturnStatus.Completed;
             ret.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
         }
         else
         {
@@ -208,6 +221,7 @@ public sealed class ReturnService : IReturnService
             ret.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync(ct);
         }
+        await tx.CommitAsync(ct);
         return true;
     }
 
@@ -223,20 +237,17 @@ public sealed class ReturnService : IReturnService
         var share = order.SubTotal == 0 ? 0 : returnedValue / order.SubTotal;
         var refund = returnedValue - order.Discount * share + order.Tax * share;
 
-        var fullyReturned = true;
-        foreach (var item in order.Items)
-        {
-            var back = order.Returns.Where(r => r.Id != ret.Id && r.Status == ReturnStatus.Completed)
-                .SelectMany(r => r.Items).Where(i => i.OrderItemId == item.Id).Sum(i => i.Quantity)
-                + ret.Items.Where(i => i.OrderItemId == item.Id).Sum(i => i.Quantity);
-            if (back < item.Quantity) { fullyReturned = false; break; }
-        }
-        if (fullyReturned) refund += order.ShippingCost;
+        if (FullyReturned(order, ret)) refund += order.ShippingCost;
 
         var alreadyRefunded = order.Returns.Where(r => r.Id != ret.Id && r.Status == ReturnStatus.Completed)
             .Sum(r => r.RefundAmount ?? 0);
         return Math.Round(Math.Clamp(refund, 0, Math.Max(order.Total - alreadyRefunded, 0)), 2);
     }
+
+    /// <summary>Whether nothing of the order is left with the customer once this return is in.</summary>
+    private static bool FullyReturned(Order order, ReturnRequest ret)
+        => order.Items.All(item => order.Returns.Where(r => r.Id != ret.Id && r.Status == ReturnStatus.Completed).SelectMany(r => r.Items).Concat(ret.Items)
+            .Where(i => i.OrderItemId == item.Id).Sum(i => i.Quantity) >= item.Quantity);
 
     private static string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
 

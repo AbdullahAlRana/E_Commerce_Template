@@ -63,7 +63,8 @@ public static class Loyalty
         member.UpdatedAt = DateTime.UtcNow;
     }
 
-    private static async Task<LoyaltyMember?> LockAsync(AppDbContext db, Guid id, CancellationToken ct)
+    /// <summary>The member as it is now, held until the transaction ends. Changing points without this could undo a change made at the same moment.</summary>
+    internal static async Task<LoyaltyMember?> LockAsync(AppDbContext db, Guid id, CancellationToken ct)
     {
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"LoyaltyMembers\" WHERE \"Id\" = {id} FOR UPDATE", ct);
         var member = await db.LoyaltyMembers.FirstOrDefaultAsync(m => m.Id == id, ct);

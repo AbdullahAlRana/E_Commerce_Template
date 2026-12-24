@@ -1,3 +1,4 @@
+import { Subscription } from 'rxjs';
 import { ChangeDetectionStrategy, Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -59,17 +60,15 @@ export class AdminUsersComponent implements OnInit {
   savingEdit = signal(false);
   action = signal<string | null>(null);
 
-  /** Role and status are filtered on the current page (the API pages and searches). */
-  visible = computed(() => this.items().filter(u =>
-    (!this.role() || (this.role() === 'Customer' ? u.roles.includes('Customer') && !u.roles.includes('Admin') && !u.roles.includes('Employee') : u.roles.includes(this.role()!))) &&
-    (!this.status() || (this.status() === 'active') === u.isActive)));
-
   private searchLater = debounce(() => { this.page.set(1); this.load(); }, 300);
 
   ngOnInit() { this.load(); }
+  private request?: Subscription;
+  filter(change: () => void) { change(); this.page.set(1); this.load(); }
   load() {
+    this.request?.unsubscribe();
     this.loading.set(true);
-    this.svc.getAll({ page: this.page(), pageSize: this.pageSize(), search: this.search().trim() }).subscribe({
+    this.request = this.svc.getAll({ page: this.page(), pageSize: this.pageSize(), search: this.search().trim(), role: this.role(), active: this.status() ? this.status() === 'active' : '' }).subscribe({
       next: (r: { items: StudioUser[]; totalCount: number }) => { this.items.set(r.items); this.total.set(r.totalCount); this.loading.set(false); },
       error: err => { this.loading.set(false); this.toast.error(err, 'Customers could not be loaded.'); }
     });

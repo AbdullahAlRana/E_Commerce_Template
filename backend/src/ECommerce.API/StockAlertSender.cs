@@ -17,7 +17,7 @@ public sealed class StockAlertSender(IServiceScopeFactory scopes, ILogger<StockA
                 await scope.ServiceProvider.GetRequiredService<IStockAlertService>().SendDueAsync(stop);
                 if (ticks++ % 30 == 0) await scope.ServiceProvider.GetRequiredService<INotificationService>().SendReviewRemindersAsync(stop);
             }
-            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Back-in-stock emails or review reminders could not be sent. Trying again in two minutes."); }
+            catch (Exception e) when (e is not OperationCanceledException || !stop.IsCancellationRequested) { log.LogWarning(e, "Back-in-stock emails or review reminders could not be sent. Trying again in two minutes."); }
         }
     }
 }

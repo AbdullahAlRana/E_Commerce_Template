@@ -1,3 +1,5 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription } from 'rxjs';
 import { LiveService } from '../../../core/services/live.service';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -27,6 +29,7 @@ export class AdminCategoriesComponent implements OnInit {
   private confirm = inject(ConfirmService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private destroy = inject(DestroyRef);
   readonly maxDepth = MAX_CATEGORY_DEPTH;
   readonly levels = Array.from({ length: MAX_CATEGORY_DEPTH }, (_, i) => i + 1);
 
@@ -103,7 +106,7 @@ export class AdminCategoriesComponent implements OnInit {
   constructor() { inject(LiveService).on(['catalog'], inject(DestroyRef), () => this.load()); }
   ngOnInit() {
     this.load();
-    if (this.route.snapshot.queryParamMap.get('new')) { this.openCreate(); this.router.navigate([], { queryParams: {}, replaceUrl: true }); }
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroy)).subscribe(q => { if (q.get('new')) { this.openCreate(); void this.router.navigate([], { queryParams: {}, replaceUrl: true }); } });
   }
   load() {
     this.loading.set(true);
@@ -136,7 +139,8 @@ export class AdminCategoriesComponent implements OnInit {
     this.drawerOpen.set(true);
   }
   openMove(n: CategoryNode) { this.openEdit(n); this.mode.set('move'); }
-  private setForm(f: CategoryForm) { this.form.set(f); this.snapshot = JSON.stringify(f); this.submitted.set(false); }
+  private uploads?: Subscription;
+  private setForm(f: CategoryForm) { this.form.set(f); this.snapshot = JSON.stringify(f); this.submitted.set(false); this.uploads?.unsubscribe(); this.uploading.set(false); }
   patch(change: Partial<CategoryForm>) { this.form.update(f => ({ ...f, ...change })); }
   async closeDrawer() {
     if (JSON.stringify(this.form()) !== this.snapshot && !await this.confirm.ask({ title: 'Discard changes?', message: 'You have unsaved changes to this category.', confirmLabel: 'Discard', danger: true })) return;
@@ -145,7 +149,7 @@ export class AdminCategoriesComponent implements OnInit {
 
   save() {
     this.submitted.set(true);
-    if (this.nameError()) return;
+    if (this.nameError() || this.uploading()) return;
     const f = this.form(), edit = this.editing();
     const body = { name: f.name.trim(), description: f.description.trim() || null, imageUrl: f.imageUrl.trim() || null, parentCategoryId: f.parentCategoryId || null, isActive: f.isActive };
     this.saving.set(true);
@@ -179,7 +183,8 @@ export class AdminCategoriesComponent implements OnInit {
     const file = input.files?.[0]; input.value = '';
     if (!file) return;
     this.uploading.set(true);
-    this.upload.image(file).subscribe({
+    this.uploads?.unsubscribe();
+    this.uploads = this.upload.image(file).subscribe({
       next: url => { this.patch({ imageUrl: url }); this.uploading.set(false); },
       error: err => { this.uploading.set(false); this.toast.error(err, 'The image could not be uploaded.'); }
     });

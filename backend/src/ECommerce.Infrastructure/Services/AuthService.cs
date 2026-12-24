@@ -6,7 +6,9 @@ using ECommerce.Application.Common;
 using ECommerce.Infrastructure.Identity;
 using ECommerce.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace ECommerce.Infrastructure.Services;
 
@@ -21,10 +23,12 @@ public class AuthService : IAuthService
     private readonly ISmsSender _smsSender;
     private readonly IStoreSettingsService _settings;
     private readonly AppDbContext _db;
+    private readonly ILogger<AuthService> _log;
 
     public AuthService(UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn, JwtTokenService jwt,
-        IConfiguration config, IEmailSender emailSender, ISmsSender smsSender, IStoreSettingsService settings, AppDbContext db)
+        IConfiguration config, IEmailSender emailSender, ISmsSender smsSender, IStoreSettingsService settings, AppDbContext db, ILogger<AuthService> log)
     {
+        _log = log;
         _db = db;
         _users = users; _signIn = signIn; _jwt = jwt; _config = config;
         _emailSender = emailSender; _smsSender = smsSender; _settings = settings;
@@ -40,7 +44,7 @@ public class AuthService : IAuthService
         var phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
         if (phone != null && !E164.IsMatch(phone))
             throw new InvalidOperationException("Enter a phone number with its country calling code, such as +14155552671.");
-        if (phone != null && _users.Users.Any(user => user.PhoneNumber == phone))
+        if (phone != null && _users.Users.Any(user => user.PhoneNumber == phone && user.PhoneNumberConfirmed))
             throw new InvalidOperationException("That phone number is already connected to an account.");
 
         var user = new ApplicationUser
@@ -61,8 +65,9 @@ public class AuthService : IAuthService
             throw new InvalidOperationException("A customer role could not be assigned to this account.");
         }
         var returnUrl = IsSafeReturnUrl(request.ReturnUrl) ? request.ReturnUrl! : "/";
-        await SendConfirmationEmailAsync(user, returnUrl, ct);
-        return new RegistrationResponse { Email = email, Message = "Check your inbox for a verification link to finish creating your account." };
+        // The account exists now, so a mail problem must not look like a failed registration.
+        var sent = await SendConfirmationEmailAsync(user, returnUrl, ct);
+        return new RegistrationResponse { Email = email, Message = sent ? "Check your inbox for a verification link to finish creating your account." : "Your account was created, but the verification email could not be sent. Use “Resend” in a moment." };
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default)
@@ -162,7 +167,7 @@ public class AuthService : IAuthService
         var token = await _users.GeneratePasswordResetTokenAsync(user);
         var link = BuildFrontendLink("/reset-password", ("email", user.Email!), ("token", token));
         var body = $"<p>We received a request to reset your password.</p><p><a href=\"{HtmlEncoder.Default.Encode(link)}\">Choose a new password</a></p><p>If you didn’t request this, you can ignore this email.</p>";
-        await _emailSender.SendAsync(user.Email!, "Reset your password", body, ct);
+        await _emailSender.TrySendAsync(_log, user.Email!, "Reset your password", body, ct);
     }
 
     public async Task ResetPasswordAsync(string email, string token, string newPassword, CancellationToken ct = default)
@@ -198,7 +203,7 @@ public class AuthService : IAuthService
         var user = await _users.FindByIdAsync(userId);
         if (user == null || user.PhoneNumber != phoneNumber) throw new InvalidOperationException("That phone number is not on your account.");
         if (user.PhoneNumberConfirmed) throw new InvalidOperationException("This phone number is already verified.");
-        if (_users.Users.Any(candidate => candidate.Id != userId && candidate.PhoneNumber == phoneNumber))
+        if (_users.Users.Any(candidate => candidate.Id != userId && candidate.PhoneNumberConfirmed && candidate.PhoneNumber == phoneNumber))
             throw new InvalidOperationException("That phone number is already connected to an account.");
         var confirmed = user.PhoneNumberConfirmed;
         user.PhoneNumberConfirmed = true;
@@ -220,6 +225,7 @@ public class AuthService : IAuthService
         try { valid = await _users.VerifyTwoFactorTokenAsync(user, TokenOptions.DefaultPhoneProvider, code); }
         finally { user.PhoneNumberConfirmed = confirmed; }
         if (!valid) throw new InvalidOperationException("The phone number or code is invalid or expired.");
+        if (_users.Users.Any(candidate => candidate.Id != userId && candidate.PhoneNumberConfirmed && candidate.PhoneNumber == phoneNumber)) throw new InvalidOperationException("That phone number is already connected to an account.");
         user.PhoneNumberConfirmed = true;
         var update = await _users.UpdateAsync(user);
         if (!update.Succeeded) throw new InvalidOperationException("The phone number could not be verified.");
@@ -227,18 +233,34 @@ public class AuthService : IAuthService
 
     public async Task<AuthResponse> RefreshAsync(string refreshToken, CancellationToken ct = default)
     {
-        var user = _users.Users.FirstOrDefault(u => u.RefreshToken == refreshToken);
-        if (user == null || !user.IsActive || user.RefreshTokenExpiry == null || user.RefreshTokenExpiry < DateTime.UtcNow)
+        var hash = Hash(refreshToken);
+        var session = await _db.UserSessions.AsNoTracking().FirstOrDefaultAsync(s => s.TokenHash == hash && s.ExpiresAt > DateTime.UtcNow, ct);
+        var user = session == null ? null : await _users.FindByIdAsync(session.UserId);
+        // A changed stamp means the password was reset or somebody ended all sessions since.
+        if (user == null || !user.IsActive || user.SecurityStamp != session!.SecurityStamp) throw new UnauthorizedAccessException("Invalid refresh token.");
+        var next = _jwt.CreateRefreshToken();
+        var nextHash = Hash(next); var expires = SessionEnd();
+        // Every token works once, also when it is sent twice at the same moment.
+        if (await _db.UserSessions.Where(s => s.Id == session.Id && s.TokenHash == hash).ExecuteUpdateAsync(x => x.SetProperty(s => s.TokenHash, nextHash).SetProperty(s => s.ExpiresAt, expires), ct) != 1)
             throw new UnauthorizedAccessException("Invalid refresh token.");
-        return await IssueTokensAsync(user);
+        return await RespondAsync(user, next);
     }
 
-    private async Task SendConfirmationEmailAsync(ApplicationUser user, string returnUrl, CancellationToken ct)
+    public Task EndSessionAsync(string refreshToken, CancellationToken ct = default)
+    {
+        var hash = Hash(refreshToken);
+        return _db.UserSessions.Where(s => s.TokenHash == hash).ExecuteDeleteAsync(ct);
+    }
+
+    private static string Hash(string token) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
+    private DateTime SessionEnd() => DateTime.UtcNow.AddDays(double.Parse(_config["Jwt:RefreshTokenDays"] ?? "7", System.Globalization.CultureInfo.InvariantCulture));
+
+    private async Task<bool> SendConfirmationEmailAsync(ApplicationUser user, string returnUrl, CancellationToken ct)
     {
         var token = await _users.GenerateEmailConfirmationTokenAsync(user);
         var link = BuildFrontendLink("/verify-email", ("email", user.Email!), ("token", token), ("returnUrl", returnUrl));
         var body = $"<p>Thanks for joining {HtmlEncoder.Default.Encode(await StoreNameAsync(ct))}.</p><p><a href=\"{HtmlEncoder.Default.Encode(link)}\">Verify your email address</a></p><p>If you didn’t create this account, you can ignore this email.</p>";
-        await _emailSender.SendAsync(user.Email!, "Verify your email address", body, ct);
+        return await _emailSender.TrySendAsync(_log, user.Email!, "Verify your email address", body, ct);
     }
 
     private string BuildFrontendLink(string path, params (string Name, string Value)[] query)
@@ -257,14 +279,22 @@ public class AuthService : IAuthService
     private static bool IsSafeReturnUrl(string? value)
         => !string.IsNullOrWhiteSpace(value) && value.StartsWith('/') && !value.StartsWith("//") && !value.StartsWith("/\\", StringComparison.Ordinal);
 
+    /// <summary>Signs in on one more device. Sessions elsewhere keep working.</summary>
     public async Task<AuthResponse> IssueTokensAsync(ApplicationUser user)
+    {
+        var refresh = _jwt.CreateRefreshToken();
+        var stamp = user.SecurityStamp ?? "";
+        // Those from before the last password change or sign-out are of no use any more.
+        await _db.UserSessions.Where(s => s.UserId == user.Id && (s.SecurityStamp != stamp || s.ExpiresAt < DateTime.UtcNow)).ExecuteDeleteAsync();
+        _db.UserSessions.Add(new UserSession { UserId = user.Id, TokenHash = Hash(refresh), SecurityStamp = stamp, ExpiresAt = SessionEnd() });
+        await _db.SaveChangesAsync();
+        return await RespondAsync(user, refresh);
+    }
+
+    private async Task<AuthResponse> RespondAsync(ApplicationUser user, string refresh)
     {
         var roles = await _users.GetRolesAsync(user);
         var (access, expires) = _jwt.CreateAccessToken(user, roles);
-        var refresh = _jwt.CreateRefreshToken();
-        user.RefreshToken = refresh;
-        user.RefreshTokenExpiry = DateTime.UtcNow.AddDays(double.Parse(_config["Jwt:RefreshTokenDays"] ?? "7"));
-        await _users.UpdateAsync(user);
         return new AuthResponse
         {
             AccessToken = access,

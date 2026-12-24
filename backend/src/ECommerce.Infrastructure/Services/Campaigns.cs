@@ -95,7 +95,7 @@ public sealed class Campaigns(AppDbContext db, IEmailSender email, IStoreSetting
                     await row.ExecuteUpdateAsync(x => x.SetProperty(y => y.SentAt, DateTime.UtcNow), CancellationToken.None);
                     sent++;
                 }
-                catch (Exception e) when (e is not OperationCanceledException)
+                catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     log.LogWarning(e, "A newsletter could not be sent to one reader.");
                     if (d.Attempts + 1 >= MaxAttempts) await row.ExecuteUpdateAsync(x => x.SetProperty(y => y.Failed, true), ct);

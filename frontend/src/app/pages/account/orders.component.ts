@@ -3,7 +3,7 @@ import { LiveService } from '../../core/services/live.service';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { catchError, concat, of, toArray } from 'rxjs';
 import { OrderService } from '../../core/services/order.service';
 import { CartService } from '../../core/services/cart.service';
@@ -35,6 +35,8 @@ const OPEN = [0, 1, 2, 3, 7];
 
     @if (loading() && !orders().length) {
       <div class="list">@for (i of [1,2,3]; track i) { <div class="skeleton" style="height:96px"></div> }</div>
+    } @else if (failed() && !orders().length) {
+      <div class="card empty" role="alert"><div class="empty-icon"><s-icon name="alert" [size]="22" /></div><h3>Your orders couldn’t be loaded</h3><p>Check your connection, then try again.</p><button type="button" class="btn btn-primary" (click)="load()">Try again</button></div>
     } @else {
       <div class="list">
       @for (o of visible(); track o.id) {
@@ -79,10 +81,12 @@ export class AccountOrdersComponent implements OnInit {
   private api = inject(OrderService);
   private cart = inject(CartService);
   private toast = inject(ToastService);
+  private router = inject(Router);
   orders = signal<Order[]>([]);
   total = signal(0);
   page = signal(1);
   loading = signal(true);
+  failed = signal(false);
   busy = signal<string | null>(null);
   filter = signal<Filter>('all');
   search = signal('');
@@ -99,14 +103,14 @@ export class AccountOrdersComponent implements OnInit {
     inject(LiveService).order$.pipe(takeUntilDestroyed()).subscribe(e => this.api.get(e.id).subscribe({ next: o => this.orders.update(l => l.some(x => x.id === o.id) ? l.map(x => x.id === o.id ? o : x) : [o, ...l]), error: () => undefined }));
   }
   ngOnInit() { this.load(); }
-  load() {
-    this.loading.set(true);
-    this.api.myOrders(this.page(), 20).subscribe({
-      next: r => { this.orders.update(list => [...list, ...r.items]); this.total.set(r.totalCount); this.loading.set(false); },
-      error: err => { this.loading.set(false); this.toast.error(err, 'Your orders could not be loaded.'); }
+  load(page = 1) {
+    this.loading.set(true); this.failed.set(false);
+    this.api.myOrders(page, 20).subscribe({
+      next: r => { this.page.set(page); this.orders.update(list => [...list, ...r.items.filter(o => !list.some(x => x.id === o.id))]); this.total.set(r.totalCount); this.loading.set(false); },
+      error: err => { this.loading.set(false); this.failed.set(true); if (page > 1) this.toast.error(err, 'Your older orders could not be loaded.'); }
     });
   }
-  loadMore() { this.page.update(p => p + 1); this.load(); }
+  loadMore() { this.load(this.page() + 1); }
   isOpen(o: Order) { return OPEN.includes(o.status); }
   countFor(f: Filter) { return this.orders().filter(o => this.matches(o, f)).length; }
   private matches(o: Order, f: Filter) { return f === 'all' || (f === 'open' && this.isOpen(o)) || (f === 'delivered' && o.status === 4) || (f === 'closed' && (o.status === 5 || o.status === 6)); }
@@ -119,7 +123,7 @@ export class AccountOrdersComponent implements OnInit {
       this.busy.set(null);
       const added = results.filter(Boolean).length;
       if (!added) this.toast.show('Those items aren’t available right now.', 'error');
-      else this.toast.success(added === o.items.length ? 'Added everything to your bag.' : `Added ${added} of ${o.items.length} items. The rest are unavailable.`, { label: 'View bag', run: () => location.assign('/cart') });
+      else this.toast.success(added === o.items.length ? 'Added everything to your bag.' : `Added ${added} of ${o.items.length} items. The rest are unavailable.`, { label: 'View bag', run: () => void this.router.navigateByUrl('/cart') });
     });
   }
 }

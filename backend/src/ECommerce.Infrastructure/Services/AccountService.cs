@@ -10,6 +10,7 @@ using ECommerce.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace ECommerce.Infrastructure.Services;
 
@@ -25,9 +26,10 @@ public class AccountService : IAccountService
     private readonly IAddressService _addresses;
     private readonly IConfiguration _config;
     private readonly IStoreSettingsService _settings;
+    private readonly ILogger<AccountService> _log;
 
-    public AccountService(UserManager<ApplicationUser> users, AppDbContext db, AuthService auth, IEmailSender email, IOrderService orders, IAddressService addresses, IConfiguration config, IStoreSettingsService settings)
-    { _users = users; _db = db; _auth = auth; _email = email; _orders = orders; _addresses = addresses; _config = config; _settings = settings; }
+    public AccountService(UserManager<ApplicationUser> users, AppDbContext db, AuthService auth, IEmailSender email, IOrderService orders, IAddressService addresses, IConfiguration config, IStoreSettingsService settings, ILogger<AccountService> log)
+    { _log = log; _users = users; _db = db; _auth = auth; _email = email; _orders = orders; _addresses = addresses; _config = config; _settings = settings; }
 
     /// <summary>Store name from Studio → Settings, used in account emails.</summary>
     private async Task<string> StoreNameAsync(CancellationToken ct) => (await _settings.GetAsync(ct)).StoreName;
@@ -84,8 +86,6 @@ public class AccountService : IAccountService
         if (!result.Succeeded) throw new InvalidOperationException("This link is invalid or has expired.");
         // Sign-in uses the email as the user name, so keep them in step.
         Ensure(await _users.SetUserNameAsync(user, newEmail));
-        user.RefreshToken = null; user.RefreshTokenExpiry = null;
-        await _users.UpdateAsync(user);
     }
 
     public async Task<AuthResponse> SignOutOtherSessionsAsync(string userId, CancellationToken ct = default)
@@ -123,7 +123,7 @@ public class AccountService : IAccountService
         if (await _users.IsInRoleAsync(user, "Admin") && (await _users.GetUsersInRoleAsync("Admin")).Count <= 1)
             throw new InvalidOperationException("You’re the only administrator. Make someone else an admin before deleting your account.");
         var hasOpenOrders = await _db.Orders.AnyAsync(o => o.UserId == userId && !o.IsDeleted
-            && (o.Status == OrderStatus.Pending || o.Status == OrderStatus.Confirmed || o.Status == OrderStatus.Processing || o.Status == OrderStatus.Shipped), ct);
+            && (o.Status == OrderStatus.Pending || o.Status == OrderStatus.Confirmed || o.Status == OrderStatus.Processing || o.Status == OrderStatus.Shipped || o.Status == OrderStatus.OutForDelivery), ct);
         if (hasOpenOrders) throw new InvalidOperationException("You have orders on the way. You can delete your account once they’ve been delivered or cancelled.");
 
         var originalEmail = user.Email;
@@ -137,6 +137,7 @@ public class AccountService : IAccountService
             foreach (var role in await _users.GetRolesAsync(user)) await _users.RemoveFromRoleAsync(user, role);
             var now = DateTime.UtcNow;
             await _db.Addresses.Where(a => a.UserId == userId).ExecuteUpdateAsync(s => s.SetProperty(a => a.IsDeleted, true).SetProperty(a => a.UpdatedAt, now), ct);
+            await _db.UserSessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(ct);
             await _db.WishlistItems.Where(i => i.Wishlist.UserId == userId).ExecuteDeleteAsync(ct);
             await _db.CartItems.Where(i => i.Cart.UserId == userId).ExecuteDeleteAsync(ct);
             await _db.Reviews.Where(r => r.UserId == userId).ExecuteUpdateAsync(s => s.SetProperty(r => r.UserName, "Former customer"), ct);
@@ -157,13 +158,13 @@ public class AccountService : IAccountService
             user.Email = placeholder; user.NormalizedEmail = placeholder.ToUpperInvariant();
             user.UserName = placeholder; user.NormalizedUserName = placeholder.ToUpperInvariant();
             user.FirstName = "Deleted"; user.LastName = "user"; user.PhoneNumber = null; user.PhoneNumberConfirmed = false;
-            user.EmailConfirmed = false; user.IsActive = false; user.RefreshToken = null; user.RefreshTokenExpiry = null;
+            user.EmailConfirmed = false; user.IsActive = false;
             Ensure(await _users.UpdateAsync(user));
             await _users.UpdateSecurityStampAsync(user);
             await tx.CommitAsync(ct);
         });
         if (!string.IsNullOrEmpty(originalEmail))
-            await _email.SendAsync(originalEmail, "Your account was deleted", $"<p>Your {HtmlEncoder.Default.Encode(await StoreNameAsync(ct))} account and saved details have been deleted. Thank you for shopping with us.</p>", ct);
+            await _email.TrySendAsync(_log, originalEmail, "Your account was deleted", $"<p>Your {HtmlEncoder.Default.Encode(await StoreNameAsync(ct))} account and saved details have been deleted. Thank you for shopping with us.</p>", ct);
     }
 
     // ------------------------------------------------------------------ admin
@@ -214,8 +215,6 @@ public class AccountService : IAccountService
     {
         var user = await _users.FindByIdAsync(userId);
         if (user == null) return false;
-        user.RefreshToken = null; user.RefreshTokenExpiry = null;
-        Ensure(await _users.UpdateAsync(user));
         await _users.UpdateSecurityStampAsync(user);
         return true;
     }
@@ -241,7 +240,7 @@ public class AccountService : IAccountService
             if (normalized != null)
             {
                 if (!E164.IsMatch(normalized)) throw new InvalidOperationException("Use an international phone number with its country code, for example +14155552671.");
-                if (await _users.Users.AnyAsync(u => u.Id != user.Id && u.PhoneNumber == normalized)) throw new InvalidOperationException("That phone number is already connected to an account.");
+                if (await _users.Users.AnyAsync(u => u.Id != user.Id && u.PhoneNumberConfirmed && u.PhoneNumber == normalized)) throw new InvalidOperationException("That phone number is already connected to an account.");
             }
             user.PhoneNumber = normalized;
             user.PhoneNumberConfirmed = false;
@@ -252,12 +251,12 @@ public class AccountService : IAccountService
     private async Task<AccountProfileDto> BuildProfileAsync(ApplicationUser user, CancellationToken ct)
     {
         var id = user.Id;
-        var orders = _db.Orders.AsNoTracking().Where(o => o.UserId == id && !o.IsDeleted);
+        var orders = _db.Orders.AsNoTracking().Where(o => o.UserId == id && !o.IsDeleted && o.PosTransactionId == null); // not what a cashier rang up
         var counted = orders.Where(o => o.Status != OrderStatus.Cancelled && o.Status != OrderStatus.Refunded);
         var stats = new AccountStatsDto
         {
             Orders = await orders.CountAsync(ct),
-            OpenOrders = await orders.CountAsync(o => o.Status == OrderStatus.Pending || o.Status == OrderStatus.Confirmed || o.Status == OrderStatus.Processing || o.Status == OrderStatus.Shipped, ct),
+            OpenOrders = await orders.CountAsync(o => o.Status == OrderStatus.Pending || o.Status == OrderStatus.Confirmed || o.Status == OrderStatus.Processing || o.Status == OrderStatus.Shipped || o.Status == OrderStatus.OutForDelivery, ct),
             TotalSpent = await counted.SumAsync(o => (decimal?)o.Total, ct) ?? 0,
             LastOrderAt = await orders.MaxAsync(o => (DateTime?)o.CreatedAt, ct),
             WishlistItems = await _db.WishlistItems.CountAsync(i => i.Wishlist.UserId == id && !i.Product.IsDeleted, ct),
@@ -300,7 +299,7 @@ public class AccountService : IAccountService
 
     private async Task NotifyAsync(ApplicationUser user, string subject, string body, CancellationToken ct)
     {
-        if (!string.IsNullOrEmpty(user.Email)) await _email.SendAsync(user.Email, subject, body, ct);
+        if (!string.IsNullOrEmpty(user.Email)) await _email.TrySendAsync(_log, user.Email, subject, body, ct);
     }
 
     private static void Ensure(IdentityResult result, bool mapCurrent = false)

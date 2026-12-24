@@ -11,7 +11,7 @@ public sealed class PaymentSweeper(IServiceScopeFactory scopes, ILogger<PaymentS
         while (await timer.WaitForNextTickAsync(stop))
         {
             try { using var scope = scopes.CreateScope(); await scope.ServiceProvider.GetRequiredService<IPaymentService>().SweepAsync(stop); }
-            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Payments could not be checked. Trying again in two minutes."); }
+            catch (Exception e) when (e is not OperationCanceledException || !stop.IsCancellationRequested) { log.LogWarning(e, "Payments could not be checked. Trying again in two minutes."); }
         }
     }
 }

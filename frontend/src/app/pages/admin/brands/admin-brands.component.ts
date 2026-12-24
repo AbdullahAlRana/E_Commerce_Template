@@ -1,3 +1,5 @@
+import { allPages } from '../../../core/services/all-pages';
+import { Subscription } from 'rxjs';
 import { LiveService } from '../../../core/services/live.service';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -46,15 +48,16 @@ export class AdminBrandsComponent implements OnInit {
   ngOnInit() { this.load(); }
   load() {
     this.loading.set(true);
-    this.svc.getAll({ pageSize: 100 }).subscribe({
-      next: r => { this.items.set([...r.items].sort((a, b) => a.name.localeCompare(b.name))); this.loading.set(false); },
+    allPages(p => this.svc.getAll(p)).subscribe({
+      next: list => { this.items.set(list.sort((a, b) => a.name.localeCompare(b.name))); this.loading.set(false); },
       error: err => { this.loading.set(false); this.toast.error(err, 'Brands could not be loaded.'); }
     });
   }
 
   openCreate() { this.editing.set(null); this.setForm(empty()); this.drawerOpen.set(true); }
   openEdit(b: Brand) { this.editing.set(b); this.setForm({ name: b.name, description: b.description ?? '', logoUrl: b.logoUrl ?? '', isActive: b.isActive }); this.drawerOpen.set(true); }
-  private setForm(f: BrandForm) { this.form.set(f); this.snapshot = JSON.stringify(f); this.submitted.set(false); }
+  private uploads?: Subscription;
+  private setForm(f: BrandForm) { this.form.set(f); this.snapshot = JSON.stringify(f); this.submitted.set(false); this.uploads?.unsubscribe(); this.uploading.set(false); }
   patch(change: Partial<BrandForm>) { this.form.update(f => ({ ...f, ...change })); }
   async closeDrawer() {
     if (JSON.stringify(this.form()) !== this.snapshot && !await this.confirm.ask({ title: 'Discard changes?', message: 'You have unsaved changes to this brand.', confirmLabel: 'Discard', danger: true })) return;
@@ -63,7 +66,7 @@ export class AdminBrandsComponent implements OnInit {
 
   save() {
     this.submitted.set(true);
-    if (this.nameError()) return;
+    if (this.nameError() || this.uploading()) return;
     const f = this.form(), edit = this.editing();
     const body = { name: f.name.trim(), description: f.description.trim() || null, logoUrl: f.logoUrl.trim() || null, isActive: f.isActive };
     this.saving.set(true);
@@ -89,7 +92,8 @@ export class AdminBrandsComponent implements OnInit {
     const file = input.files?.[0]; input.value = '';
     if (!file) return;
     this.uploading.set(true);
-    this.upload.image(file).subscribe({
+    this.uploads?.unsubscribe();
+    this.uploads = this.upload.image(file).subscribe({
       next: url => { this.patch({ logoUrl: url }); this.uploading.set(false); },
       error: err => { this.uploading.set(false); this.toast.error(err, 'The logo could not be uploaded.'); }
     });

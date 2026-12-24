@@ -1,9 +1,12 @@
+import { Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { allPages } from '../../../core/services/all-pages';
 import { LiveService } from '../../../core/services/live.service';
 import { StoreSettingsService } from '../../../core/services/store-settings.service';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AuthService } from '../../../core/services/auth.service';
 import { saveFile, today } from '../../../shared/save-file';
@@ -35,7 +38,11 @@ const emptyForm = (): ProductForm => ({ name: '', sku: '', barcode: '', descript
   templateUrl: './admin-products.component.html'
 })
 export class AdminProductsComponent implements OnInit {
-  readonly currencySymbol = inject(StoreSettingsService).currencySymbol;
+  private store = inject(StoreSettingsService);
+  readonly currencySymbol = this.store.currencySymbol;
+  /** The store's own warning level, for products without one. */
+  readonly usualLow = computed(() => this.store.settings().lowStockThreshold);
+  tone(p: Product) { return stockTone(p.stockQuantity, p.lowStockThreshold ?? this.usualLow()); }
   private svc = inject(ProductService);
   private categoriesSvc = inject(CategoryService);
   private brandsSvc = inject(BrandService);
@@ -89,7 +96,6 @@ export class AdminProductsComponent implements OnInit {
   });
   saving$ = computed(() => this.form().price && this.form().discountPrice ? Math.round((1 - this.form().discountPrice! / this.form().price!) * 100) : 0);
 
-  stockTone = stockTone;
   readonly Math = Math;
   readonly isAdmin = inject(AuthService).isAdmin;
   importing = signal(false);
@@ -116,12 +122,16 @@ export class AdminProductsComponent implements OnInit {
 
   constructor() { inject(LiveService).on(['products', 'catalog'], inject(DestroyRef), () => { if (!this.selected().size) this.load(); }); }
   ngOnInit() {
-    const q = this.route.snapshot.queryParamMap;
-    if (q.get('stock')) this.stock.set(q.get('stock') as 'low');
-    if (q.get('category')) this.categoryId.set(q.get('category')!);
-    this.categoriesSvc.getAll({ pageSize: 100 }).subscribe({ next: r => this.categories.set(r.items), error: () => undefined });
-    this.brandsSvc.getAll({ pageSize: 100 }).subscribe({ next: r => this.brands.set(r.items), error: () => undefined });
-    this.load();
+    allPages(p => this.categoriesSvc.getAll(p)).subscribe({ next: list => this.categories.set(list), error: () => undefined });
+    allPages(p => this.brandsSvc.getAll(p)).subscribe({ next: list => this.brands.set(list), error: () => undefined });
+    // Also when a link or the command palette points here while the page is already open.
+    let first = true;
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroy)).subscribe(q => { if (first || q.keys.length) this.open(q, first); first = false; });
+  }
+  private destroy = inject(DestroyRef);
+  private open(q: ParamMap, first: boolean) {
+    if (q.has('stock') || q.has('category')) { this.search.set(''); this.status.set(''); this.page.set(1); this.stock.set((q.get('stock') ?? '') as 'low'); this.categoryId.set(q.get('category') ?? ''); }
+    if (first || q.has('stock') || q.has('category')) this.load();
     if (q.get('new')) { this.openCreate(); this.router.navigate([], { queryParams: {}, replaceUrl: true }); }
     const editId = q.get('edit');
     if (editId) {
@@ -130,9 +140,11 @@ export class AdminProductsComponent implements OnInit {
     }
   }
 
+  private request?: Subscription;
   load() {
+    this.request?.unsubscribe();
     this.loading.set(true);
-    this.svc.getAll({ page: this.page(), pageSize: this.pageSize(), search: this.search().trim(), categoryId: this.categoryId(), active: this.status(), stock: this.stock(), sort: this.sort() })
+    this.request = this.svc.getAll({ page: this.page(), pageSize: this.pageSize(), search: this.search().trim(), categoryId: this.categoryId(), active: this.status(), stock: this.stock(), sort: this.sort() })
       .subscribe({
         next: r => { this.items.set(r.items); this.total.set(r.totalCount); this.loading.set(false); this.selected.set(new Set()); },
         error: err => { this.loading.set(false); this.toast.error(err, 'Products could not be loaded.'); }
@@ -153,7 +165,7 @@ export class AdminProductsComponent implements OnInit {
     if (action === 'delete' && !await this.confirm.ask({ title: `Delete ${targets.length} product${targets.length > 1 ? 's' : ''}?`, message: 'They’ll be removed from the store and from this list. Past orders keep their details.', confirmLabel: 'Delete', danger: true })) return;
     const calls = targets.map(p => action === 'delete' ? this.svc.delete(p.id) : this.svc.update(p.id, this.payload(p, { isActive: action === 'activate' })));
     forkJoin(calls).subscribe({
-      next: () => { this.toast.success(`${targets.length} product${targets.length > 1 ? 's' : ''} ${action === 'delete' ? 'deleted' : action === 'activate' ? 'published' : 'hidden'}.`); this.load(); },
+      next: () => { this.toast.success(`${targets.length} product${targets.length > 1 ? 's' : ''} ${action === 'delete' ? 'deleted' : action === 'activate' ? 'published' : 'hidden'}.`); if (action === 'delete' && targets.length === this.items().length && this.page() > 1) this.page.update(x => x - 1); this.load(); },
       error: err => { this.toast.error(err, 'Some products could not be updated.'); this.load(); }
     });
   }
@@ -194,7 +206,9 @@ export class AdminProductsComponent implements OnInit {
     this.editing.set(null);
     this.form.update(f => ({ ...f, name: `${f.name} (copy)`, sku: `${f.sku}-COPY`, barcode: '', isActive: false, options: optionsOf(p, true) }));
   }
-  private setForm(f: ProductForm) { this.form.set(f); this.snapshot = JSON.stringify(f); this.submitted.set(false); this.imageUrl = ''; }
+  private setForm(f: ProductForm) { this.form.set(f); this.snapshot = JSON.stringify(f); this.submitted.set(false); this.imageUrl = ''; this.uploads?.unsubscribe(); this.uploading.set(false); }
+  /** Belongs to the form on screen: opening another product drops it. */
+  private uploads?: Subscription;
   patch(change: Partial<ProductForm>) { this.form.update(f => ({ ...f, ...change })); }
   num(v: unknown): number | null { return v === '' || v === null || v === undefined || Number.isNaN(+v!) ? null : +v!; }
 
@@ -204,6 +218,7 @@ export class AdminProductsComponent implements OnInit {
   }
 
   save(publish?: boolean) {
+    if (this.uploading()) return;
     this.submitted.set(true);
     if (publish !== undefined) this.patch({ isActive: publish });
     if (Object.keys(this.errors()).length) { this.toast.show('Please fix the highlighted fields.', 'error'); return; }
@@ -232,7 +247,7 @@ export class AdminProductsComponent implements OnInit {
     input.value = '';
     if (!files.length) return;
     this.uploading.set(true);
-    forkJoin(files.map(f => this.upload.image(f))).subscribe({
+    this.uploads = forkJoin(files.map(f => this.upload.image(f))).subscribe({
       next: urls => { this.patch({ images: [...this.form().images, ...urls] }); this.uploading.set(false); this.toast.success(`${urls.length} image${urls.length > 1 ? 's' : ''} uploaded.`); },
       error: err => { this.uploading.set(false); this.toast.error(err, 'The image could not be uploaded.'); }
     });

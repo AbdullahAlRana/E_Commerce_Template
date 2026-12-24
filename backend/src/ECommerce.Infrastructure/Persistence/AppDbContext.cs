@@ -29,6 +29,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, Microsoft.AspNet
     /// <summary>Keys that protect email links. In the database, so they survive a redeploy and are shared by every server.</summary>
     public DbSet<Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey> DataProtectionKeys => Set<Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey>();
     public DbSet<Cart> Carts => Set<Cart>();
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<CartItem> CartItems => Set<CartItem>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
@@ -356,6 +357,13 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, Microsoft.AspNet
             e.Property(u => u.BagReminders).HasDefaultValue(true).HasSentinel(true);
             e.HasIndex(u => u.BagReminderToken).IsUnique().HasFilter("\"BagReminderToken\" IS NOT NULL");
         });
+        builder.Entity<UserSession>(e =>
+        {
+            e.Property(s => s.TokenHash).HasMaxLength(64); e.HasIndex(s => s.TokenHash).IsUnique();
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<Cart>().HasIndex(c => c.UserId).IsUnique().HasFilter("\"IsDeleted\" = false");
+        builder.Entity<Review>().HasIndex(r => new { r.ProductId, r.UserId }).IsUnique().HasFilter("\"IsDeleted\" = false");
         builder.Entity<Review>()
             .HasOne(r => r.Product).WithMany(p => p.Reviews).HasForeignKey(r => r.ProductId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<WishlistItem>()

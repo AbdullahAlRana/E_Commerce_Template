@@ -2,7 +2,7 @@
 const dict: Record<string, string> = {
   // Storefront shell
   'nav.shopAll': 'Shop all', 'nav.categories': 'Categories', 'nav.featured': 'Featured', 'nav.orders': 'Orders',
-  'nav.pos': 'POS', 'nav.storeTools': 'Store tools', 'nav.browseAll': 'Browse everything →', 'nav.featuredPicks': 'Featured picks',
+  'nav.browseAll': 'Browse everything →', 'nav.featuredPicks': 'Featured picks',
   'nav.more': '+{n} more',
   'nav.peek': '{n} categories to explore', 'nav.shopCategory': 'Shop {name}', 'nav.productCount': '{n} products', 'nav.oneProduct': '1 product', 'nav.noProducts': 'New pieces are on their way.', 'nav.back': 'Back', 'nav.close': 'Close',
   // Homepage
@@ -27,9 +27,9 @@ const dict: Record<string, string> = {
   'promo.freeShipping': 'Complimentary delivery on orders over {amount}', 'promo.note': 'Thoughtful finds. Delivered with care.',
   'account.menu': 'Your account menu', 'account.default': 'Account', 'account.storeAdmin': 'Store admin', 'account.storeEmployee': 'Store employee',
   'account.overview': 'Account overview', 'account.orders': 'Orders', 'account.wishlist': 'Wishlist', 'account.addresses': 'Addresses',
-  'account.personal': 'Personal details', 'account.security': 'Sign-in & security', 'account.privacy': 'Privacy & data',
-  'account.openPos': 'Open point of sale', 'account.storeTools': 'Store tools', 'account.finance': 'Finance dashboard',
-  'account.pendingOrders': 'Pending orders', 'account.adminTools': 'Admin tools', 'account.storeSettings': 'Store settings', 'account.signOut': 'Sign out',
+  'account.personal': 'Personal details', 'account.security': 'Sign-in & security',
+  'account.openPos': 'Open point of sale', 'account.storeTools': 'Store tools',
+  'account.signOut': 'Sign out',
   'account.signIn': 'Sign in', 'account.bag': 'Bag', 'mobile.shop': 'Shop', 'mobile.saved': 'Saved', 'mobile.account': 'Account',
   'lang.label': 'Language', 'lang.storeDefault': 'Store default ({name})',
 
@@ -37,17 +37,18 @@ const dict: Record<string, string> = {
   'admin.Point of sale': 'Point of sale', 'admin.Overview': 'Overview', 'admin.Catalog': 'Catalog', 'admin.Sales': 'Sales', 'admin.People': 'People', 'admin.Store': 'Store',
   'admin.Register': 'Register', 'admin.Dashboard': 'Dashboard', 'admin.Products': 'Products', 'admin.Categories': 'Categories', 'admin.Brands': 'Brands',
   'admin.Orders': 'Orders', 'admin.Deliveries': 'Deliveries', 'admin.Coupons': 'Coupons', 'admin.Customers': 'Customers', 'admin.Settings': 'Settings', 'admin.Studio': 'Studio',
+  'admin.Reports': 'Reports', 'admin.Stock': 'Stock', 'admin.Messages': 'Messages', 'admin.Feedback': 'Feedback', 'admin.Marketing': 'Marketing', 'admin.Newsletters': 'Newsletters', 'admin.Records': 'Records',
 
   // Settings page
-  'settings.title': 'Store settings', 'settings.subtitle': 'Currency, language, tax, delivery and register preferences',
+  'settings.subtitle': 'Currency, language, tax, delivery and register preferences',
   'settings.general': 'General', 'settings.storeName': 'Store name', 'settings.storeNameHint': 'Shown on receipts and emails.',
   'settings.regional': 'Language & currency', 'settings.language': 'Store language',
   'settings.languageHint': 'Default language for everyone. Each device can still choose its own below.',
   'settings.currency': 'Currency', 'settings.currencyHint': 'All prices, orders and receipts use this currency. Existing prices are not converted.',
-  'settings.preview': 'Preview', 'settings.deviceLanguage': 'Language on this device', 'settings.useStoreDefault': 'Use store default',
+  'settings.preview': 'Preview', 'settings.deviceLanguage': 'Language on this device',
   'settings.tax': 'Tax', 'settings.taxRate': 'Tax rate', 'settings.taxLabel': 'Tax label', 'settings.taxLabelHint': 'For example Tax, VAT or GST.',
   'settings.taxHint': 'Applied to the subtotal after discounts, online and in store.',
-  'settings.shipping': 'Delivery', 'settings.shippingRate': 'Flat delivery fee', 'settings.freeShipping': 'Free delivery over',
+  'settings.shipping': 'Delivery', 'settings.shippingRate': 'Flat delivery fee',
   'settings.freeShippingOn': 'Offer free delivery', 'settings.freeShippingHint': 'Orders with a subtotal above this amount ship free.',
   'settings.posSection': 'Point of sale & loyalty', 'settings.loyalty': 'Spend per loyalty point', 'settings.loyaltyHint': 'Customers earn 1 point for every {amount} spent.',
   'settings.lowStock': 'Low-stock warning at', 'settings.lowStockHint': 'Products at or below this quantity are flagged.', 'settings.units': 'units',
@@ -59,7 +60,7 @@ const dict: Record<string, string> = {
   'settings.invalid': 'Some values aren’t valid yet. Check the fields and try again.',
 
   // POS
-  'pos.title': 'Point of sale', 'pos.sales': 'Sales', 
+  'pos.title': 'Point of sale', 'pos.sales': 'Sales',
   'pos.online': 'Online', 'pos.offline': 'Offline', 'pos.toSync': '{n} to sync', 'pos.review': '{n} review',
   'pos.refreshCatalog': 'Refresh catalog', 'pos.history': 'Sales history', 'pos.darkMode': 'Dark mode', 'pos.lightMode': 'Light mode',
   'pos.fullscreen': 'Fullscreen', 'pos.shortcuts': 'Keyboard shortcuts', 'pos.settings': 'Store settings',
@@ -89,16 +90,16 @@ const dict: Record<string, string> = {
   'pos.noSales': 'No sales found', 'pos.noSalesHint': 'Completed and offline sales appear here.', 'pos.offlineReceipt': 'Offline {id}',
   'pos.kb.search': 'Focus search / scanner', 'pos.kb.enter': 'Add scanned SKU or single match', 'pos.kb.hold': 'Hold current ticket', 'pos.kb.held': 'Held tickets',
   'pos.kb.customer': 'Customer & rewards', 'pos.kb.history': 'Sales history', 'pos.kb.charge': 'Charge / complete sale', 'pos.kb.esc': 'Close panel / clear search',
-  'pos.ticketN': 'Ticket {n}', 
+  'pos.ticketN': 'Ticket {n}',
   'pos.toast.outOfStock': '{name} is out of stock.', 'pos.toast.onlyN': 'Only {n} of {name} in stock.', 'pos.toast.onlyAvailable': 'Only {n} available.',
   'pos.toast.noMatch': 'No product matched “{q}”.', 'pos.toast.voided': 'Ticket voided.', 'pos.toast.adminDiscount': 'Only an administrator can authorize a discount.',
-  'pos.toast.nothingToHold': 'Nothing to hold — the ticket is empty.', 'pos.toast.held': 'Ticket held as “{label}”. Press F6 to recall.', 
+  'pos.toast.nothingToHold': 'Nothing to hold — the ticket is empty.', 'pos.toast.held': 'Ticket held as “{label}”. Press F6 to recall.',
   'pos.toast.addItems': 'Add items before taking payment.', 'pos.toast.enterContact': 'Enter a phone number or email to check membership.',
-  'pos.toast.memberNotCached': 'Membership not cached on this register. Points will match when the sale syncs.', 
+  'pos.toast.memberNotCached': 'Membership not cached on this register. Points will match when the sale syncs.',
   'pos.toast.lookupFailed': 'Membership lookup failed.',
   'pos.toast.backOnline': 'Back online. Syncing…', 'pos.toast.offline': 'Offline mode — sales are saved on this device.', 'pos.toast.youAreOffline': 'You are offline.',
   'pos.toast.catalogRefreshed': 'Catalog refreshed · {n} products.', 'pos.toast.catalogFailed': 'Catalog could not be loaded. Connect at least once to enable offline sales.',
-  
+
   'pos.toast.saveFailed': 'Sale was not saved. Check device storage before taking payment.',
   'pos.toast.waitingSession': 'A saved sale is waiting for a valid staff session and a healthy store connection.', 'pos.toast.synced': '{n} sale(s) synced.',
   'pos.toast.pointsAwarded': ' +{n} loyalty points.', 'pos.toast.needReview': '{n} sale(s) need administrator review.', 'pos.toast.queueFailed': 'Could not read the offline sales queue.',

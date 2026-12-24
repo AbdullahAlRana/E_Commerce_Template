@@ -46,6 +46,14 @@ public class AuthController : ControllerBase
     public async Task<ActionResult<AuthResponse>> Refresh(RefreshRequest request, CancellationToken ct)
         => Ok(await _auth.RefreshAsync(request.RefreshToken, ct));
 
+    /// <summary>Ends this device's session. Others stay signed in.</summary>
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout(RefreshRequest request, CancellationToken ct)
+    {
+        await _auth.EndSessionAsync(request.RefreshToken, ct);
+        return NoContent();
+    }
+
     [HttpGet("methods")]
     public IActionResult Methods()
         => Ok(new AuthMethodsResponse
@@ -183,8 +191,8 @@ public class AuthController : ControllerBase
     }
 
     private bool IsProviderConfigured(string provider)
-        => !string.IsNullOrWhiteSpace(_configuration[$"Authentication:{provider}:ClientId"])
-            && !string.IsNullOrWhiteSpace(_configuration[$"Authentication:{provider}:ClientSecret"]);
+        // Facebook calls them differently.
+        => (provider == "Facebook" ? new[] { "AppId", "AppSecret" } : ["ClientId", "ClientSecret"]).All(k => !string.IsNullOrWhiteSpace(_configuration[$"Authentication:{provider}:{k}"]));
 
     private static string? CanonicalProvider(string provider)
         => provider.Equals("google", StringComparison.OrdinalIgnoreCase) ? "Google"

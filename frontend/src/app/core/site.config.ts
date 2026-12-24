@@ -20,6 +20,6 @@ export const SITE = {
     pinterest: '',
     tiktok: ''
   } as Record<'instagram' | 'facebook' | 'pinterest' | 'tiktok', string>,
-  /** Payment methods offered at checkout (matches the API's PaymentMethod enum). */
+  /** Shown in the footer and the FAQ. Add the online ones (bKash, Nagad, Cards …) once online payments are switched on. */
   payments: ['Cash on delivery']
 };

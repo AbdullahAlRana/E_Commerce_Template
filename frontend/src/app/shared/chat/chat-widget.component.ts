@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, injec
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
-import { ChatService } from '../../core/services/chat.service';
+import { ChatMessage, ChatService } from '../../core/services/chat.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { SITE } from '../../core/site.config';
 import { IconComponent } from '../../pages/admin/ui/icon.component';
@@ -34,7 +34,7 @@ export class ChatWidgetComponent {
   private launcher = viewChild<ElementRef<HTMLButtonElement>>('launcher');
   readonly online = this.chat.live.staffAvailable;
   /** Guests who write while nobody is there are asked for an address, or they would never see the answer. */
-  readonly askContact = computed(() => !this.auth.user() && this.chat.loaded() && !this.chat.started());
+  readonly askContact = computed(() => !this.auth.user() && this.chat.loaded() && !this.chat.reached());
 
   constructor() {
     effect(() => { if (this.chat.open()) { const b = this.box(); if (b) setTimeout(() => b.nativeElement.focus()); } });
@@ -44,14 +44,20 @@ export class ChatWidgetComponent {
   close() { this.chat.hide(); setTimeout(() => this.launcher()?.nativeElement.focus()); }
   write(v: string) { this.text.set(v); if (v.trim()) this.chat.isTyping(); }
   enter(e: Event) { const k = e as KeyboardEvent; if (k.shiftKey || k.isComposing) return; e.preventDefault(); this.send(); }
+  /** Who is writing; undefined when we know already, null when an address is still needed. */
+  private contact() {
+    if (!this.askContact()) return undefined;
+    const email = this.email().trim();
+    if (email ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) : !this.online()) { this.problem.set('Add your email address, so we can reach you with the answer.'); return null; }
+    return { name: this.name().trim() || undefined, email: email || undefined };
+  }
+  retry(m: ChatMessage) { this.problem.set(''); const contact = this.contact(); if (contact !== null) this.chat.retry(m, contact); }
   send(text = this.text()) {
     if (!text.trim()) return;
-    const email = this.email().trim();
-    if (this.askContact()) {
-      if (email ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) : !this.online()) { this.problem.set('Add your email address, so we can reach you with the answer.'); return; }
-    }
     this.problem.set('');
-    this.chat.send(text, this.askContact() ? { name: this.name().trim() || undefined, email: email || undefined } : undefined);
+    const contact = this.contact();
+    if (contact === null) return;
+    this.chat.send(text, contact);
     this.text.set('');
     this.box()?.nativeElement.focus();
   }

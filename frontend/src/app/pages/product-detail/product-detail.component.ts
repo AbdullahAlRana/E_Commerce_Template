@@ -1,3 +1,4 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, LOCALE_ID, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { CurrencyPipe, DatePipe, DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -18,7 +19,7 @@ import { ProductInsightsService } from '../../core/services/product-insights.ser
 import { LiveService } from '../../core/services/live.service';
 import { ChatService } from '../../core/services/chat.service';
 import { BagSuggestionsComponent } from '../../shared/bag-suggestions.component';
-import { merge, filter, map } from 'rxjs';
+import { Subscription, merge, filter, map } from 'rxjs';
 import { ProductInsightsComponent } from './product-insights.component';
 import { ProductQuestionsComponent } from './product-questions.component';
 import { StockAlertComponent } from './stock-alert.component';
@@ -191,28 +192,31 @@ export class ProductDetailComponent implements OnInit {
 
   ngOnInit() {
     // Links in review reminders carry the chosen number of stars.
-    this.route.queryParamMap.subscribe(q => { const n = Number(q.get('rate')); if (n >= 1 && n <= 5) this.wantedRating = Math.round(n); });
-    this.route.paramMap.subscribe(params => this.load(params.get('slug')!));
-    this.cart.cart$.subscribe(c => this.cartTotal.set(c?.subTotal ?? 0));
-    this.destroyRef.onDestroy(() => { this.observer?.disconnect(); });
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(q => { const n = Number(q.get('rate')); if (n >= 1 && n <= 5) this.wantedRating = Math.round(n); });
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => this.load(params.get('slug')!));
+    this.cart.cart$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(c => this.cartTotal.set(c?.subTotal ?? 0));
+    this.destroyRef.onDestroy(() => { this.observer?.disconnect(); this.loads.unsubscribe(); });
   }
 
   private wantedRating = 0;
   askInChat() { const p = this.product(); if (p) this.chat.show({ productId: p.id, label: p.name }); }
   retry() { this.load(this.route.snapshot.paramMap.get('slug')!); }
+  /** Everything asked for the product on screen; opening another one drops what is still on its way. */
+  private loads = new Subscription();
   private load(slug: string) {
+    this.loads.unsubscribe(); const loads = this.loads = new Subscription();
     this.loading.set(true); this.notFound.set(false); this.failed.set(false); this.loaded.set(null); this.related.set([]); this.reviews.set([]);
     this.first.set(''); this.second.set(''); this.missing.set(false);
     this.active.set(0); this.qty.set(1); this.added.set(false); this.message.set(null);
     this.newRating.set(0); this.newComment.set(''); this.reviewMessage.set(null);
     this.recent.set(this.recentlyViewed.othersThan(slug).slice(0, 8));
-    this.ps.getBySlug(slug).subscribe({
+    loads.add(this.ps.getBySlug(slug).subscribe({
       next: p => {
         // Renamed since this link was made: go to the current address, and tell search engines to do the same.
         if (p.slug !== slug) { this.seo.moved(); this.router.navigate(['/products', p.slug], { replaceUrl: true, queryParamsHandling: 'preserve' }); return; }
         this.recent.set(this.recentlyViewed.others(p.id).slice(0, 8));
-        this.rs.byProduct(p.id).subscribe({ next: r => { this.reviews.set(r); this.structuredData(p); if (this.wantedRating) { this.newRating.set(this.wantedRating); this.wantedRating = 0; setTimeout(() => this.scrollToReviews(), 300); } }, error: () => this.reviews.set([]) });
-        if (this.auth.isLoggedIn) this.ws.get().subscribe({ next: ids => this.saved.set(ids.includes(p.id)), error: () => undefined });
+        loads.add(this.rs.byProduct(p.id).subscribe({ next: r => { this.reviews.set(r); this.structuredData(p); if (this.wantedRating) { this.newRating.set(this.wantedRating); this.wantedRating = 0; setTimeout(() => this.scrollToReviews(), 300); } }, error: () => this.reviews.set([]) }));
+        if (this.auth.isLoggedIn) loads.add(this.ws.get().subscribe({ next: ids => this.saved.set(ids.includes(p.id)), error: () => undefined }));
         // Nothing to decide when there is one choice; a link from the bag or an email names the option.
         const wanted = p.variants?.length === 1 ? p.variants[0] : p.variants?.find(v => v.id === this.route.snapshot.queryParamMap.get('option'));
         if (wanted) { this.first.set(wanted.option1); this.second.set(wanted.option2); }
@@ -222,7 +226,7 @@ export class ProductDetailComponent implements OnInit {
         const category = p.categoryName ? ` in ${p.categoryName}` : '';
         this.seo.set({ title: p.name + by, description: excerpt(p.description, this.doc) || `Shop ${p.name}${by}${category}. ${this.deliveryTab()}`, image: p.primaryImageUrl, path: `/products/${p.slug}`, type: 'product', noindex: !p.isActive });
         if (p.isActive) this.recentlyViewed.add(p);
-        this.ps.related(p.id, 8).subscribe({ next: r => this.related.set(r), error: () => this.related.set([]) });
+        loads.add(this.ps.related(p.id, 8).subscribe({ next: r => this.related.set(r), error: () => this.related.set([]) }));
         this.structuredData(p);
       },
       error: e => {
@@ -230,7 +234,7 @@ export class ProductDetailComponent implements OnInit {
         if (e?.status === 404) { this.notFound.set(true); this.seo.set({ title: 'Product not found', noindex: true }); this.seo.notFound(); }
         else { this.failed.set(true); this.seo.unavailable(); }
       }
-    });
+    }));
     this.saved.set(false);
   }
 

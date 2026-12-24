@@ -22,6 +22,7 @@ public interface IAuthService
     Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default);
     Task<AuthResponse> ExternalLoginAsync(string provider, string providerKey, string email, bool emailVerified, string firstName, string lastName, CancellationToken ct = default);
     Task<AuthResponse> RefreshAsync(string refreshToken, CancellationToken ct = default);
+    Task EndSessionAsync(string refreshToken, CancellationToken ct = default);
     Task<AuthResponse> ConfirmEmailAsync(string email, string token, CancellationToken ct = default);
     Task ResendEmailConfirmationAsync(string email, string? returnUrl, CancellationToken ct = default);
     Task ForgotPasswordAsync(string email, CancellationToken ct = default);
@@ -46,7 +47,7 @@ public interface ISmsSender
 
 public interface ICategoryService
 {
-    Task<PagedResult<CategoryDto>> GetAllAsync(int page, int pageSize, string? search, CancellationToken ct = default);
+    Task<PagedResult<CategoryDto>> GetAllAsync(int page, int pageSize, string? search, bool includeInactive, CancellationToken ct = default);
     Task<CategoryDto?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<CategoryTreeNode>> GetTreeAsync(bool includeInactive, CancellationToken ct = default);
     Task<IReadOnlyList<Guid>> GetWithDescendantsAsync(Guid id, CancellationToken ct = default);
@@ -58,7 +59,7 @@ public interface ICategoryService
 
 public interface IBrandService
 {
-    Task<PagedResult<BrandDto>> GetAllAsync(int page, int pageSize, string? search, CancellationToken ct = default);
+    Task<PagedResult<BrandDto>> GetAllAsync(int page, int pageSize, string? search, bool includeInactive, CancellationToken ct = default);
     Task<BrandDto?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<BrandDto> CreateAsync(CreateBrandRequest request, CancellationToken ct = default);
     Task<BrandDto?> UpdateAsync(Guid id, UpdateBrandRequest request, CancellationToken ct = default);
@@ -173,7 +174,7 @@ public interface ICouponService
 
 public interface IUserService
 {
-    Task<PagedResult<UserDto>> GetAllAsync(int page, int pageSize, string? search = null, CancellationToken ct = default);
+    Task<PagedResult<UserDto>> GetAllAsync(int page, int pageSize, string? search = null, string? role = null, bool? active = null, CancellationToken ct = default);
     Task<UserDto?> GetByIdAsync(string id, CancellationToken ct = default);
     Task<bool> SetActiveAsync(string id, bool active, CancellationToken ct = default);
     Task<bool> AssignRoleAsync(string id, string role, CancellationToken ct = default);

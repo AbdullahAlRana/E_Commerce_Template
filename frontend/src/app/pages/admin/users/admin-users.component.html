@@ -8,10 +8,10 @@
       <s-icon name="search" [size]="16" />
       <input type="search" placeholder="Search by name, email or phone" [ngModel]="search()" (ngModelChange)="onSearch($event)" aria-label="Search customers" />
     </label>
-    <select class="input" [ngModel]="role()" (ngModelChange)="role.set($event)" aria-label="Role">
+    <select class="input" [ngModel]="role()" (ngModelChange)="filter(role.set.bind(role, $event))" aria-label="Role">
       <option value="">All roles</option><option value="Admin">Admins</option><option value="Employee">Employees</option><option value="Customer">Customers</option>
     </select>
-    <select class="input" [ngModel]="status()" (ngModelChange)="status.set($event)" aria-label="Status">
+    <select class="input" [ngModel]="status()" (ngModelChange)="filter(status.set.bind(status, $event))" aria-label="Status">
       <option value="">Any status</option><option value="active">Active</option><option value="inactive">Deactivated</option>
     </select>
   </div>
@@ -22,7 +22,7 @@
         @if (loading() && !items().length) {
           @for (i of [1,2,3,4]; track i) { <tr><td colspan="6"><div class="skeleton sk-row"></div></td></tr> }
         } @else {
-          @for (u of visible(); track u.id) {
+          @for (u of items(); track u.id) {
             <tr class="clickable" [class.is-dim]="!u.isActive" [class.is-selected]="openId() === u.id" (click)="open(u)">
               <td>
                 <div class="cell-person">

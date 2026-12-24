@@ -19,8 +19,8 @@ public class UsersController : ControllerBase
         ?? User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value ?? string.Empty;
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? search = null, CancellationToken ct = default)
-        => Ok(await _svc.GetAllAsync(page, pageSize, search, ct));
+    public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? search = null, [FromQuery] string? role = null, [FromQuery] bool? active = null, CancellationToken ct = default)
+        => Ok(await _svc.GetAllAsync(page, pageSize, search, role, active, ct));
 
     [HttpGet("{id}")]
     public async Task<IActionResult> Get(string id, CancellationToken ct = default)

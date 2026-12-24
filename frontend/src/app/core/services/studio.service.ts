@@ -4,7 +4,7 @@ import { environment } from '../../../environments/environment';
 import { Order, PagedResult } from '../models';
 
 export interface StockMovement { id: string; at: string; productId: string; product: string; option?: string | null; change: number; balance: number; reason: number; reference?: string | null; note?: string | null; by?: string | null; }
-export interface LowStock { productId: string; variantId?: string | null; name: string; sku: string; stock: number; threshold: number; onOrder: number; sold30: number; }
+export interface LowStock { productId: string; variantId?: string | null; name: string; sku: string; stock: number; threshold: number; onOrder: number; sold30: number; cost?: number | null; }
 export interface Supplier { id: string; name: string; contactName?: string | null; phone?: string | null; email?: string | null; notes?: string | null; }
 export interface PurchaseLine { id: string; productId: string; variantId?: string | null; name: string; quantity: number; received: number; unitCost: number; }
 export interface PurchaseOrder { id: string; number: string; supplierId: string; supplier: string; status: number; expectedAt?: string | null; note?: string | null; createdAt: string; total: number; items: PurchaseLine[]; }

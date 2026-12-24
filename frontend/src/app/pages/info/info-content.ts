@@ -16,7 +16,7 @@ export const INFO_PAGES: Record<string, InfoPage> = {
   'help/shipping': {
     eyebrow: 'Help', title: 'Delivery', intro: 'Orders ship within 1–2 business days with tracking.{freeDeliveryNote}',
     sections: [
-      { heading: 'Costs', body: ['{deliveryCosts}', 'The delivery cost is shown in your bag and at checkout before you pay.'] },
+      { heading: 'Costs', body: ['{deliveryCosts}', 'The delivery cost is shown at checkout before you pay.'] },
       { heading: 'When it arrives', body: ['We pack and dispatch orders within 1–2 business days. Most deliveries arrive 2–5 business days after dispatch.', 'You’ll get an email when your order ships, and you can follow its progress any time under Account › Orders.'] },
       { heading: 'Something wrong?', body: [`If your parcel is late, damaged or missing items, contact us at ${s.supportEmail} with your order number and we’ll put it right.`] }
     ]
@@ -25,7 +25,7 @@ export const INFO_PAGES: Record<string, InfoPage> = {
     eyebrow: 'Help', title: 'Returns & refunds', intro: `Not quite right? Return unused items within ${s.returnDays} days of delivery for a full refund.`,
     sections: [
       { heading: 'What can be returned', body: [`Items that are unused, in their original condition and packaging, within ${s.returnDays} days of delivery.`, 'For hygiene reasons, some personal-care items can only be returned if unopened.'] },
-      { heading: 'How to return', body: [`Email ${s.supportEmail} with your order number and the items you’d like to return. We’ll reply with return instructions.`, 'Pack items securely; we recommend a tracked service for your return.'] },
+      { heading: 'How to return', body: [`Open the order under Account › Orders and choose the items to send back. We’ll confirm and arrange the next step.`, `Ordered without an account? Email ${s.supportEmail} with your order number and the items you’d like to return.`, 'Pack items securely; we recommend a tracked service for your return.'] },
       { heading: 'Refunds', body: ['Once your return arrives and is checked, we refund your original payment method. Refunds usually appear within 5–10 business days, depending on your bank.', 'If an item arrived damaged or faulty, we cover the return cost.'] }
     ]
   },
@@ -36,7 +36,7 @@ export const INFO_PAGES: Record<string, InfoPage> = {
       { q: 'How do I track my order?', a: 'Open Track an order at the bottom of any page and enter your order number and email, or sign in and open Account › Orders. You’ll see its progress from confirmed to delivered, and we email you when it ships.' },
       { q: 'Can I change or cancel my order?', a: `Until we start packing, you can cancel an unpaid order yourself: open it under Account › Orders and choose Cancel order. To change an order, or if the button isn’t there, contact us at ${s.supportEmail}.` },
       { q: 'Which payment methods do you accept?', a: `${s.payments.join(', ')}. Checkout shows every way to pay that is available right now.` },
-      { q: 'Do I need an account to shop?', a: 'You can fill your bag without one. You’ll need to sign in at checkout so we can send updates and you can track your order.' },
+      { q: 'Do I need an account to shop?', a: 'No. You can check out with just your email address; we send you a private link to follow your order. With an account you also keep your order history, saved addresses and wishlist.' },
       { q: 'How do coupon codes work?', a: 'Enter your code at checkout and press Apply. Codes aren’t case-sensitive. Some have a minimum order amount or an end date.' },
       { q: 'How do I return something?', a: `See Returns & refunds. In short: unused items within ${s.returnDays} days, refunded to your original payment method.` },
       { q: 'How do I delete my account or download my data?', a: 'Go to Account › Privacy & data. You can download everything we store about you, or delete your account.' }

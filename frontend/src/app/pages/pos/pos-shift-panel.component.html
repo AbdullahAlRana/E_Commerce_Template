@@ -48,6 +48,7 @@
           @if (counted() != null) { <div [class.good]="!variance()" [class.bad]="variance()"><dt>{{ 'pos.shift.variance' | t }}</dt><dd>{{ variance() | currency:currency() }}</dd></div> }
         </dl>
         <label class="field">{{ 'pos.noteOptional' | t }}<input type="text" maxlength="500" [ngModel]="note()" (ngModelChange)="note.set($event)" /></label>
+        @if (review()) { <p class="notice warn" role="status"><span>{{ 'pos.toast.needReview' | t:{ n: review() } }}</span></p> }
         <button class="btn primary big full" type="button" [disabled]="busy() || counted() == null || !!pending() || !online() || !shift.report()" (click)="close()">{{ 'pos.shift.close' | t }}</button>
       }
 

@@ -6,7 +6,7 @@ namespace ECommerce.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Policy = "perm:products")]
+[Authorize(Policy = "photos")]
 public class UploadController(PhotoService photos) : ControllerBase
 {
     /// <summary>The photo is decoded and written anew, so nothing hidden in the file is ever served, and location data is removed.</summary>

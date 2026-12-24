@@ -28,6 +28,7 @@ public class CouponService : ICouponService
     public async Task<CouponDto> CreateAsync(CreateCouponRequest request, CancellationToken ct = default)
     {
         Validate(request);
+        await RequireFreeCodeAsync(request.Code, null, ct);
         var c = new Coupon { Code = request.Code.Trim().ToUpperInvariant(), Type = request.Type, Value = request.Value, MinOrderAmount = request.MinOrderAmount, MaxDiscount = request.MaxDiscount, StartDate = request.StartDate, EndDate = request.EndDate, UsageLimit = request.UsageLimit, IsActive = request.IsActive };
         await _repo.AddAsync(c, ct);
         await _uow.SaveChangesAsync(ct);
@@ -39,10 +40,17 @@ public class CouponService : ICouponService
         var c = await _repo.GetByIdAsync(id, ct);
         if (c == null) return null;
         Validate(request);
+        await RequireFreeCodeAsync(request.Code, id, ct);
         c.Code = request.Code.Trim().ToUpperInvariant(); c.Type = request.Type; c.Value = request.Value; c.MinOrderAmount = request.MinOrderAmount; c.MaxDiscount = request.MaxDiscount; c.StartDate = request.StartDate; c.EndDate = request.EndDate; c.UsageLimit = request.UsageLimit; c.IsActive = request.IsActive; c.UpdatedAt = DateTime.UtcNow;
         _repo.Update(c);
         await _uow.SaveChangesAsync(ct);
         return Map(c);
+    }
+
+    private async Task RequireFreeCodeAsync(string code, Guid? self, CancellationToken ct)
+    {
+        code = code.Trim().ToUpperInvariant();
+        if (await _repo.Query().AnyAsync(c => c.Code == code && c.Id != self, ct)) throw new InvalidOperationException("There is already a coupon with this code.");
     }
 
     private static void Validate(CreateCouponRequest request)

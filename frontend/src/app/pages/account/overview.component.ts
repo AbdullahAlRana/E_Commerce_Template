@@ -55,10 +55,12 @@ import { AccountState } from './account-state';
                   </div>
                   <div class="order-card-side"><strong>{{ o.total | currency }}</strong><span class="link">Details <s-icon name="chevronRight" [size]="14" /></span></div>
                 </a>
-              } @empty {
+              } @empty { @if (failed()) {
+                <div class="empty slim" role="alert"><p>Your orders couldn’t be loaded.</p><button type="button" class="btn btn-ghost" (click)="loadOrders()">Try again</button></div>
+              } @else {
                 <div class="empty slim"><div class="empty-icon"><s-icon name="receipt" [size]="20" /></div><p>When you place an order, you can track it here.</p>
                   <a routerLink="/products" class="btn btn-ghost">Start shopping</a></div>
-              }
+              } }
             </div>
           }
         </section>
@@ -99,13 +101,15 @@ export class AccountOverviewComponent implements OnInit {
   private ordersApi = inject(OrderService);
   orders = signal<Order[]>([]);
   loadingOrders = signal(true);
+  failed = signal(false);
   status = orderStatus;
   greeting = (() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; })();
 
   constructor() { inject(LiveService).order$.pipe(takeUntilDestroyed()).subscribe(() => this.loadOrders()); }
   ngOnInit() { this.loadOrders(); }
-  private loadOrders() {
-    this.ordersApi.myOrders(1, 3).subscribe({ next: r => { this.orders.set(r.items); this.loadingOrders.set(false); }, error: () => this.loadingOrders.set(false) });
+  loadOrders() {
+    this.failed.set(false);
+    this.ordersApi.myOrders(1, 3).subscribe({ next: r => { this.orders.set(r.items); this.loadingOrders.set(false); }, error: () => { this.loadingOrders.set(false); this.failed.set(true); } });
   }
   count(o: Order) { return o.items.reduce((a, i) => a + i.quantity, 0); }
 }

@@ -2,6 +2,7 @@ using ECommerce.Application.Abstractions.Repositories;
 using ECommerce.Application.DTOs.Addresses;
 using ECommerce.Application.Services.Interfaces;
 using ECommerce.Domain.Entities;
+using ECommerce.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -11,8 +12,9 @@ public class AddressService : IAddressService
 {
     private readonly IAddressRepository _repo;
     private readonly IUnitOfWork _uow;
+    private readonly AppDbContext _db;
 
-    public AddressService(IAddressRepository repo, IUnitOfWork uow) { _repo = repo; _uow = uow; }
+    public AddressService(IAddressRepository repo, IUnitOfWork uow, AppDbContext db) { _repo = repo; _uow = uow; _db = db; }
 
     private static AddressDto Map(Address a) => new() { Id = a.Id, FullName = a.FullName, Phone = a.Phone, Street = a.Street, City = a.City, State = a.State, ZipCode = a.ZipCode, Country = a.Country, IsDefault = a.IsDefault };
 
@@ -55,8 +57,15 @@ public class AddressService : IAddressService
             var existing = await _repo.GetByUserAsync(userId, ct);
             foreach (var e in existing.Where(x => x.Id != id)) { e.IsDefault = false; _repo.Update(e); }
         }
+        var same = a.FullName == request.FullName && a.Phone == request.Phone && a.Street == request.Street && a.City == request.City && a.State == request.State && a.ZipCode == request.ZipCode && a.Country == request.Country;
+        if (!same && await _db.Orders.AnyAsync(o => o.ShippingAddressId == id, ct))
+        {
+            // Orders keep the address they were sent to, so the change becomes a new address.
+            _repo.Remove(a);
+            a = new Address { UserId = userId, CreatedAt = a.CreatedAt };
+            await _repo.AddAsync(a, ct);
+        }
         a.FullName = request.FullName; a.Phone = request.Phone; a.Street = request.Street; a.City = request.City; a.State = request.State; a.ZipCode = request.ZipCode; a.Country = request.Country; a.IsDefault = request.IsDefault; a.UpdatedAt = DateTime.UtcNow;
-        _repo.Update(a);
         await _uow.SaveChangesAsync(ct);
         return Map(a);
     }

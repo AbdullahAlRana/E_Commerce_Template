@@ -79,6 +79,6 @@
   <div drawer-footer class="drawer-actions">
     <button type="button" class="btn btn-ghost" (click)="closeDrawer()">Cancel</button>
     <span class="spacer"></span>
-    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving()">@if (saving()) { <span class="spinner"></span>Saving… } @else { {{ editing() ? 'Save changes' : 'Create brand' }} }</button>
+    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving() || uploading()">@if (saving()) { <span class="spinner"></span>Saving… } @else { {{ editing() ? 'Save changes' : 'Create brand' }} }</button>
   </div>
 </studio-drawer>

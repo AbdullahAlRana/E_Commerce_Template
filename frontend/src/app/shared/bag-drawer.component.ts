@@ -92,7 +92,7 @@ export class BagDrawerComponent implements OnInit, OnDestroy {
       return;
     }
     this.error.set(''); this.bagService.notice.set('');
-    this.bagService.update(item.id, quantity).subscribe({ error: () => this.error.set('We could not update that quantity. Please try again.') });
+    this.bagService.update(item.id, quantity).subscribe({ error: e => this.error.set(e?.error?.message || 'We could not update that quantity. Please try again.') });
   }
 
   removeItem(itemId: string) {

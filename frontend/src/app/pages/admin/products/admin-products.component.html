@@ -64,7 +64,7 @@
                 <strong>{{ p.effectivePrice | currency }}</strong>
                 @if (p.discountPrice && p.discountPrice < p.price) { <div class="sub strike">{{ p.price | currency }}</div> }
               </td>
-              <td><span class="badge" [class]="'badge badge-' + stockTone(p.stockQuantity).tone">{{ stockTone(p.stockQuantity).label }}</span>@if (p.variants?.length) { <div class="sub">{{ p.variants!.length }} {{ p.variants!.length === 1 ? 'choice' : 'choices' }}</div> }</td>
+              <td><span class="badge" [class]="'badge badge-' + tone(p).tone">{{ tone(p).label }}</span>@if (p.variants?.length) { <div class="sub">{{ p.variants!.length }} {{ p.variants!.length === 1 ? 'choice' : 'choices' }}</div> }</td>
               <td>
                 <button type="button" class="switch" role="switch" [attr.aria-checked]="p.isActive" [disabled]="busyIds().has(p.id)" (click)="quickToggle(p, 'isActive')" [attr.aria-label]="(p.isActive ? 'Hide ' : 'Publish ') + p.name">
                   <span class="switch-knob"></span>
@@ -194,7 +194,7 @@
             <button type="button" class="icon-btn" aria-label="Increase" (click)="patch({ stockQuantity: (form().stockQuantity ?? 0) + 1 })"><s-icon name="arrowUp" [size]="14" /></button>
           </div>
           @if (submitted() && errors()['stockQuantity']) { <span class="field-error">{{ errors()['stockQuantity'] }}</span> }
-          @else if ((form().stockQuantity ?? 0) <= 5) { <span class="field-hint warning">{{ (form().stockQuantity ?? 0) === 0 ? 'Shows as out of stock' : 'Counts as low stock' }}</span> }
+          @else if ((form().stockQuantity ?? 0) <= (form().lowStockThreshold ?? usualLow())) { <span class="field-hint warning">{{ (form().stockQuantity ?? 0) === 0 ? 'Shows as out of stock' : 'Counts as low stock' }}</span> }
         </div> }
       </div>
     </section>
@@ -244,8 +244,8 @@
   <div drawer-footer class="drawer-actions">
     <button type="button" class="btn btn-ghost" (click)="closeDrawer()">Cancel</button>
     <span class="spacer"></span>
-    @if (!editing()) { <button type="button" class="btn btn-ghost" (click)="save(false)" [disabled]="saving()">Save as hidden</button> }
-    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving()">
+    @if (!editing()) { <button type="button" class="btn btn-ghost" (click)="save(false)" [disabled]="saving() || uploading()">Save as hidden</button> }
+    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving() || uploading()">
       @if (saving()) { <span class="spinner"></span>Saving… } @else { <s-icon name="check" [size]="16" />{{ editing() ? 'Save changes' : 'Create product' }} }
     </button>
   </div>

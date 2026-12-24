@@ -47,6 +47,10 @@ export class ChatService {
   /** The product or order on screen, offered as the subject of the next message. */
   readonly topic = signal<ChatTopic | null>(null);
   readonly started = computed(() => this.messages().length > 0);
+  /** At least one message has reached the store, with the contact details that came with it. */
+  readonly reached = computed(() => this.messages().some(m => !m.state));
+  /** What goes along with a message that isn't saved yet: its subject and who wrote it. */
+  private extras = new Map<string, object>();
   private typingTimer?: ReturnType<typeof setTimeout>;
   private lastTyping = 0;
 
@@ -120,12 +124,17 @@ export class ChatService {
     };
     m.id = m.clientId;
     this.messages.update(l => [...l, m]); this.seen.set(false);
-    this.deliver(m, { ...contact, productId: topic?.productId, orderId: topic?.orderId });
+    this.extras.set(m.clientId, { ...contact, productId: topic?.productId, orderId: topic?.orderId });
+    this.deliver(m);
   }
-  retry(m: ChatMessage) { this.messages.update(l => l.map(x => x === m ? { ...m, state: 'sending' } : x)); this.deliver(m, {}); }
-  private deliver(m: ChatMessage, extra: object) {
-    this.http.post<ChatMessage>(`${this.base}/messages`, { clientId: m.clientId, text: m.text, ...extra }, { headers: this.headers(true) }).subscribe({
-      next: saved => this.messages.update(l => putMessage(l, saved)),
+  retry(m: ChatMessage, contact?: { name?: string; email?: string }) {
+    this.messages.update(l => l.map(x => x === m ? { ...m, state: 'sending' } : x));
+    this.extras.set(m.clientId, { ...this.extras.get(m.clientId), ...contact });
+    this.deliver(m);
+  }
+  private deliver(m: ChatMessage) {
+    this.http.post<ChatMessage>(`${this.base}/messages`, { clientId: m.clientId, text: m.text, ...this.extras.get(m.clientId) }, { headers: this.headers(true) }).subscribe({
+      next: saved => { this.extras.delete(m.clientId); this.messages.update(l => putMessage(l, saved)); },
       error: (e: HttpErrorResponse) => this.messages.update(l => l.map(x => x.clientId === m.clientId ? { ...x, state: 'failed', error: e.status === 429 ? 'You’re sending very fast. Wait a moment, then try again.' : e.status === 400 ? 'This couldn’t be sent. Check your email address and try again.' : 'Not sent. Check your connection.' } : x))
     });
   }

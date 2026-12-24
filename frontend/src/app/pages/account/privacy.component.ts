@@ -86,7 +86,7 @@ export class AccountPrivacyComponent {
     if (this.typed() !== 'DELETE') return;
     this.working.set(true);
     this.api.delete({ currentPassword: this.password() || undefined, confirmation: this.typed() }).subscribe({
-      next: () => { this.state.clear(); this.auth.clearSession(); this.router.navigate(['/'], { queryParams: { goodbye: 1 } }); },
+      next: () => { this.state.clear(); this.auth.clearSession(); this.router.navigate(['/'], { state: { goodbye: true } }); },
       error: err => { this.working.set(false); this.toast.error(err, 'Your account could not be deleted.'); }
     });
   }

@@ -2,7 +2,7 @@ import { PhotoDirective } from '../../shared/photo.directive';
 import { LiveService } from '../../core/services/live.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, LOCALE_ID, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { merge, shareReplay, take, tap } from 'rxjs';
+import { Subscription, merge, shareReplay, take, tap } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CurrencyPipe } from '@angular/common';
@@ -46,7 +46,7 @@ const SORTS = [
   }
 
   <div class="catalog-layout">
-    <aside class="filters surface" [class.open]="filtersOpen()">
+    <aside class="filters surface" [class.open]="filtersOpen()" aria-label="Filters" (document:keydown.escape)="filtersOpen.set(false)">
       <div class="filters-head"><h2>Refine</h2><button type="button" class="button-quiet close-filters" (click)="filtersOpen.set(false)">Done</button></div>
       <label class="field-label" for="catalog-search">Search</label>
       <form (ngSubmit)="apply({ search: searchDraft.trim() || null })" class="search-form">
@@ -140,7 +140,7 @@ const SORTS = [
     .filters-scrim{display:none}
     @media(max-width:860px){
       .catalog-layout{grid-template-columns:1fr;gap:0}.filter-toggle{display:inline-flex}
-      .filters{position:fixed;z-index:70;left:0;top:0;bottom:0;width:min(320px,88vw);overflow:auto;border-radius:0;transform:translateX(-105%);transition:transform .25s ease;box-shadow:0 0 40px rgba(0,0,0,.15)}.filters.open{transform:none}.close-filters{display:inline-flex}
+      .filters{position:fixed;z-index:70;left:0;top:0;bottom:0;width:min(320px,88vw);overflow:auto;border-radius:0;transform:translateX(-105%);transition:transform .25s ease;box-shadow:0 0 40px rgba(0,0,0,.15)}.filters:not(.open){visibility:hidden;transition:transform .25s ease,visibility 0s .25s}.filters.open{transform:none}.close-filters{display:inline-flex}
       .filters-scrim{display:block;position:fixed;inset:0;z-index:65;border:0;background:rgba(18,26,20,.4)}
       .catalog-intro{padding-top:0}.result-count{display:none}
     }
@@ -163,7 +163,6 @@ export class ProductsComponent implements OnInit {
   private money = (v: number) => moneyText(v, this.storeSettings.settings().currency, this.locale);
 
   readonly sorts = SORTS;
-  readonly fallbackImage = '/no-photo.svg';
   result = signal<PagedResult<Product> | null>(null);
   tree = signal<CategoryNode[]>([]);
   loading = signal(true);
@@ -226,6 +225,7 @@ export class ProductsComponent implements OnInit {
     const key = JSON.stringify([slug, q.keys.map(k => [k, q.get(k)])]);
     if (key === this.shown) return;
     this.shown = key;
+    this.request?.unsubscribe();
     const num = (k: string) => { const v = q.get(k); return v !== null && v !== '' && !isNaN(+v) ? +v : null; };
     this.search.set(q.get('search') ?? ''); this.searchDraft = this.search();
     this.sort.set(q.get('sort') ?? '');
@@ -272,9 +272,12 @@ export class ProductsComponent implements OnInit {
   toTop() { scrollTo({ top: 0, behavior: 'smooth' }); }
   off(p: Product) { return Math.round((1 - p.effectivePrice / p.price) * 100); }
 
+  private request?: Subscription;
   load(quiet = false) {
+    this.request?.unsubscribe(); // a slow answer to an earlier choice must not replace the latest one
+    if (quiet && this.loading()) quiet = false;
     if (!quiet) { this.loading.set(true); this.error.set(''); }
-    this.ps.getAll({ page: this.page(), pageSize: this.pageSize, search: this.search(), categoryId: this.categoryId(), brandId: this.brandId(), stock: this.available() ? 'available' : '', featured: this.featured() || undefined, sort: this.sort(), minPrice: this.min(), maxPrice: this.max() }).subscribe({
+    this.request = this.ps.getAll({ page: this.page(), pageSize: this.pageSize, search: this.search(), categoryId: this.categoryId(), brandId: this.brandId(), stock: this.available() ? 'available' : '', featured: this.featured() || undefined, sort: this.sort(), minPrice: this.min(), maxPrice: this.max() }).subscribe({
       next: r => { this.result.set(r); this.loading.set(false); this.updateSeo(); },
       error: () => { if (quiet) return; this.error.set('We couldn’t load products right now.'); this.loading.set(false); this.seo.unavailable(); }
     });

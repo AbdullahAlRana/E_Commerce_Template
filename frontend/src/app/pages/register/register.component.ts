@@ -30,7 +30,7 @@ export class RegisterComponent {
     if (this.phone.trim() && !phone) { this.error = 'Enter a valid phone number for the selected country.'; return; }
     this.submitting = true; this.error = '';
     this.auth.register({ firstName: this.firstName.trim(), lastName: this.lastName.trim(), email: this.email.trim(), phone, password: this.password, returnUrl: this.returnUrl || '/' }).subscribe({
-      next: () => this.router.navigate(['/verify-email'], { queryParams: { email: this.email.trim(), returnUrl: this.returnUrl || '/' } }),
+      next: r => this.router.navigate(['/verify-email'], { state: { notice: r.message }, queryParams: { email: this.email.trim(), returnUrl: this.returnUrl || '/' } }),
       error: e => { this.error = e?.error?.message || 'We couldn’t create your account. Please check your details and try again.'; this.submitting = false; }
     });
   }

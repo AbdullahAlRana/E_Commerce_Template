@@ -39,6 +39,7 @@ export class GlobalSearchComponent implements OnInit {
   open = signal(false);
   mobileOpen = signal(false);
   loading = signal(false);
+  failed = signal(false);
   results = signal<Product[]>([]);
   total = signal(0);
   active = signal(-1);
@@ -74,9 +75,9 @@ export class GlobalSearchComponent implements OnInit {
       map(q => q.trim()), debounceTime(220), distinctUntilChanged(),
       tap(q => { this.active.set(-1); if (q.length < 2) { this.results.set([]); this.total.set(0); this.loading.set(false); } }),
       filter(q => q.length >= 2),
-      tap(() => this.loading.set(true)),
+      tap(() => { this.loading.set(true); this.failed.set(false); }),
       // switchMap drops responses for queries the user has already typed past.
-      switchMap(q => this.products.getAll({ search: q, pageSize: 6 }).pipe(catchError(() => of({ items: [] as Product[], totalCount: 0 })))),
+      switchMap(q => this.products.getAll({ search: q, pageSize: 6 }).pipe(catchError(() => { this.failed.set(true); return of({ items: [] as Product[], totalCount: 0 }); }))),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(r => { this.results.set(r.items); this.total.set(r.totalCount); this.loading.set(false); });
 

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.OutputCaching;
+using ECommerce.Application.Common;
 using ECommerce.Application.DTOs.Brands;
 using ECommerce.Application.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -16,14 +17,14 @@ public class BrandsController : ControllerBase
     [OutputCache(PolicyName = "catalog")]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? search = null, CancellationToken ct = default)
-        => Ok(await _svc.GetAllAsync(page, pageSize, search, ct));
+        => Ok(await _svc.GetAllAsync(page, pageSize, search, User.Can("products"), ct));
 
     [OutputCache(PolicyName = "catalog")]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct = default)
     {
         var r = await _svc.GetByIdAsync(id, ct);
-        return r == null ? NotFound() : Ok(r);
+        return r == null || (!r.IsActive && !User.Can("products")) ? NotFound() : Ok(r);
     }
 
     [Authorize(Policy = "perm:products")]

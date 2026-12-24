@@ -1,3 +1,4 @@
+import { Subscription } from 'rxjs';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -88,7 +89,7 @@ export class AdminMessagesComponent implements OnInit {
         this.total.set(r.totalCount); this.loading.set(false);
         this.list.update(old => pages > 1 ? [...r.items, ...old.filter(o => !r.items.some(i => i.id === o.id))].slice(0, r.totalCount) : r.items);
       },
-      error: e => { this.loading.set(false); if (!quiet) this.toast.error(e, 'Messages could not be loaded.'); }
+      error: e => { if (id !== this.request) return; this.loading.set(false); if (!quiet) this.toast.error(e, 'Messages could not be loaded.'); }
     });
   }
   more() {
@@ -99,14 +100,16 @@ export class AdminMessagesComponent implements OnInit {
   onSearch(v: string) { this.search.set(v); clearTimeout(this.searchTimer); this.searchTimer = setTimeout(() => this.load(), 300); }
   go(id: string | null) { void this.router.navigate([], { queryParams: { chat: id } }); }
 
+  private opening?: Subscription;
   private show(id: string | null) {
     const before = this.open();
     if (before) this.drafts.set(before.id, this.text());
     this.typing.set(false);
+    this.opening?.unsubscribe();
     if (!id) { this.open.set(null); return; }
-    this.api.get(id).subscribe({
+    this.opening = this.api.get(id).subscribe({
       next: c => { this.open.set(c); this.messages.set(c.messages); this.text.set(this.drafts.get(id) ?? ''); this.markRead(); setTimeout(() => this.box()?.nativeElement.focus()); },
-      error: () => { this.toast.show('That conversation is no longer here.', 'error'); this.go(null); }
+      error: e => { if (e?.status === 404) this.toast.show('That conversation is no longer here.', 'error'); else this.toast.error(e, 'That conversation could not be opened.'); this.go(null); }
     });
   }
   private refreshOpen() {

@@ -32,6 +32,7 @@ public sealed class StoreChangeListener(IServiceScopeFactory scopes, IHubContext
         // A pooler in transaction mode (PgBouncer) can't LISTEN; give a direct address in ConnectionStrings:Live then.
         var connectionString = new NpgsqlConnectionStringBuilder(config.GetConnectionString("Live") ?? config.GetConnectionString("DefaultConnection")) { Pooling = false, KeepAlive = 30, ApplicationName = "store-live" }.ConnectionString;
         var missed = false;
+        var since = DateTime.UtcNow.AddMinutes(-10); // a restart takes less
         while (!stop.IsCancellationRequested)
         {
             try
@@ -46,11 +47,18 @@ public sealed class StoreChangeListener(IServiceScopeFactory scopes, IHubContext
                 await using (var listen = new NpgsqlCommand("LISTEN store_changes", connection)) await listen.ExecuteNonQueryAsync(stop);
                 // Whatever changed while we weren't listening is unknown, so pages read their data again.
                 if (missed) { ForgetCaches(); await pages.EvictByTagAsync("catalog", stop); await hub.Clients.All.SendAsync("resync", stop); missed = false; }
+                // Customers still hear about orders that moved on meanwhile. Announcing one twice does nothing.
+                await using (var scope = scopes.CreateAsyncScope())
+                {
+                    var moved = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Orders.Where(o => o.UpdatedAt > since).Select(o => o.Id).ToListAsync(stop);
+                    if (moved.Count > 0) await scope.ServiceProvider.GetRequiredService<INotificationService>().AnnounceOrdersAsync(moved, stop);
+                }
                 while (true) await connection.WaitAsync(stop);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
             catch (Exception e)
             {
+                if (!missed) since = DateTime.UtcNow.AddMinutes(-2); // a dead connection can go unnoticed for a moment
                 missed = true;
                 log.LogWarning(e, "Live updates lost the database connection. Trying again in five seconds.");
                 try { await Task.Delay(TimeSpan.FromSeconds(5), stop); } catch (OperationCanceledException) { return; }
@@ -68,7 +76,7 @@ public sealed class StoreChangeListener(IServiceScopeFactory scopes, IHubContext
                 var batch = new List<Change>();
                 while (_queue.Reader.TryRead(out var c)) batch.Add(c);
                 try { await DispatchAsync(batch, stop); }
-                catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Some live updates could not be sent."); }
+                catch (Exception e) when (e is not OperationCanceledException || !stop.IsCancellationRequested) { log.LogWarning(e, "Some live updates could not be sent."); }
             }
         }
         catch (OperationCanceledException) { /* shutting down */ }

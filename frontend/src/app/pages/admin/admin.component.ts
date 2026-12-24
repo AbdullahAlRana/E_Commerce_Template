@@ -125,8 +125,7 @@ export class AdminComponent implements OnInit {
   }
 
   private refreshChats() { if (this.auth.can('support')) this.chats.waitingCount().subscribe({ next: r => this.waitingChats.set(r.count), error: () => undefined }); }
-  /** The orders page reads ?open= when it starts, so leave it first when it is already showing. */
-  private async openOrder(id: string) { if (this.router.url.startsWith('/admin/orders')) await this.router.navigateByUrl('/', { skipLocationChange: true }); void this.router.navigate(['/admin/orders'], { queryParams: { open: id } }); }
+  private openOrder(id: string) { void this.router.navigate(['/admin/orders'], { queryParams: { open: id } }); }
 
   private refreshPending() {
     if (!this.auth.can('orders')) return;

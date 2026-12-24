@@ -6,11 +6,12 @@ using ECommerce.Domain.Entities;
 using ECommerce.Domain.Enums;
 using ECommerce.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace ECommerce.Infrastructure.Services;
 
 public sealed record MovementDto(Guid Id, DateTime At, Guid ProductId, string Product, string? Option, int Change, int Balance, StockReason Reason, string? Reference, string? Note, string? By);
-public sealed record LowStockDto(Guid ProductId, Guid? VariantId, string Name, string Sku, int Stock, int Threshold, int OnOrder, int Sold30);
+public sealed record LowStockDto(Guid ProductId, Guid? VariantId, string Name, string Sku, int Stock, int Threshold, int OnOrder, int Sold30, decimal? Cost = null);
 public sealed record AdjustStockRequest(Guid ProductId, Guid? VariantId, [Range(-1_000_000, 1_000_000)] int Change, StockReason Reason, [MaxLength(300)] string? Note);
 public sealed record SupplierDto(Guid Id, [Required, StringLength(120)] string Name, [StringLength(120)] string? ContactName, [StringLength(40)] string? Phone, [EmailAddress, StringLength(256)] string? Email, [StringLength(1000)] string? Notes);
 public sealed record PurchaseLineDto(Guid Id, Guid ProductId, Guid? VariantId, string Name, int Quantity, int Received, decimal UnitCost);
@@ -22,7 +23,7 @@ public sealed record ReceiveLine(Guid ItemId, [Range(0, 1_000_000)] int Quantity
 public sealed record ReceiveRequest([Required, MinLength(1)] List<ReceiveLine> Lines, bool UpdateCost = true);
 
 /// <summary>Stock history, corrections, suppliers and orders to them, and low-stock warnings.</summary>
-public sealed class InventoryService(AppDbContext db, IStoreSettingsService settings, IEmailSender email, SiteLinks links)
+public sealed class InventoryService(AppDbContext db, IStoreSettingsService settings, IEmailSender email, SiteLinks links, ILogger<InventoryService> log)
 {
     public async Task<PagedResult<MovementDto>> GetMovementsAsync(int page, int pageSize, Guid? productId, StockReason? reason, CancellationToken ct)
     {
@@ -48,9 +49,9 @@ public sealed class InventoryService(AppDbContext db, IStoreSettingsService sett
     {
         var usual = (await settings.GetAsync(ct)).LowStockThreshold; var month = DateTime.UtcNow.AddDays(-30);
         var plain = await db.Products.AsNoTracking().Where(p => !p.IsDeleted && p.IsActive && !p.Variants.Any(v => !v.IsDeleted) && p.StockQuantity <= (p.LowStockThreshold ?? usual))
-            .Select(p => new LowStockDto(p.Id, null, p.Name, p.SKU, p.StockQuantity, p.LowStockThreshold ?? usual, 0, 0)).ToListAsync(ct);
+            .Select(p => new LowStockDto(p.Id, null, p.Name, p.SKU, p.StockQuantity, p.LowStockThreshold ?? usual, 0, 0, p.CostPrice)).ToListAsync(ct);
         var options = await db.ProductVariants.AsNoTracking().Where(v => !v.IsDeleted && !v.Product.IsDeleted && v.Product.IsActive && v.StockQuantity <= (v.Product.LowStockThreshold ?? usual))
-            .Select(v => new LowStockDto(v.ProductId, v.Id, v.Product.Name + " (" + v.Option1 + (v.Option2 == "" ? "" : " / " + v.Option2) + ")", v.SKU, v.StockQuantity, v.Product.LowStockThreshold ?? usual, 0, 0)).ToListAsync(ct);
+            .Select(v => new LowStockDto(v.ProductId, v.Id, v.Product.Name + " (" + v.Option1 + (v.Option2 == "" ? "" : " / " + v.Option2) + ")", v.SKU, v.StockQuantity, v.Product.LowStockThreshold ?? usual, 0, 0, v.CostPrice ?? v.Product.CostPrice)).ToListAsync(ct);
         var all = plain.Concat(options).OrderBy(x => x.Stock).ThenBy(x => x.Name).Take(300).ToList();
         var ids = all.Select(x => x.ProductId).Distinct().ToList();
         var coming = (await db.PurchaseOrderItems.AsNoTracking().Where(i => ids.Contains(i.ProductId) && (i.PurchaseOrder.Status == PurchaseOrderStatus.Ordered || i.PurchaseOrder.Status == PurchaseOrderStatus.PartlyReceived))
@@ -146,7 +147,7 @@ public sealed class InventoryService(AppDbContext db, IStoreSettingsService sett
                 await Stock.AddAsync(db, item.ProductId, item.VariantId, n, new(StockReason.Delivery, po.Number, userId), ct);
                 if (db.StockMovements.Local.Count == before) throw new InvalidOperationException($"{item.Name} can’t be received, because its options changed. Correct the product or the order first.");
                 item.Received += n;
-                if (!r.UpdateCost) continue;
+                if (!r.UpdateCost || item.UnitCost == 0) continue; // no price was entered, which doesn't mean it was free
                 if (item.VariantId is { } v) await db.ProductVariants.Where(x => x.Id == v).ExecuteUpdateAsync(x => x.SetProperty(y => y.CostPrice, item.UnitCost), ct);
                 else await db.Products.Where(x => x.Id == item.ProductId).ExecuteUpdateAsync(x => x.SetProperty(y => y.CostPrice, item.UnitCost), ct);
             }
@@ -170,7 +171,7 @@ public sealed class InventoryService(AppDbContext db, IStoreSettingsService sett
         var enc = HtmlEncoder.Default;
         var rows = string.Concat(fresh.Take(50).Select(x => $"<li>{enc.Encode(x.Name)}: {(x.Stock == 0 ? "<strong>sold out</strong>" : $"{x.Stock} left")}{(x.OnOrder > 0 ? $", {x.OnOrder} on order" : "")}</li>"));
         var body = $"<p>These products are running low:</p><ul>{rows}</ul>{(fresh.Count > 50 ? $"<p>And {fresh.Count - 50} more.</p>" : "")}<p><a href=\"{enc.Encode(links.To("/admin/stock"))}\">Open stock</a></p>";
-        foreach (var to in await StaffEmails.WithAsync(db, StaffPermissions.Products, ct)) await email.SendAsync(to, $"{fresh.Count} {(fresh.Count == 1 ? "product is" : "products are")} running low", body, ct);
+        foreach (var to in await StaffEmails.WithAsync(db, StaffPermissions.Products, ct)) await email.TrySendAsync(log, to, $"{fresh.Count} {(fresh.Count == 1 ? "product is" : "products are")} running low", body, ct);
         return fresh.Count;
     }
 

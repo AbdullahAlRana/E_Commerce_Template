@@ -28,6 +28,7 @@ public static class DependencyInjection
             opt.Password.RequireUppercase = true;
             opt.Password.RequireLowercase = true;
             opt.User.RequireUniqueEmail = true;
+            opt.User.AllowedUserNameCharacters = ""; // the user name is the email address, which may contain an apostrophe
             opt.Lockout.AllowedForNewUsers = true;
             opt.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             opt.Lockout.MaxFailedAccessAttempts = 5;

@@ -44,7 +44,7 @@ public sealed class BagReminders(AppDbContext db, IStoreSettingsService settings
                 sent++;
                 if (s.BagReminderSms && c.PhoneNumberConfirmed && c.PhoneNumber != null) await sms.SendAsync(c.PhoneNumber, $"{s.StoreName}: your bag is still waiting for you. {links.To("/cart")} Stop: {stop}", ct);
             }
-            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "A bag reminder could not be sent."); }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) { log.LogWarning(e, "A bag reminder could not be sent."); }
         }
         return sent;
     }

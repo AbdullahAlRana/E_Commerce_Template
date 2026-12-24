@@ -31,9 +31,9 @@ export const PAYMENT_METHODS = ['Cash on delivery', 'Credit card', 'Debit card',
 export const orderStatus = (v: number) => ORDER_STATUSES.find(s => s.value === v) ?? ORDER_STATUSES[0];
 export const paymentStatus = (v: number) => PAYMENT_STATUSES.find(s => s.value === v) ?? PAYMENT_STATUSES[0];
 
-export function stockTone(qty: number): { label: string; tone: Tone } {
+export function stockTone(qty: number, low = 5): { label: string; tone: Tone } {
   if (qty <= 0) return { label: 'Out of stock', tone: 'danger' };
-  if (qty <= 5) return { label: `Low · ${qty}`, tone: 'warning' };
+  if (qty <= low) return { label: `Low · ${qty}`, tone: 'warning' };
   return { label: `${qty} in stock`, tone: 'success' };
 }
 

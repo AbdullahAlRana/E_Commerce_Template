@@ -4,6 +4,7 @@ using System.Security.Claims;
 using ECommerce.Application.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.API.Live;
 
@@ -11,7 +12,7 @@ namespace ECommerce.API.Live;
 /// The live connection every open page keeps. It only tells browsers what changed; saving anything, chat messages included,
 /// goes through the normal API with its checks. Shoppers don't need an account to connect.
 /// </summary>
-public sealed class StoreHub(LivePresence presence, IChatService chat) : Hub
+public sealed class StoreHub(LivePresence presence, IChatService chat, ECommerce.Infrastructure.Persistence.AppDbContext db) : Hub
 {
     private const string ProductKey = "product", GuestKey = "guest";
     private string? UserId => Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Context.User?.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub);
@@ -19,7 +20,12 @@ public sealed class StoreHub(LivePresence presence, IChatService chat) : Hub
 
     public override async Task OnConnectedAsync()
     {
-        if (UserId is { } id) await JoinAsync(LiveGroups.User(id));
+        if (UserId is { } id)
+        {
+            var allowed = await db.Users.Where(u => u.Id == id).Select(u => u.Permissions).FirstOrDefaultAsync();
+            presence.SignedIn(Context.ConnectionId, new(id, Context.User?.FindFirstValue(ECommerce.Infrastructure.Services.JwtTokenService.SecurityStampClaim) ?? "", allowed, Context.Abort));
+            await JoinAsync(LiveGroups.User(id));
+        }
         if (Context.User?.IsStaff() == true)
         {
             await JoinAsync(LiveGroups.Staff);
@@ -99,6 +105,12 @@ public sealed class LivePresence : ILivePresence
     private readonly Dictionary<string, HashSet<string>> _byConnection = [];
     private readonly Dictionary<string, int> _count = [];
     private readonly HashSet<string> _available = [];
+    private readonly ConcurrentDictionary<string, Session> _sessions = new();
+
+    /// <param name="Stamp">The account's security stamp when the connection opened.</param>
+    public sealed record Session(string UserId, string Stamp, string? Permissions, Action Close);
+    public void SignedIn(string connection, Session session) => _sessions[connection] = session;
+    public IReadOnlyCollection<Session> Sessions => [.. _sessions.Values];
     private readonly ConcurrentDictionary<Guid, string> _groups = new();
     private readonly ConcurrentDictionary<string, Guid> _conversations = new();
 
@@ -116,6 +128,7 @@ public sealed class LivePresence : ILivePresence
     }
     public IReadOnlyCollection<string> Leave(string connection)
     {
+        _sessions.TryRemove(connection, out _);
         lock (_lock)
         {
             _available.Remove(connection);

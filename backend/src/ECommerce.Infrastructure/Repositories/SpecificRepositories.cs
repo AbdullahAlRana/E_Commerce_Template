@@ -28,8 +28,7 @@ public partial class ProductRepository : GenericRepository<Product>, IProductRep
         else if (active.HasValue) q = q.Where(p => p.IsActive == active.Value);
         if (stock == "out") q = q.Where(p => p.StockQuantity <= 0);
         else if (stock == "low") q = q.Where(p => p.StockQuantity > 0 && p.StockQuantity <= (p.LowStockThreshold ?? _db.StoreSettings.Select(s => s.LowStockThreshold).FirstOrDefault()));
-        else if (stock == "available") q = q.Where(p => p.StockQuantity > 0);
-        else if (stock == "in") q = q.Where(p => p.StockQuantity > 5);
+        else if (stock is "available" or "in") q = q.Where(p => p.StockQuantity > 0);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.ToLower();

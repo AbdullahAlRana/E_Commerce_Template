@@ -33,7 +33,7 @@
           <tbody>
             @for (d of demand(); track d.productId) {
               <tr><td><strong>{{ d.productName }}</strong></td><td class="num">{{ d.waiting }}</td><td class="num">{{ d.stockQuantity }}</td><td>{{ d.lastRequestedAt | date:'MMM d, y' }}</td>
-                <td class="col-actions"><a class="btn btn-sm btn-ghost" routerLink="/admin/products" [queryParams]="{ edit: d.productId }">Update stock</a></td></tr>
+                <td class="col-actions">@if (auth.can('products')) { <a class="btn btn-sm btn-ghost" routerLink="/admin/products" [queryParams]="{ edit: d.productId }">Update stock</a> }</td></tr>
             } @empty { @if (!loading()) { <tr><td colspan="5"><div class="empty"><div class="empty-icon"><s-icon name="mail" [size]="22" /></div><h3>Nobody is waiting</h3><p>When a product sells out, shoppers can ask for an email when it’s back. They’re told automatically when you restock.</p></div></td></tr> } }
           </tbody>
         }

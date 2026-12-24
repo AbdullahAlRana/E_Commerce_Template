@@ -65,7 +65,8 @@ public class ReviewService : IReviewService
             throw new InvalidOperationException("You've already reviewed this product.");
         var review = new Review { ProductId = request.ProductId, UserId = userId, UserName = PublicName(userName), Rating = request.Rating, Comment = request.Comment };
         await _reviews.AddAsync(review, ct);
-        await _uow.SaveChangesAsync(ct);
+        try { await _uow.SaveChangesAsync(ct); }
+        catch (DbUpdateException e) when (e.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation }) { throw new InvalidOperationException("You've already reviewed this product."); }
         // update product rating
         var product = await _products.GetByIdAsync(request.ProductId, ct);
         if (product != null)
@@ -73,7 +74,7 @@ public class ReviewService : IReviewService
             var all = await _reviews.Query().Where(r => r.ProductId == request.ProductId).ToListAsync(ct);
             product.ReviewCount = all.Count;
             product.AverageRating = all.Count == 0 ? 0 : all.Average(r => r.Rating);
-            _products.Update(product);
+            // Only these two columns are saved: stock or price may have changed since the product was read.
             await _uow.SaveChangesAsync(ct);
         }
         var bought = await Delivered.AnyAsync(i => i.ProductId == request.ProductId && i.Order.UserId == userId, ct);

@@ -5,7 +5,7 @@
 <div class="announcement"><span>@if (freeShippingText()) { {{ freeShippingText() }} } @else { {{ store.settings().storeName }} }</span><span class="announcement-note">{{ 'promo.note' | t }}</span></div>
 <header class="site-header">
   <div class="header-main page-width">
-    <a routerLink="/" class="wordmark" aria-label="E-Shop home"><span class="wordmark-mark">e</span><span>everyday<span class="wordmark-accent">.</span></span></a>
+    <a routerLink="/" class="wordmark" [attr.aria-label]="store.settings().storeName + ' home'"><span class="wordmark-mark">e</span><span>everyday<span class="wordmark-accent">.</span></span></a>
     <nav class="desktop-nav" aria-label="Main navigation">
       <a routerLink="/products" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">{{ 'nav.shopAll' | t }}</a>
       @if (categories.length) {

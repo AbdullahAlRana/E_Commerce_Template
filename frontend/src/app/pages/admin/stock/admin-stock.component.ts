@@ -1,3 +1,4 @@
+import { Subscription } from 'rxjs';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -43,14 +44,16 @@ export class AdminStockComponent implements OnInit {
   }
   go(t: Tab) { this.tab.set(t); this.page.set(1); void this.router.navigate([], { queryParams: { tab: t === 'low' ? null : t }, replaceUrl: true }); this.load(); }
   loadSuppliers() { this.api.suppliers().subscribe({ next: s => this.suppliers.set(s), error: () => undefined }); }
+  private request?: Subscription;
   load(quiet = false) {
+    this.request?.unsubscribe();
     const tab = this.tab(); if (!quiet) this.loading.set(true);
     const fail = (e: unknown) => { this.loading.set(false); if (!quiet) this.toast.error(e, 'This list could not be loaded.'); };
     const done = () => this.loading.set(false);
-    if (tab === 'low') this.api.low().subscribe({ next: l => { this.low.set(l); done(); }, error: fail });
-    else if (tab === 'history') this.api.movements({ page: this.page(), pageSize: this.pageSize(), productId: this.product()?.id, reason: this.reason() }).subscribe({ next: r => { this.movements.set(r.items); this.total.set(r.totalCount); done(); }, error: fail });
-    else if (tab === 'orders') this.api.purchases({ page: this.page(), pageSize: this.pageSize(), status: this.status() }).subscribe({ next: r => { this.orders.set(r.items); this.total.set(r.totalCount); done(); }, error: fail });
-    else this.api.suppliers().subscribe({ next: s => { this.suppliers.set(s); done(); }, error: fail });
+    if (tab === 'low') this.request = this.api.low().subscribe({ next: l => { this.low.set(l); done(); }, error: fail });
+    else if (tab === 'history') this.request = this.api.movements({ page: this.page(), pageSize: this.pageSize(), productId: this.product()?.id, reason: this.reason() }).subscribe({ next: r => { this.movements.set(r.items); this.total.set(r.totalCount); done(); }, error: fail });
+    else if (tab === 'orders') this.request = this.api.purchases({ page: this.page(), pageSize: this.pageSize(), status: this.status() }).subscribe({ next: r => { this.orders.set(r.items); this.total.set(r.totalCount); done(); }, error: fail });
+    else this.request = this.api.suppliers().subscribe({ next: s => { this.suppliers.set(s); done(); }, error: fail });
   }
   filter(fn: () => void) { fn(); this.page.set(1); this.load(); }
   key(l: LowStock) { return l.variantId ?? l.productId; }
@@ -78,7 +81,7 @@ export class AdminStockComponent implements OnInit {
   newOrder(lines: LowStock[] = []) {
     if (!this.suppliers().length) { this.toast.show('Add a supplier first.', 'error'); this.openSupplier(); return; }
     // Enough for the coming month at last month's pace, and at least back above the warning level.
-    this.form.set({ id: null, supplierId: this.suppliers().length === 1 ? this.suppliers()[0].id : '', expectedAt: '', note: '', items: lines.map(l => ({ productId: l.productId, variantId: l.variantId ?? null, name: l.name, quantity: Math.max(1, Math.max(l.sold30, l.threshold * 2) - l.stock - l.onOrder), unitCost: 0 })) });
+    this.form.set({ id: null, supplierId: this.suppliers().length === 1 ? this.suppliers()[0].id : '', expectedAt: '', note: '', items: lines.map(l => ({ productId: l.productId, variantId: l.variantId ?? null, name: l.name, quantity: Math.max(1, Math.max(l.sold30, l.threshold * 2) - l.stock - l.onOrder), unitCost: l.cost ?? 0 })) });
   }
   orderChosen() { this.newOrder(this.low().filter(l => this.chosen().has(this.key(l)))); }
   edit(o: PurchaseOrder) { this.viewing.set(null); this.form.set({ id: o.id, supplierId: o.supplierId, expectedAt: o.expectedAt?.slice(0, 10) ?? '', note: o.note ?? '', items: o.items.map(i => ({ productId: i.productId, variantId: i.variantId ?? null, name: i.name, quantity: i.quantity, unitCost: i.unitCost })) }); }

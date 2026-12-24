@@ -2,6 +2,7 @@ using ECommerce.Application.DTOs.Auth;
 using ECommerce.Application.Services.Interfaces;
 using ECommerce.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
 using QRCoder;
 
 namespace ECommerce.Infrastructure.Services;
@@ -12,7 +13,7 @@ public sealed record TwoStepSetupDto(string Key, string Qr);
 public sealed record TwoStepResultDto(IReadOnlyList<string> RecoveryCodes, AuthResponse? Auth);
 
 /// <summary>Two-step sign-in with an authenticator app.</summary>
-public sealed class TwoStepService(UserManager<ApplicationUser> users, AuthService auth, IStoreSettingsService settings, IEmailSender email)
+public sealed class TwoStepService(UserManager<ApplicationUser> users, AuthService auth, IStoreSettingsService settings, IEmailSender email, ILogger<TwoStepService> log)
 {
     /// <summary>Where Identity keeps the app's key. Written directly, because its own method would end the current session.</summary>
     public const string Store = "[AspNetUserStore]", KeyName = "AuthenticatorKey";
@@ -49,7 +50,7 @@ public sealed class TwoStepService(UserManager<ApplicationUser> users, AuthServi
         // This also signs out every other device.
         await users.SetTwoFactorEnabledAsync(u, true);
         var codes = (await users.GenerateNewTwoFactorRecoveryCodesAsync(u, Codes))!.ToList();
-        await email.SendAsync(u.Email!, "Two-step sign-in is on", "<p>Two-step sign-in was turned on for your account. From now on you need your password and a code from your app.</p><p>If this wasn’t you, reset your password right away.</p>", ct);
+        await email.TrySendAsync(log, u.Email!, "Two-step sign-in is on", "<p>Two-step sign-in was turned on for your account. From now on you need your password and a code from your app.</p><p>If this wasn’t you, reset your password right away.</p>", ct);
         return new(codes, await auth.IssueTokensAsync(u));
     }
 
@@ -68,7 +69,7 @@ public sealed class TwoStepService(UserManager<ApplicationUser> users, AuthServi
         await CheckCodeAsync(u, code);
         await users.SetTwoFactorEnabledAsync(u, false);
         await users.RemoveAuthenticationTokenAsync(u, Store, KeyName);
-        await email.SendAsync(u.Email!, "Two-step sign-in is off", "<p>Two-step sign-in was turned off for your account.</p><p>If this wasn’t you, reset your password right away.</p>", ct);
+        await email.TrySendAsync(log, u.Email!, "Two-step sign-in is off", "<p>Two-step sign-in was turned off for your account.</p><p>If this wasn’t you, reset your password right away.</p>", ct);
         return new([], await auth.IssueTokensAsync(u));
     }
 

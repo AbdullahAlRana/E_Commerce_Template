@@ -25,7 +25,7 @@ export class PosShiftPanelComponent implements OnInit {
   readonly printer = inject(PosPrinter);
   readonly shift = inject(PosShiftService);
 
-  currency = input.required<string>(); online = input(true); pending = input(0);
+  currency = input.required<string>(); online = input(true); pending = input(0); /** Sales the store refused; they are missing from this shift's totals. */ review = input(0);
   closed = output<void>(); notify = output<{ kind: 'ok' | 'warn' | 'error'; text: string }>();
 
   view = signal<View>('main');
@@ -38,18 +38,25 @@ export class PosShiftPanelComponent implements OnInit {
 
   variance = computed(() => round((this.counted() ?? 0) - (this.shift.report()?.expectedCash ?? 0)));
 
-  ngOnInit() { if (this.shift.current() && this.online()) void this.run(() => this.shift.refresh()); }
+  ngOnInit() { if (this.shift.current() && this.online()) void this.read(() => this.shift.refresh()); }
 
   go(v: View) {
     this.error.set(''); this.view.set(v);
     if (v === 'move') { this.moveId = crypto.randomUUID(); this.amount.set(null); this.reason.set(''); }
-    if (v === 'close') { this.counted.set(null); this.note.set(''); void this.run(() => this.shift.refresh()); }
-    if (v === 'past') void this.run(async () => { this.past.set((await this.api.shifts(1)).items); });
+    if (v === 'close') { this.counted.set(null); this.note.set(''); void this.read(() => this.shift.refresh()); }
+    if (v === 'past') void this.read(async () => { this.past.set((await this.api.shifts(1)).items); });
   }
   num(v: unknown) { return v === '' || v == null || Number.isNaN(Number(v)) || Number(v) < 0 ? null : Number(v); }
 
-  private async run(work: () => Promise<unknown>) {
-    if (this.busy()) return false;
+  private last: Promise<unknown> = Promise.resolve();
+  /** Loading waits for whatever is running; only a second press of a button is ignored. */
+  private async read(work: () => Promise<unknown>) { while (this.busy()) await this.last; await this.run(work); }
+  private run(work: () => Promise<unknown>): Promise<boolean> {
+    if (this.busy()) return Promise.resolve(false);
+    const now = this.perform(work); this.last = now;
+    return now;
+  }
+  private async perform(work: () => Promise<unknown>) {
     this.busy.set(true); this.error.set('');
     try { await work(); return true; }
     catch (e) { this.error.set(errorText(e, this.i18n.t('pos.requestFailed'))); return false; }

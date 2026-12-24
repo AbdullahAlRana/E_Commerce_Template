@@ -190,7 +190,7 @@
   @if (panel() !== 'none') { <div class="scrim" (click)="panel() !== 'payment' && dismiss()"></div> }
   @switch (panel()) {
     @case ('payment') { <pos-payment [total]="total()" [currency]="currencyCode()" [online]="online()" [saving]="saving()" (complete)="completeSale($event)" (cancelled)="leavePayment($event)" /> }
-    @case ('shift') { <pos-shift-panel [currency]="currencyCode()" [online]="online()" [pending]="pendingCount()" (closed)="leaveShift()" (notify)="toast($event.kind, $event.text)" /> }
+    @case ('shift') { <pos-shift-panel [currency]="currencyCode()" [online]="online()" [pending]="pendingCount()" [review]="reviewCount()" (closed)="leaveShift()" (notify)="toast($event.kind, $event.text)" /> }
     @case ('history') {
       <pos-sales-panel [currency]="currencyCode()" [online]="online()" [syncing]="syncing()" [local]="sales()" [isAdmin]="auth.isAdmin" [canRefund]="canRefund()" [startOn]="reviewCount() ? 'device' : 'store'"
         (closed)="dismiss()" (sync)="syncPending(true)" (retry)="retrySale($event)" (refunded)="afterRefund()" (notify)="toast($event.kind, $event.text)" />

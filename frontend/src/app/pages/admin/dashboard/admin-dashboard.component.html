@@ -5,7 +5,7 @@
   </div>
   <div class="page-actions">
     <button type="button" class="btn btn-ghost" (click)="load()" [disabled]="loading()"><s-icon name="refresh" [size]="16" />Refresh</button>
-    <a routerLink="/admin/products" [queryParams]="{ new: 1 }" class="btn btn-primary"><s-icon name="plus" [size]="16" />Add product</a>
+    @if (auth.can('products')) { <a routerLink="/admin/products" [queryParams]="{ new: 1 }" class="btn btn-primary"><s-icon name="plus" [size]="16" />Add product</a> }
   </div>
 </section>
 
@@ -79,7 +79,7 @@
         </div>
         <ul class="legend">
           @for (s of d.segments; track s.value) {
-            <li><a [routerLink]="'/admin/orders'" [queryParams]="{ status: s.value }"><i [style.background]="s.color"></i>{{ s.label }}<span>{{ s.count }}</span></a></li>
+            <li><a [routerLink]="auth.can('orders') ? '/admin/orders' : null" [queryParams]="{ status: s.value }"><i [style.background]="s.color"></i>{{ s.label }}<span>{{ s.count }}</span></a></li>
           }
         </ul>
       }
@@ -88,13 +88,13 @@
 
   <div class="grid-2-1">
     <div class="card card-flush">
-      <div class="card-head padded"><div><h3>Recent orders</h3></div><a routerLink="/admin/orders" class="link">View all <s-icon name="chevronRight" [size]="14" /></a></div>
+      <div class="card-head padded"><div><h3>Recent orders</h3></div>@if (auth.can('orders')) { <a routerLink="/admin/orders" class="link">View all <s-icon name="chevronRight" [size]="14" /></a> }</div>
       <div class="table-wrap">
         <table class="table">
           <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th class="num">Total</th></tr></thead>
           <tbody>
             @for (o of stats()?.recentOrders ?? []; track o.id) {
-              <tr class="clickable" [routerLink]="'/admin/orders'" [queryParams]="{ open: o.id }">
+              <tr [class.clickable]="auth.can('orders')" [routerLink]="auth.can('orders') ? '/admin/orders' : null" [queryParams]="{ open: o.id }">
                 <td><strong>{{ o.orderNumber }}</strong><div class="sub">{{ o.createdAt | date:'MMM d, h:mm a' }}</div></td>
                 <td>{{ o.customer || '—' }}<div class="sub">{{ o.itemCount }} {{ o.itemCount === 1 ? 'item' : 'items' }}</div></td>
                 <td><span class="badge" [class]="'badge badge-' + orderStatus(o.status).tone">{{ orderStatus(o.status).label }}</span></td>
@@ -110,7 +110,7 @@
 
     <div class="stack">
       <div class="card">
-        <div class="card-head"><div><h3>Low stock</h3><p class="muted">5 or fewer left</p></div><a routerLink="/admin/products" [queryParams]="{ stock: 'low' }" class="link">Restock <s-icon name="chevronRight" [size]="14" /></a></div>
+        <div class="card-head"><div><h3>Low stock</h3><p class="muted">{{ usualLow() }} or fewer left, or below the product’s own level</p></div>@if (auth.can('products')) { <a routerLink="/admin/stock" class="link">Restock <s-icon name="chevronRight" [size]="14" /></a> }</div>
         <ul class="mini-list">
           @for (p of stats()?.lowStockProducts ?? []; track p.id) {
             <li>

@@ -12,7 +12,7 @@
         <button type="button" class="round" aria-label="Close chat" (click)="close()"><s-icon name="close" [size]="20" /></button>
       </header>
 
-      <app-chat-thread [messages]="chat.messages()" [seen]="chat.seen()" [typing]="chat.typing()" [hasMore]="chat.hasMore()" (older)="chat.older()" (retry)="chat.retry($event)">
+      <app-chat-thread [messages]="chat.messages()" [seen]="chat.seen()" [typing]="chat.typing()" [hasMore]="chat.hasMore()" (older)="chat.older()" (retry)="retry($event)">
         @if (chat.loaded() && !chat.started()) {
           <div class="welcome">
             <p>Hi{{ auth.user()?.firstName ? ' ' + auth.user()!.firstName : '' }}! What can we help you with?</p>

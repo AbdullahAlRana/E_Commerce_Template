@@ -1,3 +1,4 @@
+import { allPages } from '../../../core/services/all-pages';
 import { LiveService } from '../../../core/services/live.service';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -46,8 +47,8 @@ export class AdminDeliveriesComponent implements OnInit {
   ngOnInit() { this.load(); }
   load() {
     this.loading.set(true);
-    this.svc.getAll({ pageSize: 100 }).subscribe({
-      next: r => { this.items.set([...r.items].sort((a, b) => a.name.localeCompare(b.name))); this.loading.set(false); },
+    allPages(p => this.svc.getAll(p)).subscribe({
+      next: list => { this.items.set([...list].sort((a, b) => a.name.localeCompare(b.name))); this.loading.set(false); },
       error: err => { this.loading.set(false); this.toast.error(err, 'Delivery partners could not be loaded.'); }
     });
   }

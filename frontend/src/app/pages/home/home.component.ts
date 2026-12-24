@@ -1,7 +1,7 @@
 import { LiveService } from '../../core/services/live.service';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { SITE } from '../../core/site.config';
 import { TranslatePipe } from '../../core/i18n/t.pipe';
 import { CategoryNode, Product } from '../../core/models';
@@ -33,6 +33,8 @@ export class HomeComponent {
 
   readonly home = signal<HomeProducts | null>(null);
   readonly failed = signal(false);
+  /** Arrived here by deleting the account. */
+  readonly goodbye = !!inject(Router).getCurrentNavigation()?.extras.state?.['goodbye'];
   readonly categories = signal<CategoryNode[]>([]);
   /** What the shopper is making room for; null shows a mix from the whole store. */
   readonly chosen = signal<CategoryNode | null>(null);

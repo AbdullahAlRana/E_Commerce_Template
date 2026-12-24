@@ -199,8 +199,8 @@ public sealed class StudioApiTests(StoreApi store) : IClassFixture<StoreApi>
         var (admin, _) = await store.PersonAsync("Admin"); var (staff, user) = await store.PersonAsync("Employee"); var (customer, _) = await store.PersonAsync();
         await staff.GetAsync("/api/orders").ReadAsync(); await staff.GetAsync("/api/reports/sales?from=2026-01-01&to=2026-01-31").ReadAsync(403); await customer.GetAsync("/api/orders").ReadAsync(403); await customer.GetAsync("/api/inventory/low").ReadAsync(403);
         await admin.PutAsJsonAsync($"/api/users/{user.Id}/permissions", new { permissions = new[] { "support", "reports" } }).ReadAsync(204);
-        await staff.GetAsync("/api/questions").ReadAsync(401); // must sign in again
-        staff = await store.As(user); await staff.GetAsync("/api/orders").ReadAsync(403); await staff.GetAsync("/api/questions").ReadAsync(); await staff.GetAsync("/api/reports/sales?from=2026-01-01&to=2026-01-31").ReadAsync();
+        await staff.GetAsync("/api/orders").ReadAsync(403); // at once, without signing in again
+        await staff.GetAsync("/api/questions").ReadAsync(); await staff.GetAsync("/api/reports/sales?from=2026-01-01&to=2026-01-31").ReadAsync();
         await staff.GetAsync("/api/system/activity").ReadAsync(403); await staff.PutAsJsonAsync($"/api/users/{user.Id}/permissions", new { permissions = new[] { "orders" } }).ReadAsync(403);
         var log = (await admin.GetAsync($"/api/system/activity?search={user.Id}").ReadAsync()).GetProperty("items").EnumerateArray().ToList();
         Assert.Contains(log, a => a.Text("area") == "Users" && a.Text("action") == "SetPermissions" && a.Text("details").Contains("reports") && a.Num("statusCode") == 204);

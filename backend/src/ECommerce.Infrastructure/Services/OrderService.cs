@@ -90,7 +90,7 @@ public class OrderService : IOrderService
         PayBy = o is { PaymentMethod: PaymentMethod.Online, PaymentStatus: PaymentStatus.Pending, Status: OrderStatus.Pending } ? o.CreatedAt + PaymentWindow : null,
         IsGuest = o.GuestEmail != null, DeliveryZoneName = o.DeliveryZoneName, CourierReference = o.CourierReference,
         LoyaltyPointsEarned = o.LoyaltyPointsEarned, LoyaltyPointsRedeemed = o.LoyaltyPointsRedeemed,
-        RefundedAmount = o.Returns.Where(r => r.Status == ReturnStatus.Completed).Sum(r => r.RefundAmount ?? 0),
+        RefundedAmount = o.RefundedAmount + o.Returns.Where(r => r.Status == ReturnStatus.Completed).Sum(r => r.RefundAmount ?? 0),
         Returns = o.Returns.OrderByDescending(r => r.CreatedAt).Select(r => new ECommerce.Application.DTOs.Returns.ReturnRequestDto
         {
             Id = r.Id, OrderId = r.OrderId, OrderNumber = r.Order?.OrderNumber ?? o.OrderNumber, UserId = r.UserId,
@@ -131,6 +131,7 @@ public class OrderService : IOrderService
 
     private async Task<OrderDto> PlaceAsync(string userId, GuestOrderRequest? guest, CreateOrderRequest request, CancellationToken ct)
     {
+        if (request.ShippingAddressId == null && request.ShippingAddress == null) throw new InvalidOperationException("Enter a delivery address.");
         if (request.PaymentMethod is not (PaymentMethod.CashOnDelivery or PaymentMethod.Online)) throw new InvalidOperationException("Choose how you want to pay.");
         if (request.PaymentMethod == PaymentMethod.Online && !_gateway.Enabled) throw new InvalidOperationException("Online payment isn’t available right now. You can pay cash on delivery.");
         var dto = await _db.Database.CreateExecutionStrategy().ExecuteAsync(() => { _db.ChangeTracker.Clear(); return CreateOrderCoreAsync(userId, guest, request, ct); });
@@ -358,7 +359,7 @@ public class OrderService : IOrderService
         if (string.IsNullOrWhiteSpace(search)) return q;
         var s = search.Trim().ToLower();
         var userIds = _db.Users.Where(u => (u.Email != null && u.Email.ToLower().Contains(s)) || (u.FirstName + " " + u.LastName).ToLower().Contains(s)).Select(u => u.Id);
-        return q.Where(o => o.OrderNumber.ToLower().Contains(s) || userIds.Contains(o.UserId) || (o.GuestEmail != null && (o.GuestEmail.ToLower().Contains(s) || o.ShippingAddress!.FullName.ToLower().Contains(s))));
+        return q.Where(o => o.OrderNumber.ToLower().Contains(s) || (o.PosCustomerName != null && o.PosCustomerName.ToLower().Contains(s)) || (o.PosCustomerEmail != null && o.PosCustomerEmail.ToLower().Contains(s)) || (o.PosTransactionId == null && userIds.Contains(o.UserId)) || (o.GuestEmail != null && (o.GuestEmail.ToLower().Contains(s) || o.ShippingAddress!.FullName.ToLower().Contains(s))));
     }
 
     public async Task<byte[]> ExportCsvAsync(OrderStatus? status, string? search, CancellationToken ct = default)
@@ -433,6 +434,7 @@ public class OrderService : IOrderService
 
     public async Task<OrderDto?> UpdateStatusAsync(Guid id, UpdateOrderStatusRequest request, CancellationToken ct = default)
     {
+        if (!Enum.IsDefined(request.Status) || (request.PaymentStatus is { } paid && !Enum.IsDefined(paid))) throw new InvalidOperationException("Unknown status.");
         var before = await _db.Orders.AsNoTracking().Where(o => o.Id == id).Select(o => (OrderStatus?)o.Status).FirstOrDefaultAsync(ct);
         var dto = await _db.Database.CreateExecutionStrategy().ExecuteAsync(() => { _db.ChangeTracker.Clear(); return UpdateStatusCoreAsync(id, request, ct); });
         if (dto != null && before != dto.Status)
@@ -490,7 +492,7 @@ public class OrderService : IOrderService
             var back = await _db.ReturnItems.Where(i => i.ReturnRequest.OrderId == id && i.ReturnRequest.Status == ReturnStatus.Completed).GroupBy(i => i.OrderItemId).Select(g => new { g.Key, N = g.Sum(i => i.Quantity) }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
             var returnedValue = o.Items.Sum(i => i.Quantity == 0 ? 0 : i.Total * back.GetValueOrDefault(i.Id) / i.Quantity);
             var share = o.SubTotal == 0 ? 0 : returnedValue / o.SubTotal;
-            await Loyalty.ReverseAsync(_db, o, o.DeliveredAt == null ? 0 : decimal.Round((o.SubTotal - o.Discount) * (1 - share), 2), o.LoyaltyPointsRedeemed, settings, ct);
+            await Loyalty.ReverseAsync(_db, o, o.DeliveredAt == null ? 0 : decimal.Round((o.SubTotal - o.Discount) * (1 - share), 2), o.Items.All(i => back.GetValueOrDefault(i.Id) >= i.Quantity) ? 0 : o.LoyaltyPointsRedeemed, settings, ct);
             // Return the reserved stock when an order is cancelled or refunded.
             foreach (var item in o.Items.OrderBy(i => i.ProductId).ThenBy(i => i.VariantId))
                 await Stock.AddAsync(_db, item.ProductId, item.VariantId, item.Quantity - back.GetValueOrDefault(item.Id), new(StockReason.OrderCancelled, o.OrderNumber), ct);
@@ -516,18 +518,19 @@ public class OrderService : IOrderService
     {
         var o = await _db.Orders.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct);
         if (o == null) return null;
-        if (request.DeliveryPartnerId.HasValue)
+        // One that was switched off since stays on the orders it already has.
+        if (request.DeliveryPartnerId.HasValue && request.DeliveryPartnerId != o.DeliveryPartnerId)
         {
             var partner = await _db.DeliveryPartners.FirstOrDefaultAsync(p => p.Id == request.DeliveryPartnerId.Value && !p.IsDeleted && p.IsActive, ct)
                 ?? throw new InvalidOperationException("That delivery partner is not available.");
             o.DeliveryPartnerId = partner.Id;
         }
-        else o.DeliveryPartnerId = null;
+        else o.DeliveryPartnerId = request.DeliveryPartnerId;
         o.DeliveryManName = Clean(request.DeliveryManName);
         o.DeliveryManPhone = Clean(request.DeliveryManPhone);
         o.TrackingNumber = Clean(request.TrackingNumber);
         o.ExpectedDeliveryAt = request.ExpectedDeliveryAt;
-        if (!string.IsNullOrWhiteSpace(request.DeliveredTo)) o.DeliveredTo = request.DeliveredTo.Trim();
+        if (request.DeliveredTo != null) o.DeliveredTo = Clean(request.DeliveredTo);
         o.UpdatedAt = DateTime.UtcNow;
         await _uow.SaveChangesAsync(ct);
         return await GetByIdAsync(id, null, true, ct);

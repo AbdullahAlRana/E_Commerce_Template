@@ -53,7 +53,7 @@ public sealed class ReportsController(ReportService reports) : ControllerBase
     /// <param name="to">Last day, included.</param>
     [HttpGet("sales")]
     public async Task<IActionResult> Sales([FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct)
-        => Ok(await reports.GetAsync(from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), ct));
+        => from.Year < 2000 || to.Year > 2200 ? BadRequest(new { message = "Choose dates between 2000 and 2200." }) : Ok(await reports.GetAsync(from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), ct));
 }
 
 [ApiController]

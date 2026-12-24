@@ -1,3 +1,4 @@
+import { catchError, concat, map, of, toArray } from 'rxjs';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -19,6 +20,8 @@ import { AccountState } from './account-state';
 
     @if (loading()) {
       <div class="wish-grid">@for (i of [1,2,3,4]; track i) { <div class="skeleton" style="height:300px"></div> }</div>
+    } @else if (failed()) {
+      <div class="card empty" role="alert"><div class="empty-icon"><s-icon name="alert" [size]="22" /></div><h3>Your wishlist couldn’t be loaded</h3><p>Check your connection, then try again.</p><button type="button" class="btn btn-primary" (click)="load()">Try again</button></div>
     } @else if (!items().length) {
       <div class="card empty">
         <div class="empty-icon"><s-icon name="star" [size]="22" /></div>
@@ -56,13 +59,16 @@ export class AccountWishlistComponent implements OnInit {
   private state = inject(AccountState);
   items = signal<Product[]>([]);
   loading = signal(true);
+  failed = signal(false);
   busy = signal<string | null>(null);
   readonly fallback = '/no-photo.svg';
 
-  ngOnInit() {
+  ngOnInit() { this.load(); }
+  load() {
+    this.loading.set(true); this.failed.set(false);
     this.api.wishlistProducts().subscribe({
       next: list => { this.items.set(list); this.loading.set(false); },
-      error: err => { this.loading.set(false); this.toast.error(err, 'Your wishlist could not be loaded.'); }
+      error: () => { this.loading.set(false); this.failed.set(true); }
     });
   }
 
@@ -91,10 +97,12 @@ export class AccountWishlistComponent implements OnInit {
     const available = this.items().filter(p => p.stockQuantity > 0 && !p.variants?.length);
     if (!available.length) { this.toast.show('Open a product to choose its size or colour first.', 'error'); return; }
     this.busy.set('all');
-    let done = 0, ok = 0;
-    available.forEach(p => this.cart.add(p.id, 1).subscribe({
-      next: () => { ok++; finish(); }, error: () => finish()
-    }));
-    const finish = () => { if (++done < available.length) return; this.busy.set(null); this.toast.success(`Added ${ok} item${ok === 1 ? '' : 's'} to your bag.`); };
+    // One after the other: each answer carries the whole bag.
+    concat(...available.map(p => this.cart.add(p.id, 1).pipe(map(() => true), catchError(() => of(false))))).pipe(toArray()).subscribe(results => {
+      this.busy.set(null);
+      const ok = results.filter(Boolean).length;
+      if (!ok) this.toast.show('Those items couldn’t be added to your bag. Please try again.', 'error');
+      else this.toast.success(ok === available.length ? `Added ${ok} item${ok === 1 ? '' : 's'} to your bag.` : `Added ${ok} of ${available.length} items to your bag.`);
+    });
   }
 }

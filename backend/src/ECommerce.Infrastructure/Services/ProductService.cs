@@ -232,7 +232,8 @@ public class ProductService : IProductService
     {
         if (string.IsNullOrWhiteSpace(r.Name)) throw new InvalidOperationException("Give the product a name.");
         if (r.Price < 0 || r.DiscountPrice < 0) throw new InvalidOperationException("A price can’t be negative.");
-        if (r.DiscountPrice >= r.Price && r.DiscountPrice > 0) throw new InvalidOperationException("The sale price must be lower than the price.");
+        if (r.DiscountPrice == 0) r.DiscountPrice = null; // no sale, rather than free
+        if (r.DiscountPrice >= r.Price) throw new InvalidOperationException("The sale price must be lower than the price.");
         p.Name = r.Name; p.SKU = r.SKU; p.Price = r.Price; p.DiscountPrice = r.DiscountPrice; p.CategoryId = r.CategoryId; p.BrandId = r.BrandId; p.IsActive = r.IsActive; p.IsFeatured = r.IsFeatured;
         p.Description = RichTextSanitizer.Clean(r.Description);
         p.CostPrice = r.CostPrice; p.LowStockThreshold = r.LowStockThreshold;

@@ -4,7 +4,7 @@
   <!-- Promises strip -->
   <div class="perks">
     <div class="page-width perks-inner">
-      <div><span aria-hidden="true">↗</span><p>@if (settings().freeShippingThreshold != null && !settings().deliveryByArea) { <strong>Free delivery over {{ settings().freeShippingThreshold | currency }}</strong> } @else { <strong>{{ settings().shippingFlatRate | currency }} flat delivery</strong> }<small>Tracked, ships in 1–2 days</small></p></div>
+      <div><span aria-hidden="true">↗</span><p>@if (settings().freeShippingThreshold != null && !settings().deliveryByArea) { <strong>Free delivery over {{ settings().freeShippingThreshold | currency }}</strong> } @else if (settings().deliveryByArea) { <strong>Delivery to your door</strong> } @else { <strong>{{ settings().shippingFlatRate | currency }} flat delivery</strong> }<small>Tracked, ships in 1–2 days</small></p></div>
       <div><span aria-hidden="true">↺</span><p><strong>{{ site.returnDays }}-day returns</strong><small>Easy, no-fuss refunds</small></p></div>
       <div><span aria-hidden="true">✓</span><p><strong>Secure checkout</strong><small>Your details stay protected</small></p></div>
       <div><span aria-hidden="true">☺</span><p><strong>Real people to help</strong><small>{{ site.supportHours }}</small></p></div>

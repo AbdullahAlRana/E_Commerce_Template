@@ -22,10 +22,9 @@ public class CartService : ICartService
         var cart = await _carts.GetByUserIdAsync(userId, ct);
         if (cart == null)
         {
-            cart = new Cart { UserId = userId };
-            await _carts.AddAsync(cart, ct);
-            await _uow.SaveChangesAsync(ct);
-            cart = await _carts.GetByUserIdAsync(userId, ct) ?? cart;
+            // Two first visits at once make one bag, not two.
+            await _db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO \"Carts\" (\"Id\", \"UserId\", \"CreatedAt\", \"IsDeleted\") VALUES ({Guid.NewGuid()}, {userId}, {DateTime.UtcNow}, false) ON CONFLICT DO NOTHING", ct);
+            cart = await _carts.GetByUserIdAsync(userId, ct) ?? throw new InvalidOperationException("Your bag could not be opened. Please try again.");
         }
         return cart;
     }

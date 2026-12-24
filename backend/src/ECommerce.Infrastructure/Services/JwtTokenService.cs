@@ -39,5 +39,5 @@ public class JwtTokenService
         return (new JwtSecurityTokenHandler().WriteToken(token), expires);
     }
 
-    public string CreateRefreshToken() => Convert.ToBase64String(Guid.NewGuid().ToByteArray()) + Convert.ToBase64String(Guid.NewGuid().ToByteArray());
+    public string CreateRefreshToken() => Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 }

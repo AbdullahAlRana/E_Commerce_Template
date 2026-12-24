@@ -16,12 +16,13 @@ public class DashboardService : IDashboardService
         var totalUsers = await _db.Users.CountAsync(ct);
         var totalProducts = await _db.Products.CountAsync(p => !p.IsDeleted, ct);
         var totalOrders = await _db.Orders.CountAsync(o => !o.IsDeleted, ct);
-        var totalRevenue = await _db.Orders.Where(o => !o.IsDeleted && o.Status != Domain.Enums.OrderStatus.Cancelled && o.Status != Domain.Enums.OrderStatus.Refunded && !(o.PaymentMethod == Domain.Enums.PaymentMethod.Online && o.PaymentStatus == Domain.Enums.PaymentStatus.Pending)).SumAsync(o => (decimal?)(o.Total - o.RefundedAmount), ct) ?? 0;
+        var totalRevenue = await _db.Orders.Where(o => !o.IsDeleted && o.Status != Domain.Enums.OrderStatus.Cancelled && o.Status != Domain.Enums.OrderStatus.Refunded && !(o.PaymentMethod == Domain.Enums.PaymentMethod.Online && o.PaymentStatus == Domain.Enums.PaymentStatus.Pending)).SumAsync(o => (decimal?)(o.Total - o.RefundedAmount - (o.Returns.Where(r => r.Status == Domain.Enums.ReturnStatus.Completed).Sum(r => r.RefundAmount) ?? 0)), ct) ?? 0;
         var pendingOrders = await _db.Orders.CountAsync(o => !o.IsDeleted && o.Status == Domain.Enums.OrderStatus.Pending, ct);
         var lowStock = await _db.Products.CountAsync(p => !p.IsDeleted && p.StockQuantity <= (p.LowStockThreshold ?? usual), ct);
         var recentOrders = await _db.Orders.Where(o => !o.IsDeleted).OrderByDescending(o => o.CreatedAt).Take(6)
             .Select(o => new { o.Id, o.OrderNumber, o.Total, o.Status, o.CreatedAt, ItemCount = o.Items.Sum(i => i.Quantity),
-                Customer = _db.Users.Where(u => u.Id == o.UserId).Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefault() ?? (o.GuestEmail != null ? o.ShippingAddress!.FullName : null) })
+                // An in-store sale is saved under the cashier, who isn't the customer.
+                Customer = o.PosTransactionId != null ? o.PosCustomerName ?? "In-store sale" : _db.Users.Where(u => u.Id == o.UserId).Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefault() ?? (o.GuestEmail != null ? o.ShippingAddress!.FullName : null) })
             .ToListAsync(ct);
         var topProducts = await _db.OrderItems
             .Where(i => !i.Order.IsDeleted && i.Order.Status != Domain.Enums.OrderStatus.Cancelled && i.Order.Status != Domain.Enums.OrderStatus.Refunded)
@@ -33,14 +34,15 @@ public class DashboardService : IDashboardService
         var from = today.AddDays(-59);
         var counted = _db.Orders.Where(o => !o.IsDeleted && o.Status != Domain.Enums.OrderStatus.Cancelled && o.Status != Domain.Enums.OrderStatus.Refunded && !(o.PaymentMethod == Domain.Enums.PaymentMethod.Online && o.PaymentStatus == Domain.Enums.PaymentStatus.Pending));
         var daily = await counted.Where(o => o.CreatedAt >= from)
-            .GroupBy(o => o.CreatedAt.Date).Select(g => new { Day = g.Key, Revenue = g.Sum(o => o.Total - o.RefundedAmount), Orders = g.Count() }).ToListAsync(ct);
+            .Select(o => new { Day = o.CreatedAt.Date, Net = o.Total - o.RefundedAmount - (o.Returns.Where(r => r.Status == Domain.Enums.ReturnStatus.Completed).Sum(r => r.RefundAmount) ?? 0) })
+            .GroupBy(o => o.Day).Select(g => new { Day = g.Key, Revenue = g.Sum(o => o.Net), Orders = g.Count() }).ToListAsync(ct);
         var salesSeries = Enumerable.Range(0, 30).Select(i => today.AddDays(i - 29)).Select(d => new
         {
             date = d,
             revenue = daily.Where(x => x.Day == d).Sum(x => x.Revenue),
             orders = daily.Where(x => x.Day == d).Sum(x => x.Orders)
         }).ToList();
-        var previousStart = today.AddDays(-59); var previousEnd = today.AddDays(-30);
+        var previousStart = today.AddDays(-59); var previousEnd = today.AddDays(-29);
         var previousRevenue = daily.Where(x => x.Day >= previousStart && x.Day < previousEnd).Sum(x => x.Revenue);
         var previousOrders = daily.Where(x => x.Day >= previousStart && x.Day < previousEnd).Sum(x => x.Orders);
         var newCustomers = await _db.Users.CountAsync(u => u.CreatedAt >= today.AddDays(-29), ct);

@@ -75,7 +75,7 @@ public sealed class CourierService(AppDbContext db, ICourier courier)
         if (await db.Orders.Where(x => x.Id == orderId && x.CourierReference == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.CourierReference, busy), ct) != 1) throw new InvalidOperationException("A parcel was already booked for this order.");
         try
         {
-            var r = await courier.SendAsync(new(o.OrderNumber, a.FullName, a.Phone, string.Join(", ", new[] { a.Street, a.City, a.State, a.ZipCode }.Where(v => !string.IsNullOrWhiteSpace(v))), o.PaymentStatus == PaymentStatus.Paid ? 0 : o.Total, o.Notes), ct);
+            var r = await courier.SendAsync(new(o.OrderNumber, a.FullName, a.Phone, string.Join(", ", new[] { a.Street, a.City, a.State, a.ZipCode }.Where(v => !string.IsNullOrWhiteSpace(v))), o.PaymentStatus == PaymentStatus.Paid ? 0 : o.Total, o.Notes), CancellationToken.None); // closing the page must not leave the booking half done
             var partner = await db.DeliveryPartners.FirstOrDefaultAsync(p => p.Name == courier.Name && !p.IsDeleted, CancellationToken.None);
             if (partner == null) db.DeliveryPartners.Add(partner = new() { Name = courier.Name, TrackingUrlTemplate = courier.TrackingUrl, IsActive = true });
             o.CourierReference = r.Reference; o.TrackingNumber = r.TrackingCode; o.DeliveryPartnerId = partner.Id; o.UpdatedAt = DateTime.UtcNow;

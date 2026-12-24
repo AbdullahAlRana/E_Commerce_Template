@@ -35,13 +35,6 @@ export class OrderService {
   updateStatus(id: string, data: any): Observable<Order> { return this.http.put<Order>(`${this.base}/${id}/status`, data); }
   updateDelivery(id: string, data: any): Observable<Order> { return this.http.put<Order>(`${this.base}/${id}/delivery`, data); }
   createReturn(orderId: string, data: any): Observable<ReturnRequest> { return this.http.post<ReturnRequest>(`${this.base}/${orderId}/returns`, data); }
-  orderReturns(orderId: string): Observable<ReturnRequest[]> { return this.http.get<ReturnRequest[]>(`${this.base}/${orderId}/returns`); }
-  returns(page = 1, pageSize = 20, status?: number | null, search?: string): Observable<PagedResult<ReturnRequest>> {
-    const params: Record<string, string | number> = { page, pageSize };
-    if (status !== null && status !== undefined) params['status'] = status;
-    if (search?.trim()) params['search'] = search.trim();
-    return this.http.get<PagedResult<ReturnRequest>>(`${environment.apiUrl}/returns`, { params });
-  }
   updateReturn(id: string, data: any): Observable<ReturnRequest> { return this.http.put<ReturnRequest>(`${environment.apiUrl}/returns/${id}`, data); }
   cancelReturn(id: string): Observable<ReturnRequest> { return this.http.post<ReturnRequest>(`${environment.apiUrl}/returns/${id}/cancel`, {}); }
 }

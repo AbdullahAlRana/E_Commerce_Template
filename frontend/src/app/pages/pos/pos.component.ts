@@ -208,7 +208,7 @@ export class PosComponent implements OnInit, OnDestroy {
       const next = less({ ...p, variants, stockQuantity: n.gone ? 0 : n.stockQuantity }, waiting);
       return free && !n.gone ? { ...next, price: n.price, discountPrice: n.discountPrice ?? undefined, effectivePrice: n.discountPrice ?? n.price } : next;
     }));
-    if (free) { this.news.clear(); if (unknown) void this.refreshCatalog(); } else this.fitToStock();
+    if (free) { this.news.clear(); if (unknown) void this.refreshCatalog(); } else if (this.panel() !== 'payment') this.fitToStock();
     void this.local.replaceProducts(this.products()).catch(() => undefined);
   }
   /** Units sold here that the store doesn't know about yet. */
@@ -255,6 +255,8 @@ export class PosComponent implements OnInit, OnDestroy {
     await this.syncPending();
     if (++this.beats % CATALOG_EVERY === 0) await this.refreshCatalog();
   }
+  /** Another register tab held or recalled a ticket. */
+  @HostListener('window:storage', ['$event']) onStorage(e: StorageEvent) { if (e.key === HELD_KEY) this.held.set((readJson<HeldTicket[]>(localStorage, HELD_KEY) ?? []).map(t => ({ ...t, cart: t.cart.map(keyed) }))); }
   @HostListener('window:online') onOnline() { this.toast('ok', this.i18n.t('pos.toast.backOnline')); void this.heartbeat().then(() => this.refreshCatalog()); }
   @HostListener('window:offline') onOffline() { this.online.set(false); this.toast('warn', this.i18n.t('pos.toast.offline')); }
 
@@ -309,8 +311,9 @@ export class PosComponent implements OnInit, OnDestroy {
         if (found) { product = found; const ids = new Set(fresh.map(p => p.id)); this.products.update(list => [...list.filter(p => !ids.has(p.id)), ...fresh.map(p => less(p, waiting))]); }
       } catch { /* reported as no match below */ }
     }
-    if (product) { if (this.add(product, Number(times ?? 1))) this.setSearch(''); }
-    else { this.toast('warn', this.i18n.t('pos.toast.noMatch', { q: raw })); this.beep(false); }
+    if (product && this.add(product, Number(times ?? 1))) { this.setSearch(''); return; }
+    if (!product) { this.toast('warn', this.i18n.t('pos.toast.noMatch', { q: raw })); this.beep(false); }
+    this.searchInput()?.nativeElement.select(); // the next scan replaces this one instead of adding to it
   }
 
   /** With options, asks which one first. Returns whether the search box can be cleared. */
@@ -341,16 +344,23 @@ export class PosComponent implements OnInit, OnDestroy {
   }
   commitQuantity(id: string, field: HTMLInputElement) { field.value = String(this.setQuantity(id, Number(field.value))); }
   remove(id: string) {
-    const before = this.cart();
+    const at = this.cart().findIndex(l => l.id === id), line = this.cart()[at], ticket = this.ticketNo;
+    if (!line) return;
     this.cart.update(lines => lines.filter(l => l.id !== id));
-    this.toast('ok', this.i18n.t('pos.toast.removed', { name: this.byId().get(id)?.name ?? '' }), () => this.cart.set(before));
+    this.toast('ok', this.i18n.t('pos.toast.removed', { name: this.byId().get(id)?.name ?? '' }), () => {
+      // Only this line comes back, and only to the ticket it was on.
+      if (ticket === this.ticketNo) this.cart.update(lines => lines.some(l => l.id === id) ? lines : [...lines.slice(0, at), line, ...lines.slice(at)]);
+    });
   }
 
   // ---------- Ticket ----------
   private takeTicket(): Ticket {
     return { cart: this.cart(), customerName: this.customerName(), customerPhone: this.customerPhone(), customerEmail: this.customerEmail(), discountMode: this.discountMode(), discountValue: this.discountValue(), note: this.note() };
   }
+  /** Changes with every new, recalled or finished ticket. */
+  private ticketNo = 0;
   private putTicket(t: Ticket) {
+    this.ticketNo++;
     this.cart.set(t.cart.map(keyed)); this.customerName.set(t.customerName); this.customerPhone.set(t.customerPhone); this.customerEmail.set(t.customerEmail);
     this.discountMode.set(t.discountMode); this.discountValue.set(t.discountValue); this.note.set(t.note ?? '');
     this.customerDetailsChanged(); this.editing.set(null);
@@ -404,7 +414,8 @@ export class PosComponent implements OnInit, OnDestroy {
   /** A shift that could only be opened on this device means the store cannot be reached. */
   leaveShift() { if (this.shift.current()?.state === 'queued') this.online.set(false); this.dismiss(); }
   leavePayment(e: { cardTaken: boolean }) {
-    const leave = () => { this.panel.set('none'); this.focusSearch(); };
+    // The ticket stayed as it was while the customer paid; stock may have moved meanwhile.
+    const leave = () => { this.panel.set('none'); this.fitToStock(); this.focusSearch(); };
     if (e.cardTaken) this.question.set({ title: this.i18n.t('pos.leavePayment'), text: this.i18n.t('pos.leavePaymentCard'), confirm: this.i18n.t('pos.leaveAnyway'), run: leave });
     else leave();
   }
@@ -467,7 +478,7 @@ export class PosComponent implements OnInit, OnDestroy {
       const waiting = this.waitingToSync();
       const list = [...all.values()].map(p => less(p, waiting));
       this.products.set(list); this.online.set(true);
-      if (this.cart().length) this.fitToStock();
+      if (this.cart().length && this.panel() !== 'payment') this.fitToStock();
       await this.local.replaceProducts(list);
       if (manual) this.toast('ok', this.i18n.t('pos.toast.catalogRefreshed', { n: list.length }));
     } catch (e) {

@@ -16,7 +16,7 @@ public sealed class InsightsCleanup(IServiceScopeFactory scopes, ILogger<Insight
                 await scope.ServiceProvider.GetRequiredService<IProductInsightsService>().DeleteOldAsync(stop);
                 await scope.ServiceProvider.GetRequiredService<IChatService>().CleanUpAsync(stop);
             }
-            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Old product visits could not be removed. Trying again tomorrow."); }
+            catch (Exception e) when (e is not OperationCanceledException || !stop.IsCancellationRequested) { log.LogWarning(e, "Old product visits could not be removed. Trying again tomorrow."); }
         } while (await timer.WaitForNextTickAsync(stop));
     }
 }

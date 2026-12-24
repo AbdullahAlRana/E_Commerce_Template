@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { BehaviorSubject, Observable, Subject, catchError, debounceTime, finalize, forkJoin, map, of, shareReplay, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Cart, CartItem, Product } from '../models';
@@ -69,7 +69,7 @@ export class CartService {
     if (!item) return throwError(() => new Error('Item not found.'));
     item.quantity = quantity;
     this.writeGuestCart(guest);
-    return this.loadGuestCart();
+    return this.loadGuestCart().pipe(tap(cart => { const now = cart.items.find(i => i.id === itemId); if (now && now.quantity < quantity) this.notice.set(`Only ${now.quantity} of ${now.productName} left.`); }));
   }
 
   remove(itemId: string): Observable<Cart> {
@@ -123,7 +123,8 @@ export class CartService {
     const left = (p: Product, line: GuestCartLine) => line.variantId || p.variants?.length ? chosen(p, line)?.stockQuantity ?? 0 : p.stockQuantity;
     return forkJoin(items.map(line => this.products.get(line.productId).pipe(
       map(product => ({ line, product })),
-      catchError(() => of(null))
+      // Only a product that is really gone leaves the bag; a dropped connection must not empty it.
+      catchError((e: HttpErrorResponse) => e.status === 404 ? of(null) : throwError(() => e))
     ))).pipe(map(results => {
       const available = results.filter((result): result is NonNullable<typeof result> => !!result && result.product.isActive && left(result.product, result.line) > 0);
       const validLines = available.map(({ line, product }): GuestCartLine => ({ productId: line.productId, variantId: line.variantId, quantity: Math.min(line.quantity, left(product, line)) }));

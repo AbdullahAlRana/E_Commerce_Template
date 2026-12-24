@@ -114,6 +114,6 @@
   <div drawer-footer class="drawer-actions">
     <button type="button" class="btn btn-ghost" (click)="closeDrawer()">Cancel</button>
     <span class="spacer"></span>
-    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving()">@if (saving()) { <span class="spinner"></span>Saving… } @else { {{ mode() === 'move' ? 'Move here' : editing() ? 'Save changes' : 'Create category' }} }</button>
+    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving() || uploading()">@if (saving()) { <span class="spinner"></span>Saving… } @else { {{ mode() === 'move' ? 'Move here' : editing() ? 'Save changes' : 'Create category' }} }</button>
   </div>
 </studio-drawer>

@@ -1,8 +1,9 @@
 import { ApplicationRef, DestroyRef, Injectable, NgZone, inject, signal } from '@angular/core';
 import { Observable, Subject, debounceTime, filter, firstValueFrom, merge } from 'rxjs';
 import type { HubConnection } from '@microsoft/signalr';
+import { HttpErrorResponse } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
-import { AuthService } from './auth.service';
+import { AuthService, tokenLastsFor } from './auth.service';
 import type { ProductVariant } from '../models';
 
 /** The latest price and stock of a product, sent the moment they change in the database. */
@@ -28,6 +29,8 @@ export class LiveService {
   private hub: HubConnection | null = null;
   private wanted = false;
   private attempt = 0;
+  /** The server closed the connection. The account or what it may do can have changed, so ask before coming back. */
+  private askAgain = false;
   private retry?: ReturnType<typeof setTimeout>;
   private run = 0;
 
@@ -64,8 +67,9 @@ export class LiveService {
   constructor() {
     if (typeof window === 'undefined' || /bot|crawl|spider|slurp|lighthouse/i.test(navigator.userAgent)) return;
     this.wanted = true;
-    this.auth.authenticated$.subscribe(() => this.restart());
-    this.auth.signedOut$.subscribe(() => this.restart());
+    // A guest's chat secret belongs to the guest, not to the account that follows.
+    this.auth.authenticated$.subscribe(() => { this.guestKey = null; this.restart(); });
+    this.auth.signedOut$.subscribe(() => { this.guestKey = null; this.restart(); });
     addEventListener('online', () => { if (!this.connected()) this.restart(); });
     void this.settled.then(() => { if (!this.run) void this.start(); });
   }
@@ -114,7 +118,7 @@ export class LiveService {
         if (run !== this.run) return;
         const hub = new HubConnectionBuilder().withUrl(environment.apiUrl + '/live', { accessTokenFactory: () => this.token() }).configureLogging(LogLevel.None).build();
         this.listen(hub);
-        hub.onclose(() => { if (run === this.run) { this.zone.run(() => this.connected.set(false)); this.later(); } });
+        hub.onclose(() => { if (run === this.run) { this.zone.run(() => this.connected.set(false)); this.askAgain = true; this.later(); } });
         this.hub = hub;
         await hub.start();
         if (run !== this.run) { void hub.stop(); return; }
@@ -143,10 +147,16 @@ export class LiveService {
     const t = this.auth.accessToken;
     if (!t) return '';
     try {
-      const { exp } = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { exp: number };
-      if (exp * 1000 > Date.now() + 60_000) return t;
-      return (await firstValueFrom(this.auth.refresh())).accessToken;
-    } catch { return t; }
+      if (!this.askAgain && tokenLastsFor(t) > 60_000) return t;
+      const fresh = (await firstValueFrom(this.auth.refresh())).accessToken;
+      this.askAgain = false;
+      return fresh;
+    } catch (e) {
+      if (!(e instanceof HttpErrorResponse) || e.status !== 401) return t;
+      this.askAgain = false;
+      this.zone.run(() => this.auth.expire());
+      return '';
+    }
   }
 
   private listen(hub: HubConnection) {

@@ -61,7 +61,7 @@
               <span class="gs-price">{{ p.effectivePrice | currency }}@if (p.discountPrice && p.discountPrice < p.price) { <s>{{ p.price | currency }}</s> }</span>
             </div>
           } @empty {
-            <p class="gs-hint">No products match “{{ trimmed() }}”. Try a shorter or different word.</p>
+            <p class="gs-hint">{{ failed() ? 'Suggestions aren’t available right now. Press Enter to search the shop.' : 'No products match “' + trimmed() + '”. Try a shorter or different word.' }}</p>
           }
         }
         <div class="gs-opt gs-all" role="option" [id]="'gs-opt-' + optionIndex(allOption())" [class.on]="active() === optionIndex(allOption())" [attr.aria-selected]="active() === optionIndex(allOption())"

@@ -68,18 +68,18 @@ public class CategoryService : ICategoryService
         };
     }
 
-    public async Task<PagedResult<CategoryDto>> GetAllAsync(int page, int pageSize, string? search, CancellationToken ct = default)
+    public async Task<PagedResult<CategoryDto>> GetAllAsync(int page, int pageSize, string? search, bool includeInactive, CancellationToken ct = default)
     {
         var t = await LoadAsync(ct);
         // Tree order: each category followed by its subcategories, so flat lists read naturally.
-        var ordered = Flatten(t, null).ToList();
+        var ordered = Flatten(t, null, includeInactive).ToList();
         if (!string.IsNullOrWhiteSpace(search)) ordered = ordered.Where(c => c.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         var items = ordered.Skip((page - 1) * pageSize).Take(pageSize).Select(n => Map(t, n)).ToList();
         return new PagedResult<CategoryDto> { Items = items, Page = page, PageSize = pageSize, TotalCount = ordered.Count };
     }
 
-    private static IEnumerable<Node> Flatten(Tree t, Guid? parent)
-        => t.Children[parent].OrderBy(n => n.Name).SelectMany(n => Flatten(t, n.Id).Prepend(n));
+    private static IEnumerable<Node> Flatten(Tree t, Guid? parent, bool includeInactive)
+        => t.Children[parent].Where(n => includeInactive || n.IsActive).OrderBy(n => n.Name).SelectMany(n => Flatten(t, n.Id, includeInactive).Prepend(n));
 
     public async Task<IReadOnlyList<CategoryTreeNode>> GetTreeAsync(bool includeInactive, CancellationToken ct = default)
     {
