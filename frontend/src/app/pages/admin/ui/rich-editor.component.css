@@ -26,7 +26,7 @@
 .studio .rte-body .ProseMirror .selectedCell { background: var(--s-brand-soft); }
 .studio .rte-body .ProseMirror img.ProseMirror-selectednode { outline: 3px solid var(--s-brand); }
 .studio .rte-foot { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border-top: 1px solid var(--s-border); color: var(--s-muted); font-size: 11.5px; flex-wrap: wrap; }
-.studio[data-theme="dark"] .rte-body .prose-content { color: var(--s-text-2); }
-.studio[data-theme="dark"] .rte-body .prose-content :is(h2, h3, strong, b, th) { color: var(--s-text); }
-.studio[data-theme="dark"] .rte-body .prose-content :is(th, blockquote) { background: var(--s-surface-2); }
-.studio[data-theme="dark"] .rte-body .prose-content tr:nth-child(even) td { background: transparent; }
+.studio[data-theme="dark"] .rte-body.prose-content { color: var(--s-text-2); }
+.studio[data-theme="dark"] .rte-body.prose-content :is(h2, h3, strong, b, th) { color: var(--s-text); }
+.studio[data-theme="dark"] .rte-body.prose-content :is(th, blockquote) { background: var(--s-surface-2); }
+.studio[data-theme="dark"] .rte-body.prose-content tr:nth-child(even) td { background: transparent; }

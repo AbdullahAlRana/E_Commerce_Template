@@ -1,6 +1,6 @@
 import { CanActivateFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
-import { AuthService } from '../services/auth.service';
+import { AuthService, Permission } from '../services/auth.service';
 
 export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
@@ -11,14 +11,6 @@ export const authGuard: CanActivateFn = (_route, state) => {
   return router.createUrlTree(['/login'], { queryParams: { returnUrl } });
 };
 
-export const adminGuard: CanActivateFn = () => {
-  const auth = inject(AuthService);
-  const router = inject(Router);
-  if (auth.isLoggedIn && auth.isAdmin) return true;
-  router.navigate(['/']);
-  return false;
-};
-
 export const staffGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
@@ -27,8 +19,14 @@ export const staffGuard: CanActivateFn = (_route, state) => {
   return router.createUrlTree(['/']);
 };
 
+/** For staff pages: sends somebody without this permission to the first page they may use. */
+export const can = (permission: Permission): CanActivateFn => () => {
+  const auth = inject(AuthService);
+  return auth.can(permission) ? true : inject(Router).createUrlTree([auth.staffHome]);
+};
+
 export const adminOnlyGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  return auth.isLoggedIn && auth.isAdmin ? true : router.createUrlTree(['/admin/products']);
+  return auth.isLoggedIn && auth.isAdmin ? true : router.createUrlTree([auth.staffHome]);
 };

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.OutputCaching;
 using ECommerce.Application.DTOs.Brands;
 using ECommerce.Application.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -12,10 +13,12 @@ public class BrandsController : ControllerBase
     private readonly IBrandService _svc;
     public BrandsController(IBrandService svc) => _svc = svc;
 
+    [OutputCache(PolicyName = "catalog")]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? search = null, CancellationToken ct = default)
         => Ok(await _svc.GetAllAsync(page, pageSize, search, ct));
 
+    [OutputCache(PolicyName = "catalog")]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct = default)
     {
@@ -23,12 +26,12 @@ public class BrandsController : ControllerBase
         return r == null ? NotFound() : Ok(r);
     }
 
-    [Authorize(Roles = "Admin,Employee")]
+    [Authorize(Policy = "perm:products")]
     [HttpPost]
     public async Task<IActionResult> Create(CreateBrandRequest request, CancellationToken ct = default)
         => Ok(await _svc.CreateAsync(request, ct));
 
-    [Authorize(Roles = "Admin,Employee")]
+    [Authorize(Policy = "perm:products")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, UpdateBrandRequest request, CancellationToken ct = default)
     {
@@ -36,7 +39,7 @@ public class BrandsController : ControllerBase
         return r == null ? NotFound() : Ok(r);
     }
 
-    [Authorize(Roles = "Admin,Employee")]
+    [Authorize(Policy = "perm:products")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct = default)
         => (await _svc.DeleteAsync(id, ct)) ? NoContent() : NotFound();

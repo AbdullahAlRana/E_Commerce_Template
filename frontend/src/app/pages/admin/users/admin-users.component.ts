@@ -5,7 +5,8 @@ import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { UserService } from '../../../core/services/user.service';
 import { StoreSettingsService } from '../../../core/services/store-settings.service';
-import { AuthService } from '../../../core/services/auth.service';
+import { StudioService } from '../../../core/services/studio.service';
+import { AuthService, Permission, STANDARD_PERMISSIONS } from '../../../core/services/auth.service';
 import { AccountService, CustomerDetails } from '../../../core/services/account.service';
 import { IconComponent } from '../ui/icon.component';
 import { DrawerComponent } from '../ui/drawer.component';
@@ -13,7 +14,12 @@ import { PaginationComponent } from '../ui/pagination.component';
 import { ConfirmService, ToastService } from '../ui/feedback';
 import { debounce, initials, orderStatus } from '../ui/labels';
 
-interface StudioUser { id: string; email: string; firstName: string; lastName: string; phone?: string; roles: string[]; isActive: boolean; createdAt: string; }
+interface StudioUser { id: string; email: string; firstName: string; lastName: string; phone?: string; roles: string[]; isActive: boolean; createdAt: string; permissions?: string[]; twoFactorEnabled?: boolean; }
+
+const PERMISSIONS: { value: Permission; label: string; hint: string }[] = [
+  { value: 'orders', label: 'Orders', hint: 'Orders, returns and deliveries' }, { value: 'products', label: 'Products', hint: 'Catalog, stock and suppliers' }, { value: 'support', label: 'Customer messages', hint: 'Chat, questions and reviews' },
+  { value: 'pos', label: 'Point of sale', hint: 'Sell in the store' }, { value: 'marketing', label: 'Marketing', hint: 'Coupons and newsletters' }, { value: 'reports', label: 'Reports', hint: 'Dashboard, sales and profit' }
+];
 
 @Component({
   selector: 'app-admin-users',
@@ -150,18 +156,31 @@ export class AdminUsersComponent implements OnInit {
   async setEmployee(u: { id: string; firstName: string; lastName: string; email: string; roles: string[] }, employee: boolean) {
     this.menuFor.set(null);
     const ok = await this.confirm.ask(employee
-      ? { title: `Make ${this.name(u)} an employee?`, message: 'Employees can use the POS, manage products and categories, and process orders. Financial dashboards, coupons, and account management remain admin-only.', confirmLabel: 'Grant employee access' }
+      ? { title: `Make ${this.name(u)} an employee?`, message: 'Employees can use the POS, manage products, process orders and answer customers. You choose what they may do in their details.', confirmLabel: 'Grant employee access' }
       : { title: `Remove employee access for ${this.name(u)}?`, message: 'They will lose access to the POS and staff tools.', confirmLabel: 'Remove access', danger: true });
     if (!ok) return;
     this.busy.set(u.id);
     (employee ? this.svc.assignRole(u.id, 'Employee') : this.svc.removeRole(u.id, 'Employee')).subscribe({
       next: () => {
         const roles = employee ? [...new Set([...u.roles, 'Employee'])] : u.roles.filter(r => r !== 'Employee');
-        this.patch(u.id, { roles }); this.patchDetails(u.id, { roles });
+        this.patch(u.id, { roles }); this.patchDetails(u.id, { roles, permissions: employee ? [...STANDARD_PERMISSIONS] : [] });
         this.busy.set(null); this.toast.success(employee ? `${this.name(u)} is now an employee. They must sign in again to activate staff access.` : `${this.name(u)} no longer has employee access. Their current sessions were signed out.`);
       },
       error: err => { this.busy.set(null); this.toast.error(err); }
     });
+  }
+
+  // ---- what an employee may do
+  readonly permissions = PERMISSIONS;
+  private studio = inject(StudioService);
+  setPermission(p: CustomerDetails['profile'], permission: Permission, on: boolean) {
+    const before = p.permissions ?? [], permissions = on ? [...before, permission] : before.filter(x => x !== permission);
+    this.patchDetails(p.id, { permissions });
+    this.studio.setPermissions(p.id, permissions).subscribe({ next: () => this.toast.success(`Saved. It applies the next time ${this.name(p)} loads the Studio.`), error: e => { this.patchDetails(p.id, { permissions: before }); this.toast.error(e, 'The permissions could not be saved.'); } });
+  }
+  async resetTwoStep(p: CustomerDetails['profile']) {
+    if (!await this.confirm.ask({ title: `Turn off two-step sign-in for ${this.name(p)}?`, message: 'Use this when they lost their phone and their recovery codes. Make sure it is really them asking. They are signed out everywhere and can sign in with only their password.', confirmLabel: 'Turn off', danger: true })) return;
+    this.studio.resetTwoStep(p.id).subscribe({ next: () => { this.patchDetails(p.id, { twoFactorEnabled: false }); this.toast.success('Two-step sign-in is off for this account.'); }, error: e => this.toast.error(e) });
   }
 
   copy(text: string) { navigator.clipboard?.writeText(text).then(() => this.toast.success('Copied to clipboard.')); }

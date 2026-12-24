@@ -10,7 +10,7 @@ namespace ECommerce.Infrastructure.Services;
 /// <summary>Reads the single store settings row, cached in memory and refreshed on every update.</summary>
 public sealed class StoreSettingsService : IStoreSettingsService
 {
-    private const string CacheKey = "store-settings";
+    public const string CacheKey = "store-settings";
     private readonly AppDbContext _db;
     private readonly IMemoryCache _cache;
 
@@ -20,7 +20,7 @@ public sealed class StoreSettingsService : IStoreSettingsService
     {
         if (_cache.TryGetValue(CacheKey, out StoreSettingsDto? cached) && cached != null) return cached;
         var row = await _db.StoreSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == StoreSettings.SingletonId, ct) ?? new StoreSettings();
-        var dto = Map(row);
+        var dto = await MapAsync(row, ct);
         _cache.Set(CacheKey, dto, TimeSpan.FromMinutes(5));
         return dto;
     }
@@ -41,19 +41,21 @@ public sealed class StoreSettingsService : IStoreSettingsService
         row.PosMaxCashierDiscountPercent = decimal.Round(r.PosMaxCashierDiscountPercent, 2);
         row.PosCashierCanRefund = r.PosCashierCanRefund;
         row.LowStockThreshold = r.LowStockThreshold;
+        row.BagReminderHours = r.BagReminderHours; row.BagReminderSms = r.BagReminderSms; row.RequireStaffTwoStep = r.RequireStaffTwoStep;
         row.ReceiptFooter = string.IsNullOrWhiteSpace(r.ReceiptFooter) ? null : r.ReceiptFooter.Trim();
         row.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
-        var dto = Map(row);
+        var dto = await MapAsync(row, ct);
         _cache.Set(CacheKey, dto, TimeSpan.FromMinutes(5));
         return dto;
     }
 
-    private static StoreSettingsDto Map(StoreSettings s) => new()
+    private async Task<StoreSettingsDto> MapAsync(StoreSettings s, CancellationToken ct) => new()
     {
+        DeliveryByArea = await _db.DeliveryZones.AnyAsync(z => z.IsActive && !z.IsDeleted, ct),
         StoreName = s.StoreName, Currency = s.Currency, Language = s.Language, TaxRate = s.TaxRate, TaxLabel = s.TaxLabel,
         ShippingFlatRate = s.ShippingFlatRate, FreeShippingThreshold = s.FreeShippingThreshold, LoyaltySpendPerPoint = s.LoyaltySpendPerPoint,
         LoyaltyPointValue = s.LoyaltyPointValue, PosMaxCashierDiscountPercent = s.PosMaxCashierDiscountPercent, PosCashierCanRefund = s.PosCashierCanRefund,
-        LowStockThreshold = s.LowStockThreshold, ReceiptFooter = s.ReceiptFooter, UpdatedAt = s.UpdatedAt
+        LowStockThreshold = s.LowStockThreshold, BagReminderHours = s.BagReminderHours, BagReminderSms = s.BagReminderSms, RequireStaffTwoStep = s.RequireStaffTwoStep, ReceiptFooter = s.ReceiptFooter, UpdatedAt = s.UpdatedAt
     };
 }

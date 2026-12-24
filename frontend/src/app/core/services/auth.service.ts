@@ -5,6 +5,11 @@ import { Observable, Subject, finalize, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthResponse, UserInfo } from '../models';
 
+export type Permission = 'orders' | 'products' | 'support' | 'pos' | 'marketing' | 'reports';
+/** What a new employee may do; the API has the same list. */
+export const STANDARD_PERMISSIONS: Permission[] = ['orders', 'products', 'support', 'pos'];
+const STAFF_PAGES: [Permission, string][] = [['reports', '/admin'], ['products', '/admin/products'], ['orders', '/admin/orders'], ['support', '/admin/messages'], ['marketing', '/admin/coupons'], ['pos', '/pos']];
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private base = environment.apiUrl;
@@ -30,8 +35,9 @@ export class AuthService {
   register(data: any) {
     return this.http.post<{ email: string; message: string }>(`${this.base}/auth/register`, data);
   }
-  login(data: { email: string; password: string }) {
-    return this.http.post<AuthResponse>(`${this.base}/auth/login`, data).pipe(tap(res => this.store(res)));
+  /** With `twoFactorRequired` in the answer nobody is signed in yet: send the same details again with a code. */
+  login(data: { email: string; password: string; code?: string }) {
+    return this.http.post<AuthResponse>(`${this.base}/auth/login`, data).pipe(tap(res => { if (!res.twoFactorRequired) this.store(res); }));
   }
   externalProviders() {
     return this.http.get<{ google: boolean; facebook: boolean }>(`${this.base}/auth/external/providers`);
@@ -64,10 +70,10 @@ export class AuthService {
     localStorage.setItem('accessToken', res.accessToken); localStorage.setItem('refreshToken', res.refreshToken); localStorage.setItem('user', JSON.stringify(res.user));
   }
   /** Keep the cached user (shown in the header) in step with the latest profile. */
-  syncUser(p: { id: string; email: string; firstName: string; lastName: string; phone?: string | null; phoneNumberConfirmed: boolean; roles: string[] }) {
+  syncUser(p: { id: string; email: string; firstName: string; lastName: string; phone?: string | null; phoneNumberConfirmed: boolean; roles: string[]; permissions?: string[] }) {
     const current = this.user();
     if (!current || current.id !== p.id) return;
-    const updated = { ...current, email: p.email, firstName: p.firstName, lastName: p.lastName, phone: p.phone ?? undefined, phoneNumberConfirmed: p.phoneNumberConfirmed, roles: p.roles };
+    const updated = { ...current, email: p.email, firstName: p.firstName, lastName: p.lastName, phone: p.phone ?? undefined, phoneNumberConfirmed: p.phoneNumberConfirmed, roles: p.roles, permissions: p.permissions ?? current.permissions };
     this.user.set(updated); localStorage.setItem('user', JSON.stringify(updated));
   }
   /** End the session locally without the redirect (e.g. after deleting the account). */
@@ -101,4 +107,8 @@ export class AuthService {
   get isAdmin() { return this.user()?.roles?.includes('Admin') ?? false; }
   get isEmployee() { return this.user()?.roles?.includes('Employee') ?? false; }
   get isStaff() { return this.isAdmin || this.isEmployee; }
+  /** Whether this member of staff may use a part of the Studio. Administrators may use everything. */
+  can(permission: Permission) { return this.isAdmin || (this.isEmployee && (this.user()?.permissions ?? STANDARD_PERMISSIONS).includes(permission)); }
+  /** First page of the Studio this person may open. */
+  get staffHome() { return STAFF_PAGES.find(([p]) => this.can(p))?.[1] ?? '/'; }
 }

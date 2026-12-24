@@ -95,3 +95,4 @@ h1 span { display: block; color: var(--brand); }
   .four { gap: 26px 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .moving h1 span, .moving .scene:not(.blank) { animation: none; } .scene img { transition: none; } }
+@media (max-width: 480px) { .options { margin-inline: -14px; padding-inline: 14px; } }

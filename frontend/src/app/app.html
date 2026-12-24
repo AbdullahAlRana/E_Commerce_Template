@@ -1,4 +1,4 @@
-<div class="app-shell" (document:keydown.escape)="onEscape($event)">
+<div class="app-shell" (document:keydown.escape)="onEscape()">
 @if (isStudio) {
 <router-outlet />
 } @else {
@@ -15,7 +15,6 @@
       }
       <a routerLink="/products" [queryParams]="{ featured: true }">{{ 'nav.featured' | t }}</a>
       @if (auth.user()) { <a routerLink="/account/orders" routerLinkActive="active">{{ 'nav.orders' | t }}</a> }
-      @if (auth.isStaff) { <a routerLink="/pos">{{ 'nav.pos' | t }}</a><a routerLink="/admin/products">{{ 'nav.storeTools' | t }}</a> }
     </nav>
     <div class="header-actions">
       <app-global-search [categories]="categories" />
@@ -31,34 +30,28 @@
                 <span class="pm-avatar lg" [class.admin]="auth.isAdmin">{{ initials }}</span>
                 <span><strong>{{ u.firstName }} {{ u.lastName }}</strong><small>{{ u.email }}</small>@if (auth.isAdmin) { <em class="pm-role">{{ 'account.storeAdmin' | t }}</em> } @else if (auth.isEmployee) { <em class="pm-role">{{ 'account.storeEmployee' | t }}</em> }</span>
               </div>
-              <a role="menuitem" routerLink="/account" (click)="closeProfileMenu()"><span class="pm-ico">◧</span>{{ 'account.overview' | t }}</a>
-              <a role="menuitem" routerLink="/account/orders" (click)="closeProfileMenu()"><span class="pm-ico">▤</span>{{ 'account.orders' | t }}</a>
-              <a role="menuitem" routerLink="/account/wishlist" (click)="closeProfileMenu()"><span class="pm-ico">☆</span>{{ 'account.wishlist' | t }}</a>
-              <a role="menuitem" routerLink="/account/addresses" (click)="closeProfileMenu()"><span class="pm-ico">⌂</span>{{ 'account.addresses' | t }}</a>
+              <a role="menuitem" routerLink="/account" (click)="closeProfileMenu()"><s-icon class="pm-ico" name="dashboard" />{{ 'account.overview' | t }}</a>
+              <a role="menuitem" routerLink="/account/orders" (click)="closeProfileMenu()"><s-icon class="pm-ico" name="receipt" />{{ 'account.orders' | t }}</a>
+              <a role="menuitem" routerLink="/account/wishlist" (click)="closeProfileMenu()"><s-icon class="pm-ico" name="heart" />{{ 'account.wishlist' | t }}</a>
+              <a role="menuitem" routerLink="/account/addresses" (click)="closeProfileMenu()"><s-icon class="pm-ico" name="home" />{{ 'account.addresses' | t }}</a>
               <div class="pm-sep"></div>
-              <a role="menuitem" routerLink="/account/profile" (click)="closeProfileMenu()"><span class="pm-ico">✎</span>{{ 'account.personal' | t }}</a>
-              <a role="menuitem" routerLink="/account/security" (click)="closeProfileMenu()"><span class="pm-ico">⚿</span>{{ 'account.security' | t }}</a>
-              <a role="menuitem" routerLink="/account/privacy" (click)="closeProfileMenu()"><span class="pm-ico">◎</span>{{ 'account.privacy' | t }}</a>
+              <a role="menuitem" routerLink="/account/profile" (click)="closeProfileMenu()"><s-icon class="pm-ico" name="user" />{{ 'account.personal' | t }}</a>
+              <a role="menuitem" routerLink="/account/security" (click)="closeProfileMenu()"><s-icon class="pm-ico" name="shield" />{{ 'account.security' | t }}</a>
               @if (auth.isStaff) {
                 <div class="pm-sep"></div>
-                <a role="menuitem" routerLink="/pos" (click)="closeProfileMenu()" class="pm-admin"><span class="pm-ico">▦</span>{{ 'account.openPos' | t }}</a>
-                <a role="menuitem" routerLink="/admin/products" (click)="closeProfileMenu()" class="pm-admin"><span class="pm-ico">✦</span>{{ 'account.storeTools' | t }}</a>
-                @if (auth.isAdmin) {
-                <a role="menuitem" routerLink="/admin" (click)="closeProfileMenu()"><span class="pm-ico">◫</span>{{ 'account.finance' | t }}</a>
-                <a role="menuitem" routerLink="/admin/orders" [queryParams]="{ status: 0 }" (click)="closeProfileMenu()"><span class="pm-ico">▣</span>{{ 'account.pendingOrders' | t }}</a>
-                <a role="menuitem" routerLink="/account/admin" (click)="closeProfileMenu()"><span class="pm-ico">⚙</span>{{ 'account.adminTools' | t }}</a>
-                <a role="menuitem" routerLink="/admin/settings" (click)="closeProfileMenu()"><span class="pm-ico">⚙</span>{{ 'account.storeSettings' | t }}</a>
-                }
+                @if (auth.can('pos')) { <a role="menuitem" routerLink="/pos" (click)="closeProfileMenu()" class="pm-admin"><s-icon class="pm-ico" name="drawer" />{{ 'account.openPos' | t }}</a> }
+                <a role="menuitem" [routerLink]="auth.staffHome" (click)="closeProfileMenu()" class="pm-admin"><s-icon class="pm-ico" name="store" />{{ 'account.storeTools' | t }}</a>
               }
               <div class="pm-sep"></div>
-              <button role="menuitem" type="button" class="pm-out" (click)="closeProfileMenu(); auth.logout()"><span class="pm-ico">⏻</span>{{ 'account.signOut' | t }}</button>
+              <button role="menuitem" type="button" class="pm-out" (click)="closeProfileMenu(); auth.logout()"><s-icon class="pm-ico" name="logout" />{{ 'account.signOut' | t }}</button>
             </div>
           }
         </div>
+        @if (!auth.isStaff) { @defer (on idle) { <app-notification-bell /> } @placeholder { <span class="bell-space"></span> } }
       } @else {
-        <a class="icon-link account-link" routerLink="/login" aria-label="Sign in"><span class="action-icon">♙</span><span class="action-label">{{ 'account.signIn' | t }}</span></a>
+        <a class="icon-link account-link" routerLink="/login" aria-label="Sign in"><s-icon name="user" [size]="21" /><span class="action-label">{{ 'account.signIn' | t }}</span></a>
       }
-      <button class="icon-link bag-link" type="button" (click)="openCart()" aria-label="Open shopping bag"><span class="action-icon">⌑</span><span class="action-label">{{ 'account.bag' | t }}</span></button>
+      <button class="icon-link bag-link" type="button" (click)="openCart()" aria-haspopup="dialog" [attr.aria-expanded]="cartOpen" [attr.aria-label]="'Open shopping bag, ' + bagCount() + ' items'"><span class="bag-ico"><s-icon name="bag" [size]="22" />@if (bagCount()) { <span class="bag-count">{{ bagCount() > 99 ? '99+' : bagCount() }}</span> }</span><span class="action-label">{{ 'account.bag' | t }}</span></button>
     </div>
   </div>
   <div class="mobile-nav"><a routerLink="/products">{{ 'mobile.shop' | t }}</a>@if (categories.length) { <span class="cat-wrap" [class.dancing]="catHint()"><button type="button" class="cat-trigger" [attr.aria-label]="'nav.categories' | t" (click)="toggleCategories($event, true)" aria-haspopup="dialog"><span class="dance" aria-hidden="true">@for (l of catLetters(); track $index) {<span [style.--i]="$index">{{ l }}</span>}</span></button>@if (catHint()) { @defer { <button type="button" class="cat-peek" (click)="toggleCategories($event, true)"><app-category-hint [categories]="categories" /></button> } }</span> }<a [routerLink]="auth.user() ? '/account/wishlist' : '/login'">{{ 'mobile.saved' | t }}</a><a [routerLink]="auth.user() ? '/account' : '/login'">{{ 'mobile.account' | t }}</a><button type="button" (click)="openCart()">{{ 'account.bag' | t }}</button></div>
@@ -69,38 +62,10 @@
 <main class="page-width page-main"><router-outlet /></main>
 <app-site-footer [categories]="categories" />
 
-<button class="bag-trigger" type="button" (click)="openCart()" [attr.aria-label]="'Open shopping bag'" aria-haspopup="dialog" [attr.aria-expanded]="cartOpen">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg>
-  @if (cart$ | async; as cart) { @if (cart.totalItems > 0) { <span class="bag-count">{{ cart.totalItems > 99 ? '99+' : cart.totalItems }}</span> } }
-</button>
+@defer (on idle) { <app-chat-widget [style.--chat-end]="checkout ? 'calc(100vw - 98px)' : null" /> }
 
-@if (cartOpen) {
-  <button class="bag-backdrop" type="button" aria-label="Close shopping bag" (click)="closeCart()"></button>
-  <aside class="bag-drawer" role="dialog" aria-modal="true" aria-labelledby="bag-drawer-title" (keydown)="trapFocus($event)">
-    <header class="drawer-head"><div class="drawer-title"><h2 id="bag-drawer-title">Your bag</h2>@if (cart$ | async; as cart) { <span>{{cart.totalItems}} {{cart.totalItems === 1 ? 'item' : 'items'}}</span> }</div><button class="drawer-close" type="button" aria-label="Close shopping bag" (click)="closeCart()">×</button></header>
-    @if (freeShippingText()) { <div class="drawer-promo">{{ freeShippingText() }}</div> }
-    @if (cartError) { <div class="error-message drawer-error" role="alert"><span>{{cartError}}</span><button type="button" (click)="refreshCart()">Try again</button></div> }
-    @if (cartLoading) {
-      <div class="drawer-loading" role="status">Refreshing your bag…</div>
-    } @else if (cart$ | async; as cart) {
-      @if (cart.items.length) {
-        <div class="drawer-items">
-          @for (item of cart.items; track item.id) {
-            <article class="drawer-item">
-              <a class="drawer-image" [routerLink]="['/products', item.productSlug]" (click)="closeCart()"><img [src]="item.productImage || 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=240&q=75'" [alt]="item.productName" /></a>
-              <div class="drawer-item-info"><a class="drawer-item-name" [routerLink]="['/products', item.productSlug]" (click)="closeCart()">{{item.productName}}</a><span class="drawer-price">{{item.unitPrice | currency}}</span><div class="drawer-quantity" [attr.aria-label]="'Quantity ' + item.quantity"><button type="button" [disabled]="item.quantity <= 1" (click)="changeQuantity(item, -1)" [attr.aria-label]="'Decrease quantity of ' + item.productName">−</button><span>{{item.quantity}}</span><button type="button" [disabled]="item.quantity >= item.stockQuantity" (click)="changeQuantity(item, 1)" [attr.aria-label]="'Increase quantity of ' + item.productName">+</button></div></div>
-              <button class="drawer-remove" type="button" (click)="removeItem(item.id)" [attr.aria-label]="'Remove ' + item.productName">×</button>
-            </article>
-          }
-        </div>
-        <footer class="drawer-footer"><div class="drawer-subtotal"><span>Subtotal</span><strong>{{cart.subTotal | currency}}</strong></div><p class="drawer-tax-note">Taxes and delivery are confirmed at checkout.</p><a routerLink="/checkout" class="button-primary drawer-checkout" (click)="closeCart()">Continue to checkout <span>→</span></a><a routerLink="/cart" class="button-secondary drawer-view-cart" (click)="closeCart()">View full bag</a><button class="drawer-clear" type="button" (click)="clearCart()">Clear bag</button></footer>
-      } @else {
-        <div class="drawer-empty"><div><div class="drawer-empty-symbol">⌑</div><h3>Your bag is taking a break</h3><p>Find something lovely and it’ll be waiting here.</p><a routerLink="/products" class="button-primary" (click)="closeCart()">Explore the collection</a></div></div>
-      }
-    } @else {
-      <div class="drawer-empty"><div><div class="drawer-empty-symbol">!</div><h3>Your bag is unavailable</h3><p>We couldn’t connect to your bag right now. Try again in a moment.</p><button type="button" class="button-secondary" (click)="refreshCart()">Try again</button></div></div>
-    }
-  </aside>
+@defer (when cartOpen; prefetch on idle) {
+  @if (cartOpen) { <app-bag-drawer [promo]="freeShippingText()" (closed)="cartOpen = false" /> }
 }
 }
 </div>

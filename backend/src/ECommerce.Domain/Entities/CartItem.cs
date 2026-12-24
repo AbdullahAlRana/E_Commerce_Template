@@ -8,6 +8,8 @@ public class CartItem : BaseEntity
     public Cart Cart { get; set; } = null!;
     public Guid ProductId { get; set; }
     public Product Product { get; set; } = null!;
+    public Guid? VariantId { get; set; }
+    public ProductVariant? Variant { get; set; }
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }
 }

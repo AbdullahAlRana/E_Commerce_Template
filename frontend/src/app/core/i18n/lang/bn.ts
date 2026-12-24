@@ -17,7 +17,7 @@ const dict: Record<string, string> = {
   'home.new': 'নতুন এসেছে',
   'home.prev': 'আগের',
   'home.next': 'পরের',
-  'home.add': 'যোগ করুন',
+  'home.add': 'যোগ করুন', 'home.choose': 'বেছে নিন', 'home.from': 'শুরু',
   'home.added': 'যোগ হয়েছে',
   'home.addNamed': '{name} ব্যাগে যোগ করুন',
   'home.failed': 'এখন পণ্য দেখানো যাচ্ছে না।',

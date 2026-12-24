@@ -6,7 +6,7 @@
   <form class="gs-box" (submit)="$event.preventDefault(); submit()">
     @if (mobileOpen()) { <button type="button" class="gs-back" (click)="close(true)" aria-label="Close search">←</button> }
     <svg class="gs-glass" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-    <input #field type="search" name="q" autocomplete="off" spellcheck="false" placeholder="Search products, categories…"
+    <input #field type="search" name="q" autocomplete="off" spellcheck="false" placeholder="Search products, categories…" aria-label="Search products and categories"
            role="combobox" aria-autocomplete="list" aria-controls="gs-list" [attr.aria-expanded]="open()"
            [attr.aria-activedescendant]="active() >= 0 ? 'gs-opt-' + active() : null"
            [value]="query()" (input)="onInput($any($event.target).value)" (focus)="focus()" (keydown)="onKey($event)" />

@@ -1,6 +1,7 @@
 <section class="page-head">
   <div class="page-head-meta"><span class="count-pill">{{ total() }} {{ total() === 1 ? 'product' : 'products' }}</span></div>
   <div class="page-actions">
+    @if (isAdmin) { <button type="button" class="btn btn-ghost" (click)="importing.set(true)"><s-icon name="upload" [size]="16" />Import CSV</button><button type="button" class="btn btn-ghost" (click)="exportCsv()" [disabled]="exporting()"><s-icon name="arrowDown" [size]="16" />{{ exporting() ? 'Exporting…' : 'Export CSV' }}</button> }
     <button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Add product</button>
   </div>
 </section>
@@ -63,7 +64,7 @@
                 <strong>{{ p.effectivePrice | currency }}</strong>
                 @if (p.discountPrice && p.discountPrice < p.price) { <div class="sub strike">{{ p.price | currency }}</div> }
               </td>
-              <td><span class="badge" [class]="'badge badge-' + stockTone(p.stockQuantity).tone">{{ stockTone(p.stockQuantity).label }}</span></td>
+              <td><span class="badge" [class]="'badge badge-' + stockTone(p.stockQuantity).tone">{{ stockTone(p.stockQuantity).label }}</span>@if (p.variants?.length) { <div class="sub">{{ p.variants!.length }} {{ p.variants!.length === 1 ? 'choice' : 'choices' }}</div> }</td>
               <td>
                 <button type="button" class="switch" role="switch" [attr.aria-checked]="p.isActive" [disabled]="busyIds().has(p.id)" (click)="quickToggle(p, 'isActive')" [attr.aria-label]="(p.isActive ? 'Hide ' : 'Publish ') + p.name">
                   <span class="switch-knob"></span>
@@ -137,7 +138,7 @@
           <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple (change)="onFiles($any($event.target))" [disabled]="uploading()" />
           <s-icon [name]="uploading() ? 'refresh' : 'upload'" [size]="20" />
           <span>{{ uploading() ? 'Uploading…' : 'Upload images' }}</span>
-          <small>JPG, PNG, WEBP · up to 5 MB</small>
+          <small>JPG, PNG, WEBP · up to 12 MB</small>
         </label>
       </div>
       <div class="inline-add">
@@ -160,6 +161,11 @@
           @if (errors()['discountPrice']) { <span class="field-error">{{ errors()['discountPrice'] }}</span> }
           @else if (saving$() > 0) { <span class="field-hint success">Customers save {{ saving$() }}%</span> }
         </div>
+        <div class="field" [class.invalid]="errors()['costPrice']">
+          <label for="p-cost">What it costs you <span class="optional">Only staff see this</span></label>
+          <div class="input-affix"><span>{{ currencySymbol() }}</span><input id="p-cost" type="number" min="0" step="0.01" class="input" name="costPrice" [ngModel]="form().costPrice" (ngModelChange)="patch({ costPrice: num($event) })" placeholder="—" /></div>
+          @if (errors()['costPrice']) { <span class="field-error">{{ errors()['costPrice'] }}</span> } @else { <span class="field-hint">{{ margin() === null ? 'Needed for the profit report.' : 'You keep ' + margin() + '% of the price.' }}</span> }
+        </div>
       </div>
     </section>
 
@@ -176,7 +182,11 @@
           <input id="p-barcode" class="input mono" name="barcode" [ngModel]="form().barcode" (ngModelChange)="patch({ barcode: $event })" (keydown.enter)="$event.preventDefault()" placeholder="Scan or type EAN / UPC" maxlength="64" autocomplete="off" />
           <span class="field-hint">Scanned at the point of sale.</span>
         </div>
-        <div class="field" [class.invalid]="submitted() && errors()['stockQuantity']">
+        <div class="field">
+          <label for="p-low">Warn when stock falls to <span class="optional">Optional</span></label>
+          <input id="p-low" type="number" min="0" step="1" class="input" name="lowStockThreshold" [ngModel]="form().lowStockThreshold" (ngModelChange)="patch({ lowStockThreshold: num($event) })" placeholder="The store’s setting" />
+        </div>
+        @if (!form().options) { <div class="field" [class.invalid]="submitted() && errors()['stockQuantity']">
           <label for="p-stock">Quantity in stock</label>
           <div class="stepper">
             <button type="button" class="icon-btn" aria-label="Decrease" (click)="patch({ stockQuantity: Math.max(0, (form().stockQuantity ?? 0) - 1) })"><s-icon name="arrowDown" [size]="14" /></button>
@@ -185,8 +195,16 @@
           </div>
           @if (submitted() && errors()['stockQuantity']) { <span class="field-error">{{ errors()['stockQuantity'] }}</span> }
           @else if ((form().stockQuantity ?? 0) <= 5) { <span class="field-hint warning">{{ (form().stockQuantity ?? 0) === 0 ? 'Shows as out of stock' : 'Counts as low stock' }}</span> }
-        </div>
+        </div> }
       </div>
+    </section>
+
+    <section class="form-section">
+      <label class="toggle-row">
+        <span><strong>Comes in sizes, colours or other choices</strong><small>Each choice has its own stock, and can have its own price and photo.</small></span>
+        <button type="button" class="switch" role="switch" [attr.aria-checked]="!!form().options" (click)="toggleOptions()"><span class="switch-knob"></span></button>
+      </label>
+      @if (form().options) { <studio-variant-editor [options]="form().options" (optionsChange)="patch({ options: $event })" [photos]="form().images" [showProblem]="submitted()" /> }
     </section>
 
     <section class="form-section">
@@ -232,3 +250,5 @@
     </button>
   </div>
 </studio-drawer>
+
+<studio-product-import [open]="importing()" (closed)="importing.set(false)" (imported)="load()" />

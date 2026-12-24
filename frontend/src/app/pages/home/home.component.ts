@@ -1,3 +1,4 @@
+import { LiveService } from '../../core/services/live.service';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -25,6 +26,7 @@ interface Scene { key: string; image?: string; title: string; product?: Product;
 })
 export class HomeComponent {
   private ps = inject(ProductService);
+  private live = inject(LiveService);
   readonly settings = inject(StoreSettingsService).settings;
   readonly recent = inject(RecentlyViewedService).items;
   readonly returnDays = SITE.returnDays;
@@ -45,7 +47,7 @@ export class HomeComponent {
       const seen = new Set(taken);
       return list.filter(p => { const u = p.primaryImageUrl; if (!u || bad.has(u) || seen.has(u)) return false; seen.add(u); return true; });
     };
-    const scene = (p: Product): Scene => ({ key: p.id, image: p.primaryImageUrl, title: p.name, product: p });
+    const scene = (p: Product): Scene => ({ key: p.id, image: p.primaryImageUrl, title: p.name, product: this.live.current(p) });
     if (!c) return usable(this.home()?.picks ?? []).slice(0, 3).map(scene);
     const products = usable(this.byCategory()[c.id] ?? []);
     const cover = c.imageUrl && !bad.has(c.imageUrl) ? c.imageUrl : products[0]?.primaryImageUrl;

@@ -29,7 +29,7 @@
       <section class="gallery" aria-label="Product photos">
         <div class="stage" (touchstart)="touchStart($event)" (touchend)="touchEnd($event)">
           @if (images()[active()]; as src) {
-            <button type="button" class="open" (click)="openLightbox()" [attr.aria-label]="'Enlarge photo ' + (active() + 1) + ' of ' + images().length"><img [src]="src" [alt]="p.name" fetchpriority="high" (error)="imageFailed(src)" /></button>
+            <button type="button" class="open" (click)="openLightbox()" [attr.aria-label]="'Enlarge photo ' + (active() + 1) + ' of ' + images().length"><img [photo]="src" sizes="(max-width: 860px) 100vw, 640px" [alt]="p.name" fetchpriority="high" (error)="imageFailed(src)" /></button>
           } @else { <b class="no-photo" aria-hidden="true">{{ p.name[0] }}</b> }
           @if (images().length > 1) {
             <button type="button" class="round prev" (click)="select(active() - 1)" aria-label="Previous photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -39,7 +39,7 @@
         @if (images().length > 1) {
           <div class="thumbs">
             @for (img of images(); track img; let i = $index) {
-              <button type="button" [attr.aria-current]="i === active() ? 'true' : null" (click)="select(i)" [attr.aria-label]="'Show photo ' + (i + 1)"><img [src]="img" alt="" loading="lazy" (error)="imageFailed(img)" /></button>
+              <button type="button" [attr.aria-current]="i === active() ? 'true' : null" (click)="select(i)" [attr.aria-label]="'Show photo ' + (i + 1)"><img [src]="thumb(img, 400)" alt="" loading="lazy" (error)="imageFailed(img)" /></button>
             }
           </div>
         }
@@ -55,9 +55,18 @@
           <button type="button" class="rating" (click)="scrollToReviews()"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.2L12 17.1l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z"/></svg>{{ ratingSummary().avg.toFixed(1) }} <u>{{ total }} {{ total === 1 ? 'review' : 'reviews' }}</u></button>
         }
 
-        <p class="price">{{ p.effectivePrice | currency }}
-          @if (savings(); as s) { <s>{{ p.price | currency }}</s><span class="off">Save {{ s.pct }}%</span> }</p>
+        <p class="price" aria-live="polite">@if (p.priceVaries && !variant()) { <small>From</small> }{{ unitPrice() | currency }}
+          @if (savings(); as s) { <s>{{ oldPrice() | currency }}</s><span class="off">Save {{ s.pct }}%</span> }</p>
         <p class="small">Taxes calculated at checkout.</p>
+
+        @if (options().length) {
+          <div id="options" class="options" [class.missing]="missing()">
+            @for (g of options(); track g.name) {
+              <fieldset><legend>{{ g.name }}@if (g.chosen) { <span>{{ g.chosen }}</span> }</legend>
+                <div>@for (o of g.values; track o.value) { <button type="button" [class.on]="g.chosen === o.value" [class.none]="!o.left" [attr.aria-pressed]="g.chosen === o.value" [attr.aria-label]="o.value + (o.left ? '' : ', sold out')" (click)="choose(g, o.value)">{{ o.value }}</button> }</div></fieldset>
+            }
+          </div>
+        }
 
         <ul class="facts">
           <li [class]="stock().tone"><i aria-hidden="true"></i><span><strong>{{ stock().label }}.</strong> {{ stock().note }}</span></li>
@@ -65,35 +74,36 @@
         </ul>
 
         <div class="buy" #buyBox>
-          @if (p.stockQuantity > 0) {
+          @if (left() > 0) {
             <div class="qty">
               <button type="button" (click)="setQty(qty() - 1)" [disabled]="qty() <= 1" aria-label="Decrease quantity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
-              <input type="number" min="1" [max]="p.stockQuantity" [ngModel]="qty()" (ngModelChange)="setQty(+$event)" aria-label="Quantity" />
-              <button type="button" (click)="setQty(qty() + 1)" [disabled]="qty() >= p.stockQuantity" aria-label="Increase quantity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+              <input type="number" min="1" [max]="left()" [ngModel]="qty()" (ngModelChange)="setQty(+$event)" aria-label="Quantity" />
+              <button type="button" (click)="setQty(qty() + 1)" [disabled]="qty() >= left()" aria-label="Increase quantity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
             </div>
           }
-          <button type="button" class="btn add" (click)="addToCart()" [disabled]="p.stockQuantity <= 0 || adding()">
-            {{ p.stockQuantity <= 0 ? 'Out of stock' : adding() ? 'Adding…' : added() ? 'Added to bag' : 'Add to bag' }}@if (qty() > 1 && !adding() && !added()) { <span>{{ p.effectivePrice * qty() | currency }}</span> }
+          <button type="button" class="btn add" (click)="addToCart()" [disabled]="left() <= 0 || adding()">
+            {{ noSuch() ? 'Not available' : left() <= 0 ? 'Out of stock' : adding() ? 'Adding…' : added() ? 'Added to bag' : 'Add to bag' }}@if (qty() > 1 && !adding() && !added()) { <span>{{ unitPrice() * qty() | currency }}</span> }
           </button>
           <button type="button" class="heart" [class.on]="saved()" (click)="toggleWishlist()" [attr.aria-pressed]="saved()" aria-label="Save to wishlist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></svg></button>
-          @if (p.stockQuantity > 0) { <button type="button" class="btn now" (click)="addToCart(true)" [disabled]="adding()">Buy now</button> }
+          @if (left() > 0) { <button type="button" class="btn now" (click)="addToCart(true)" [disabled]="adding()">Buy now</button> }
         </div>
+        @if (left() <= 0 && p.isActive && !noSuch()) { <app-stock-alert [productId]="p.id" [variantId]="variant()?.id" /> }
         @if (message(); as m) { <p class="message" [class.error]="m.error" role="status">{{ m.text }} @if (!m.error && added()) { <a routerLink="/cart">View bag</a> }</p> }
 
-        @if (p.stockQuantity > 0 && freeShipping(); as f) {
+        @if (left() > 0 && freeShipping(); as f) {
           <div class="ship">
-            @if (f.done) { <span><strong>Free delivery</strong> on this order</span> } @else { <span><strong>{{ f.remaining | currency }}</strong> away from free delivery</span> }
+            @if (f.done) { <span><strong>Free delivery</strong> {{ f.already ? 'on this order' : 'when you add this' }}</span> } @else { <span><strong>{{ f.remaining | currency }}</strong> away from free delivery</span> }
             <div><i [style.width.%]="f.pct"></i></div>
           </div>
         }
-        <p class="small foot"><span>{{ returnDays }}-day returns</span><span>Secure checkout</span><button type="button" (click)="share()">Share</button></p>
+        <p class="small foot"><span>{{ returnDays }}-day returns</span><span>Secure checkout</span><button type="button" (click)="share()">Share</button>@if (!auth.isStaff) { <button type="button" (click)="askInChat()">Ask in chat</button> }</p>
       </section>
     </div>
   }
 </div>
 
 @if (product(); as p) {
-  @if (auth.isAdmin) { <app-product-insights class="insights" [productId]="p.id" [viewers]="viewers()" /> }
+  @if (auth.can('reports')) { <app-product-insights class="insights" [productId]="p.id" [viewers]="viewers()" /> }
 
   <section class="about" aria-labelledby="about-title">
     <div>
@@ -108,7 +118,7 @@
         <dl>
           @if (p.brandName) { <div><dt>Brand</dt><dd>{{ p.brandName }}</dd></div> }
           @if (p.categoryPath?.length) { <div><dt>Category</dt><dd>@for (c of p.categoryPath; track c.id; let last = $last) { <a [routerLink]="c.id | categoryLink:c.name">{{ c.name }}</a>@if (!last) { <span aria-hidden="true"> / </span> } }</dd></div> }
-          <div><dt>SKU</dt><dd>{{ p.sku }}</dd></div>
+          <div><dt>SKU</dt><dd>{{ variant()?.sku || p.sku }}</dd></div>
         </dl>
       </details>
       <details>
@@ -156,13 +166,17 @@
       }
       @for (r of sortedReviews(); track r.id) {
         <article>
-          <p class="who"><strong>{{ r.userName }}</strong><span>{{ r.createdAt | date:'mediumDate' }}</span>
+          <p class="who"><strong>{{ r.userName }}</strong>@if (r.verifiedPurchase) { <span class="verified">Verified purchase</span> }<span>{{ r.createdAt | date:'mediumDate' }}</span>
             <span class="given" role="img" [attr.aria-label]="r.rating + ' out of 5 stars'">@for (on of stars(r.rating); track $index) { <svg class="star" [class.dim]="!on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.2L12 17.1l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z"/></svg> }</span></p>
           @if (r.comment) { <p class="said">{{ r.comment }}</p> }
         </article>
       }
     </div>
   </section>
+
+  <app-product-questions [productId]="p.id" [slug]="p.slug" />
+
+  <app-bag-suggestions [productIds]="productIds()" [onlyReal]="true" />
 
   @if (related().length) {
     <section class="more" aria-labelledby="more-title">
@@ -176,17 +190,17 @@
       <header><h2 id="recent-title">Recently viewed</h2><button type="button" (click)="clearRecent()">Clear</button></header>
       <ul>
         @for (r of recent().slice(0, 6); track r.id) {
-          <li><a [routerLink]="['/products', r.slug]"><span class="mini">@if (r.image) { <img [src]="r.image" alt="" loading="lazy" (error)="$any($event.target).remove()" /> }</span><span class="mini-text"><strong>{{ r.name }}</strong>{{ r.price | currency }}</span></a></li>
+          <li><a [routerLink]="['/products', r.slug]"><span class="mini">@if (r.image) { <img [src]="thumb(r.image, 400)" alt="" loading="lazy" (error)="$any($event.target).remove()" /> }</span><span class="mini-text"><strong>{{ r.name }}</strong>{{ r.price | currency }}</span></a></li>
         }
       </ul>
     </section>
   }
 
   <!-- Phones: keep buying one tap away -->
-  @if (showSticky() && p.stockQuantity > 0) {
+  @if (showSticky() && left() > 0) {
     <div class="sticky">
-      <div><strong>{{ p.name }}</strong><span>{{ p.effectivePrice * qty() | currency }}</span></div>
-      <button type="button" class="btn" (click)="addToCart()" [disabled]="adding()">{{ added() ? 'Added' : 'Add to bag' }}</button>
+      <div><strong>{{ p.name }}</strong><span>@if (variant(); as v) { {{ v.name }} · }{{ unitPrice() * qty() | currency }}</span></div>
+      <button type="button" class="btn" (click)="addToCart()" [disabled]="adding()">{{ added() ? 'Added' : options().length && !variant() ? 'Choose options' : 'Add to bag' }}</button>
     </div>
   }
 

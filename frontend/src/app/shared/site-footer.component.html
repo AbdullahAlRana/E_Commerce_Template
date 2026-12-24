@@ -4,7 +4,7 @@
   <!-- Promises strip -->
   <div class="perks">
     <div class="page-width perks-inner">
-      <div><span aria-hidden="true">↗</span><p>@if (settings().freeShippingThreshold != null) { <strong>Free delivery over {{ settings().freeShippingThreshold | currency }}</strong> } @else { <strong>{{ settings().shippingFlatRate | currency }} flat delivery</strong> }<small>Tracked, ships in 1–2 days</small></p></div>
+      <div><span aria-hidden="true">↗</span><p>@if (settings().freeShippingThreshold != null && !settings().deliveryByArea) { <strong>Free delivery over {{ settings().freeShippingThreshold | currency }}</strong> } @else { <strong>{{ settings().shippingFlatRate | currency }} flat delivery</strong> }<small>Tracked, ships in 1–2 days</small></p></div>
       <div><span aria-hidden="true">↺</span><p><strong>{{ site.returnDays }}-day returns</strong><small>Easy, no-fuss refunds</small></p></div>
       <div><span aria-hidden="true">✓</span><p><strong>Secure checkout</strong><small>Your details stay protected</small></p></div>
       <div><span aria-hidden="true">☺</span><p><strong>Real people to help</strong><small>{{ site.supportHours }}</small></p></div>
@@ -16,13 +16,13 @@
     <section class="brand">
       <a routerLink="/" class="wordmark" [attr.aria-label]="site.name + ' home'"><span class="wordmark-mark">e</span><span>everyday<span class="wordmark-accent">.</span></span></a>
       <p class="tagline">{{ site.tagline }}</p>
-      <form class="news" (ngSubmit)="subscribe()" novalidate>
+      <form class="news" (submit)="$event.preventDefault(); subscribe()" novalidate>
         <label for="footer-email" class="news-title">Get new arrivals and offers first</label>
         <div class="news-row">
-          <input id="footer-email" name="email" type="email" autocomplete="email" placeholder="Your email address" [(ngModel)]="email" [disabled]="status() === 'sending'" />
+          <input id="footer-email" name="email" type="email" autocomplete="email" placeholder="Your email address" [value]="email" (input)="email = $any($event.target).value" [disabled]="status() === 'sending'" />
           <button type="submit" class="news-btn" [disabled]="status() === 'sending'">{{ status() === 'sending' ? 'Joining…' : 'Subscribe' }}</button>
         </div>
-        <label class="consent"><input type="checkbox" name="consent" [(ngModel)]="consent" /> <span>I’d like to receive emails. Unsubscribe any time. See our <a routerLink="/legal/privacy">Privacy policy</a>.</span></label>
+        <label class="consent"><input type="checkbox" name="consent" [checked]="consent" (change)="consent = $any($event.target).checked" /> <span>I’d like to receive emails. Unsubscribe any time. See our <a routerLink="/legal/privacy">Privacy policy</a>.</span></label>
         @if (message()) { <p class="news-msg" [class.ok]="status() === 'done'" role="status" aria-live="polite">{{ message() }}</p> }
       </form>
       @if (socials.length) {
@@ -47,7 +47,7 @@
       <div class="col" [class.open]="openCol() === 'help'">
         <button type="button" class="col-head" (click)="toggle('help')" [attr.aria-expanded]="openCol() === 'help'">Help<span aria-hidden="true">+</span></button>
         <ul>
-          <li><a routerLink="/account/orders">Track an order</a></li>
+          <li><a routerLink="/track-order">Track an order</a></li>
           <li><a routerLink="/help/shipping">Delivery</a></li>
           <li><a routerLink="/help/returns">Returns &amp; refunds</a></li>
           <li><a routerLink="/help/faq">FAQs</a></li>
@@ -90,9 +90,9 @@
         @for (p of site.payments; track p) { <li>{{ p }}</li> }
       </ul>
       <label class="lang-pick"><span aria-hidden="true">🌐</span><span class="visually-hidden">{{ 'lang.label' | t }}</span>
-        <select [attr.aria-label]="'lang.label' | t" [ngModel]="i18n.deviceOverride ?? ''" (ngModelChange)="i18n.useOnThisDevice($event || null)">
-          <option value="">{{ 'lang.storeDefault' | t:{ name: storeLanguage } }}</option>
-          @for (l of i18n.languages; track l.code) { <option [value]="l.code">{{ l.native }}</option> }
+        <select [attr.aria-label]="'lang.label' | t" (change)="i18n.useOnThisDevice($any($event.target).value || null)">
+          <option value="" [selected]="!i18n.deviceOverride">{{ 'lang.storeDefault' | t:{ name: storeLanguage } }}</option>
+          @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="i18n.deviceOverride === l.code">{{ l.native }}</option> }
         </select>
       </label>
       <button type="button" class="top" (click)="toTop()" aria-label="Back to top">↑</button>

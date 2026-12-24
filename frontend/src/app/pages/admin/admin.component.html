@@ -3,7 +3,7 @@
 
   <aside class="side" aria-label="Studio navigation">
     <div class="side-brand">
-      <a routerLink="/admin" class="side-logo" aria-label="Studio home">
+      <a [routerLink]="auth.staffHome" class="side-logo" aria-label="Studio home">
         <span class="side-logo-mark">e</span>
         <span class="side-logo-text">everyday <em>studio</em></span>
       </a>
@@ -15,7 +15,7 @@
     </button>
 
     <nav class="side-nav">
-      @for (group of visibleGroups; track group.title) {
+      @for (group of visibleGroups(); track group.title) {
         <div class="side-group">
           <span class="side-group-title">{{ i18n.label(group.title) }}</span>
           @for (item of group.items; track item.link) {
@@ -67,7 +67,6 @@
               <a role="menuitem" class="menu-item" routerLink="/account"><s-icon name="dashboard" [size]="16" />Your account</a>
               <a role="menuitem" class="menu-item" routerLink="/account/profile"><s-icon name="users" [size]="16" />Personal details</a>
               <a role="menuitem" class="menu-item" routerLink="/account/security"><s-icon name="shield" [size]="16" />Sign-in &amp; security</a>
-              <a role="menuitem" class="menu-item" routerLink="/account/admin"><s-icon name="sparkle" [size]="16" />Admin tools</a>
               <a role="menuitem" class="menu-item" routerLink="/"><s-icon name="store" [size]="16" />Back to store</a>
               <button role="menuitem" type="button" class="menu-item danger" (click)="auth.logout()"><s-icon name="logout" [size]="16" />Sign out</button>
             </div>
@@ -77,6 +76,7 @@
     </header>
 
     <main id="studio-main" class="content" tabindex="-1">
+      @if (auth.user()?.mustSetUpTwoStep) { <div class="notice notice-danger" role="alert"><s-icon name="shield" [size]="18" /><span>This store asks its staff to use two-step sign-in. <a routerLink="/account/security" class="link">Set it up now</a>.</span></div> }
       <router-outlet />
     </main>
   </div>

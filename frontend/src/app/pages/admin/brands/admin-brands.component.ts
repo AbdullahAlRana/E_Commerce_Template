@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { LiveService } from '../../../core/services/live.service';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { BrandService } from '../../../core/services/brand.service';
 import { UploadService } from '../../../core/services/upload.service';
@@ -41,6 +42,7 @@ export class AdminBrandsComponent implements OnInit {
   uploading = signal(false);
   nameError = computed(() => !this.form().name.trim() ? 'Give the brand a name.' : this.items().some(b => b.name.trim().toLowerCase() === this.form().name.trim().toLowerCase() && b.id !== this.editing()?.id) ? 'Another brand already uses this name.' : '');
 
+  constructor() { inject(LiveService).on(['catalog'], inject(DestroyRef), () => this.load()); }
   ngOnInit() { this.load(); }
   load() {
     this.loading.set(true);

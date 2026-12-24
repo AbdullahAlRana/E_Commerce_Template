@@ -1,0 +1,44 @@
+<div class="card card-flush inbox" [class.reading]="open()">
+  <section class="people" aria-label="Conversations">
+    <div class="tabs" role="tablist" aria-label="Conversations">
+      @for (t of tabs; track t.value) { <button type="button" role="tab" class="tab" [class.active]="tab() === t.value && !search()" [attr.aria-selected]="tab() === t.value && !search()" (click)="setTab(t.value)">{{ t.label }}</button> }
+    </div>
+    <label class="search-field"><s-icon name="search" [size]="16" /><input type="search" placeholder="Search by name, email or text" aria-label="Search conversations" [ngModel]="search()" (ngModelChange)="onSearch($event)" /></label>
+    <ul>
+      @for (c of list(); track c.id) {
+        <li><button type="button" class="person" [class.active]="c.id === open()?.id" [class.unread]="c.unreadByStaff" (click)="go(c.id)">
+          <span class="avatar">{{ initials(c.customerName) }}@if (c.isOnline) { <i class="online" title="Online now"></i> }</span>
+          <span class="who"><strong>{{ c.customerName }}</strong><span>{{ c.lastMessageFromStaff ? 'You: ' : '' }}{{ c.lastMessagePreview }}</span></span>
+          <span class="end"><time>{{ c.lastMessageAt | ago }}</time>@if (c.unreadByStaff) { <b>{{ c.unreadByStaff }}</b> }</span>
+        </button></li>
+      } @empty {
+        @if (loading()) { @for (i of [1, 2, 3]; track i) { <li><div class="skeleton sk-row"></div></li> } }
+        @else { <li class="empty"><div class="empty-icon"><s-icon name="chat" [size]="22" /></div><h3>{{ search() ? 'Nothing matches' : tab() === 'waiting' ? 'All caught up' : 'No conversations' }}</h3><p>{{ search() ? 'Try another name or word.' : 'New messages from shoppers appear here by themselves.' }}</p></li> }
+      }
+    </ul>
+    @if (list().length < total()) { <button type="button" class="btn btn-ghost more" (click)="more()">Show more</button> }
+  </section>
+
+  @if (open(); as c) {
+    <section class="talk" [attr.aria-label]="'Conversation with ' + c.customerName">
+      <header>
+        <button type="button" class="icon-btn back" aria-label="Back to conversations" (click)="go(null)"><s-icon name="chevronLeft" [size]="20" /></button>
+        <span class="who"><strong>{{ c.customerName }}</strong><span>{{ c.isOnline ? 'Online now' : 'Offline' }} · {{ c.customerEmail || 'No email' }}{{ c.isGuest ? ' · Guest' : '' }}</span></span>
+        @if (c.assignedToName && !mine()) { <span class="badge badge-neutral">{{ c.assignedToName }}</span> }
+        <button type="button" class="btn btn-sm btn-ghost" (click)="assign(!mine())">{{ mine() ? 'Release' : 'Assign to me' }}</button>
+        <button type="button" class="btn btn-sm btn-ghost" (click)="close(!c.isClosed)">{{ c.isClosed ? 'Reopen' : 'Close' }}</button>
+      </header>
+      @if (c.recentOrders.length) {
+        <div class="orders"><span>Orders</span>@for (o of c.recentOrders; track o.id) { <a routerLink="/admin/orders" [queryParams]="{ open: o.id }">{{ o.orderNumber }} · {{ status(o.status).label }} · {{ o.total | currency }}</a> }</div>
+      }
+      <app-chat-thread [messages]="messages()" [staff]="true" [seen]="seen()" [typing]="typing()" [hasMore]="c.hasMore" (older)="older()" (retry)="retry($event)" />
+      <form (ngSubmit)="send()">
+        @if (!text()) { <div class="quick">@for (q of quick; track q) { <button type="button" (click)="insert(q)">{{ q }}</button> }</div> }
+        <div class="line">
+          <textarea #box class="input" name="text" rows="2" maxlength="2000" [placeholder]="c.isOnline ? 'Write a reply' : c.customerEmail ? 'Write a reply. They’re away, so we’ll also email them' : 'Write a reply. They’ll see it when they come back'" aria-label="Reply" [ngModel]="text()" (ngModelChange)="write($event)" (keydown.enter)="enter($event)"></textarea>
+          <button type="submit" class="btn btn-primary" [disabled]="!text().trim()"><s-icon name="send" [size]="16" />Send</button>
+        </div>
+      </form>
+    </section>
+  } @else { <div class="talk none empty"><div class="empty-icon"><s-icon name="chat" [size]="22" /></div><h3>Choose a conversation</h3><p>While the Studio is open, shoppers see that you’re online.</p></div> }
+</div>

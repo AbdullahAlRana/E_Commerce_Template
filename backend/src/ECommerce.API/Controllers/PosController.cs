@@ -20,7 +20,7 @@ public sealed class PosExceptionFilterAttribute : ExceptionFilterAttribute
 
 [ApiController]
 [Route("api/pos")]
-[Authorize(Roles = "Admin,Employee")]
+[Authorize(Policy = "perm:pos")]
 [PosExceptionFilter]
 public sealed class PosController : ControllerBase
 {

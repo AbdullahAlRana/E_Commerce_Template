@@ -1,9 +1,12 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { LiveService } from '../../../core/services/live.service';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DeliveryPartnerService } from '../../../core/services/delivery-partner.service';
 import { DeliveryPartner } from '../../../core/models';
 import { IconComponent } from '../ui/icon.component';
 import { DrawerComponent } from '../ui/drawer.component';
+import { DeliveryZonesComponent } from './delivery-zones.component';
+import { AuthService } from '../../../core/services/auth.service';
 import { ConfirmService, ToastService } from '../ui/feedback';
 
 interface PartnerForm { name: string; phone: string; email: string; trackingUrlTemplate: string; notes: string; isActive: boolean; }
@@ -12,11 +15,12 @@ const empty = (): PartnerForm => ({ name: '', phone: '', email: '', trackingUrlT
 @Component({
   selector: 'app-admin-deliveries',
   standalone: true,
-  imports: [FormsModule, IconComponent, DrawerComponent],
+  imports: [DeliveryZonesComponent, FormsModule, IconComponent, DrawerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-deliveries.component.html'
 })
 export class AdminDeliveriesComponent implements OnInit {
+  readonly isAdmin = inject(AuthService).isAdmin;
   private svc = inject(DeliveryPartnerService);
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
@@ -38,6 +42,7 @@ export class AdminDeliveriesComponent implements OnInit {
   saving = signal(false);
   nameError = computed(() => !this.form().name.trim() ? 'Give the partner a name.' : '');
 
+  constructor() { inject(LiveService).on(['deliveries'], inject(DestroyRef), () => this.load()); }
   ngOnInit() { this.load(); }
   load() {
     this.loading.set(true);

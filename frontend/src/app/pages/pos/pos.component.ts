@@ -1,9 +1,11 @@
+import { LiveService, ProductNews } from '../../core/services/live.service';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { Unit, less, unitsOf } from './pos-units';
 import { Product, PagedResult } from '../../core/models';
 import { environment } from '../../../environments/environment';
 import { PosLocalStore, PosMembershipRecord, PosPaymentLine, PosSaleRecord } from './pos-local-store';
@@ -21,7 +23,8 @@ import { TranslatePipe } from '../../core/i18n/t.pipe';
 import { IconComponent } from '../admin/ui/icon.component';
 
 type DiscountMode = 'amount' | 'percent';
-interface CartLine { productId: string; quantity: number; discountMode?: DiscountMode; discountValue?: number; }
+/** `id` is the option's id for a product with options, otherwise the product's. */
+interface CartLine { id: string; quantity: number; discountMode?: DiscountMode; discountValue?: number; }
 interface Ticket { cart: CartLine[]; customerName: string; customerPhone: string; customerEmail: string; discountMode: DiscountMode; discountValue: number; note?: string; }
 interface HeldTicket extends Ticket { id: string; label: string; heldAt: string; }
 interface Toast { id: number; kind: 'ok' | 'warn' | 'error'; text: string; undo?: () => void; }
@@ -83,7 +86,7 @@ export class PosComponent implements OnInit, OnDestroy {
 
   // State
   sales = signal<PosSaleRecord[]>([]);
-  held = signal<HeldTicket[]>(readJson<HeldTicket[]>(localStorage, HELD_KEY) ?? []);
+  held = signal<HeldTicket[]>((readJson<HeldTicket[]>(localStorage, HELD_KEY) ?? []).map(t => ({ ...t, cart: t.cart.map(keyed) })));
   panel = signal<Panel>('none');
   question = signal<Question | null>(null);
   lastSale = signal<PosSaleRecord | null>(null);
@@ -128,7 +131,7 @@ export class PosComponent implements OnInit, OnDestroy {
     const q = this.search().trim().toLowerCase();
     const cat = this.category();
     const list = this.products().filter(p => (cat === 'all' || this.categoryOf(p) === cat) && (!this.inStockOnly() || p.stockQuantity > 0)
-      && (!q || [p.name, p.sku, p.barcode, p.brandName, p.categoryName].some(v => v?.toLowerCase().includes(q))));
+      && (!q || [p.name, p.sku, p.barcode, p.brandName, p.categoryName, ...(p.variants ?? []).flatMap(v => [v.name, v.sku, v.barcode])].some(v => v?.toLowerCase().includes(q))));
     switch (this.sort()) {
       case 'price-asc': return list.sort((a, b) => a.effectivePrice - b.effectivePrice);
       case 'price-desc': return list.sort((a, b) => b.effectivePrice - a.effectivePrice);
@@ -139,12 +142,16 @@ export class PosComponent implements OnInit, OnDestroy {
   pageCount = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
   currentPage = computed(() => Math.min(this.page(), this.pageCount()));
   visibleProducts = computed(() => { const s = (this.currentPage() - 1) * this.pageSize; return this.filtered().slice(s, s + this.pageSize); });
-  private byId = computed(() => new Map(this.products().map(p => [p.id, p])));
-  cartQty = computed(() => new Map(this.cart().map(l => [l.productId, l.quantity])));
+  private byId = computed(() => new Map(this.products().flatMap(unitsOf).map(u => [u.id, u])));
+  private unitQty = computed(() => new Map(this.cart().map(l => [l.id, l.quantity])));
+  /** Per product, for the badges on the cards. */
+  cartQty = computed(() => { const n = new Map<string, number>(); for (const l of this.lines()) n.set(l.product.productId, (n.get(l.product.productId) ?? 0) + l.quantity); return n; });
+  /** The product whose option is being chosen, and how many were asked for. */
+  choosing = signal<{ product: Product; units: Unit[]; quantity: number } | null>(null);
 
   // ---------- Derived ticket ----------
   lines = computed(() => this.cart().flatMap(line => {
-    const product = this.byId().get(line.productId);
+    const product = this.byId().get(line.id);
     if (!product) return [];
     const gross = round(product.effectivePrice * line.quantity);
     const discount = this.discountOf(gross, line.discountMode, line.discountValue);
@@ -178,6 +185,40 @@ export class PosComponent implements OnInit, OnDestroy {
     return { count: (r?.salesCount ?? 0) + waiting.length, net: (r?.netSales ?? 0) + waiting.reduce((n, s) => n + s.total, 0) };
   });
 
+  // ---------- Live stock and prices ----------
+  private live = inject(LiveService);
+  private news = new Map<string, ProductNews>();
+  private newsTimer?: ReturnType<typeof setTimeout>;
+  private liveSub = this.live.products$.subscribe(list => {
+    for (const n of list) this.news.set(n.id, n);
+    clearTimeout(this.newsTimer); this.newsTimer = setTimeout(() => this.applyNews(), 400);
+  });
+  private resyncSub = this.live.resync$.subscribe(() => void this.refreshCatalog());
+  /** Stock changes at once; a price waits until the open ticket is finished. */
+  private applyNews() {
+    if (!this.news.size) return;
+    const waiting = this.waitingToSync(), free = !this.cart().length;
+    let unknown = false;
+    const known = new Map(this.products().map(p => [p.id, p]));
+    for (const n of this.news.values()) if (!n.gone && (!known.has(n.id) || (n.variants ?? []).some(v => !known.get(n.id)!.variants?.some(x => x.id === v.id)))) unknown = true;
+    this.products.update(list => list.map(p => {
+      const n = this.news.get(p.id); if (!n) return p;
+      const now = new Map((n.variants ?? []).map(v => [v.id, v]));
+      const variants = p.variants?.map(v => ({ ...v, stockQuantity: n.gone ? 0 : now.get(v.id)?.stockQuantity ?? 0, priceExtra: free ? now.get(v.id)?.priceExtra ?? v.priceExtra : v.priceExtra }));
+      const next = less({ ...p, variants, stockQuantity: n.gone ? 0 : n.stockQuantity }, waiting);
+      return free && !n.gone ? { ...next, price: n.price, discountPrice: n.discountPrice ?? undefined, effectivePrice: n.discountPrice ?? n.price } : next;
+    }));
+    if (free) { this.news.clear(); if (unknown) void this.refreshCatalog(); } else this.fitToStock();
+    void this.local.replaceProducts(this.products()).catch(() => undefined);
+  }
+  /** Units sold here that the store doesn't know about yet. */
+  private waitingToSync() {
+    const waiting = new Map<string, number>();
+    for (const s of this.sales()) if (s.state === 'queued') for (const i of s.items) { const id = i.variantId ?? i.productId; waiting.set(id, (waiting.get(id) ?? 0) + i.quantity); }
+    return waiting;
+  }
+  private whenTicketEnds = effect(() => { if (!this.cart().length) untracked(() => this.applyNews()); });
+
   // ---------- Lifecycle ----------
   async ngOnInit() {
     this.timer = setInterval(() => void this.heartbeat(), HEARTBEAT_MS);
@@ -193,7 +234,7 @@ export class PosComponent implements OnInit, OnDestroy {
     this.loading.set(false);
     this.focusSearch();
   }
-  ngOnDestroy() { clearInterval(this.timer); void this.audio?.close(); }
+  ngOnDestroy() { clearInterval(this.timer); clearTimeout(this.newsTimer); this.liveSub.unsubscribe(); this.resyncSub.unsubscribe(); void this.audio?.close(); }
 
   /** The first visit loads its files before the service worker is in control, so store them for an offline start here. */
   private async cacheShell() {
@@ -222,6 +263,7 @@ export class PosComponent implements OnInit, OnDestroy {
   onKey(e: KeyboardEvent) {
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
     if (this.question()) { if (e.key === 'Escape') { e.preventDefault(); this.question.set(null); } return; }
+    if (this.choosing()) { if (e.key === 'Escape') { e.preventDefault(); this.choosing.set(null); this.focusSearch(); } return; }
     if (e.key === 'Escape') { if (this.panel() !== 'none') { e.preventDefault(); this.dismiss(); } else if (this.search()) this.setSearch(''); return; }
     if (e.key === 'F9' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
       e.preventDefault();
@@ -255,42 +297,52 @@ export class PosComponent implements OnInit, OnDestroy {
     const [, times, rest] = /^(\d{1,3})\*(.+)$/.exec(raw) ?? [];
     const code = (rest ?? raw).trim().toLowerCase();
     if (!code) return;
-    const exact = (list: Product[]) => list.find(p => p.barcode?.toLowerCase() === code) ?? list.find(p => p.sku.toLowerCase() === code);
+    const exact = (list: Product[]): Product | undefined => {
+      const all: Product[] = [...list.flatMap(unitsOf), ...list];
+      return all.find(p => p.barcode?.toLowerCase() === code) ?? all.find(p => p.sku.toLowerCase() === code);
+    };
     let product = exact(this.products()) ?? (this.filtered().length === 1 && !times ? this.filtered()[0] : undefined);
     if (!product && this.online()) {
       // It may have been added to the store since the last catalog refresh.
       try {
-        const found = exact((await this.fetchProducts(1, code)).items);
-        if (found) { product = found; this.products.update(list => [...list.filter(p => p.id !== found.id), found]); }
+        const fresh = (await this.fetchProducts(1, code)).items, waiting = this.waitingToSync(), found = exact(fresh.map(p => less(p, waiting)));
+        if (found) { product = found; const ids = new Set(fresh.map(p => p.id)); this.products.update(list => [...list.filter(p => !ids.has(p.id)), ...fresh.map(p => less(p, waiting))]); }
       } catch { /* reported as no match below */ }
     }
     if (product) { if (this.add(product, Number(times ?? 1))) this.setSearch(''); }
     else { this.toast('warn', this.i18n.t('pos.toast.noMatch', { q: raw })); this.beep(false); }
   }
 
+  /** With options, asks which one first. Returns whether the search box can be cleared. */
   add(product: Product, quantity = 1): boolean {
-    const inCart = this.cartQty().get(product.id) ?? 0;
+    if (product.variants?.length && product.stockQuantity > 0) {
+      const units = unitsOf(product);
+      if (units.length === 1) return this.add(units[0], quantity);
+      this.choosing.set({ product, units, quantity }); return true;
+    }
+    const inCart = this.unitQty().get(product.id) ?? 0;
     const problem = product.stockQuantity < 1 ? this.i18n.t('pos.toast.outOfStock', { name: product.name })
       : inCart + quantity > product.stockQuantity ? this.i18n.t('pos.toast.onlyN', { n: product.stockQuantity, name: product.name }) : '';
     if (problem || quantity < 1) { this.toast('warn', problem || this.i18n.t('pos.toast.onlyAvailable', { n: 1 })); this.beep(false); return false; }
-    this.cart.update(lines => inCart ? lines.map(l => l.productId === product.id ? { ...l, quantity: l.quantity + quantity } : l) : [...lines, { productId: product.id, quantity }]);
+    this.cart.update(lines => inCart ? lines.map(l => l.id === product.id ? { ...l, quantity: l.quantity + quantity } : l) : [...lines, { id: product.id, quantity }]);
     this.beep(true);
     this.lastAddedId.set(product.id);
     setTimeout(() => { if (this.lastAddedId() === product.id) this.lastAddedId.set(null); }, 700);
     return true;
   }
+  choose(u: Unit) { const c = this.choosing(); if (c && this.add(u, c.quantity)) { this.choosing.set(null); this.focusSearch(); } }
   setQuantity(id: string, value: number) {
     const q = Math.floor(Number(value) || 0);
     if (q < 1) { this.remove(id); return 0; }
     const max = Math.min(999, this.byId().get(id)?.stockQuantity ?? 999);
     if (q > max) this.toast('warn', this.i18n.t('pos.toast.onlyAvailable', { n: max }));
-    this.cart.update(lines => lines.map(l => l.productId === id ? { ...l, quantity: Math.min(q, max) } : l));
+    this.cart.update(lines => lines.map(l => l.id === id ? { ...l, quantity: Math.min(q, max) } : l));
     return Math.min(q, max);
   }
   commitQuantity(id: string, field: HTMLInputElement) { field.value = String(this.setQuantity(id, Number(field.value))); }
   remove(id: string) {
     const before = this.cart();
-    this.cart.update(lines => lines.filter(l => l.productId !== id));
+    this.cart.update(lines => lines.filter(l => l.id !== id));
     this.toast('ok', this.i18n.t('pos.toast.removed', { name: this.byId().get(id)?.name ?? '' }), () => this.cart.set(before));
   }
 
@@ -299,7 +351,7 @@ export class PosComponent implements OnInit, OnDestroy {
     return { cart: this.cart(), customerName: this.customerName(), customerPhone: this.customerPhone(), customerEmail: this.customerEmail(), discountMode: this.discountMode(), discountValue: this.discountValue(), note: this.note() };
   }
   private putTicket(t: Ticket) {
-    this.cart.set(t.cart); this.customerName.set(t.customerName); this.customerPhone.set(t.customerPhone); this.customerEmail.set(t.customerEmail);
+    this.cart.set(t.cart.map(keyed)); this.customerName.set(t.customerName); this.customerPhone.set(t.customerPhone); this.customerEmail.set(t.customerEmail);
     this.discountMode.set(t.discountMode); this.discountValue.set(t.discountValue); this.note.set(t.note ?? '');
     this.customerDetailsChanged(); this.editing.set(null);
   }
@@ -316,7 +368,7 @@ export class PosComponent implements OnInit, OnDestroy {
     return Math.min(base, round(mode === 'percent' ? base * Math.min(v, 100) / 100 : v, this.decimals()));
   }
   setDiscount(mode: DiscountMode, value: unknown) { this.discountMode.set(mode); this.discountValue.set(Math.max(0, Number(value) || 0)); }
-  setLineDiscount(id: string, mode: DiscountMode, value: unknown) { this.cart.update(lines => lines.map(l => l.productId === id ? { ...l, discountMode: mode, discountValue: Math.max(0, Number(value) || 0) } : l)); }
+  setLineDiscount(id: string, mode: DiscountMode, value: unknown) { this.cart.update(lines => lines.map(l => l.id === id ? { ...l, discountMode: mode, discountValue: Math.max(0, Number(value) || 0) } : l)); }
 
   holdTicket() {
     if (!this.cart().length) { this.toast('warn', this.i18n.t('pos.toast.nothingToHold')); return; }
@@ -333,13 +385,13 @@ export class PosComponent implements OnInit, OnDestroy {
     this.dismiss();
   }
   discardHeld(t: HeldTicket) { this.held.update(h => h.filter(x => x.id !== t.id)); this.toast('ok', this.i18n.t('pos.toast.discarded', { label: t.label }), () => this.held.update(h => [t, ...h])); }
-  heldTotal(t: HeldTicket) { return t.cart.reduce((s, l) => s + (this.byId().get(l.productId)?.effectivePrice ?? 0) * l.quantity, 0); }
+  heldTotal(t: HeldTicket) { return t.cart.reduce((s, l) => s + (this.byId().get(l.id)?.effectivePrice ?? 0) * l.quantity, 0); }
   heldCount(t: HeldTicket) { return t.cart.reduce((s, l) => s + l.quantity, 0); }
 
   /** Stock and catalog can change while a ticket waits; say so instead of failing at payment. */
   private fitToStock() {
     if (!this.products().length) return;
-    const fitted = this.cart().flatMap(l => { const max = Math.min(999, this.byId().get(l.productId)?.stockQuantity ?? 0); return max < 1 ? [] : [{ ...l, quantity: Math.min(l.quantity, max) }]; });
+    const fitted = this.cart().flatMap(l => { const max = Math.min(999, this.byId().get(l.id)?.stockQuantity ?? 0); return max < 1 ? [] : [{ ...l, quantity: Math.min(l.quantity, max) }]; });
     if (fitted.length !== this.cart().length || fitted.some((l, i) => l.quantity !== this.cart()[i].quantity)) { this.cart.set(fitted); this.toast('warn', this.i18n.t('pos.toast.ticketAdjusted')); }
   }
 
@@ -412,9 +464,8 @@ export class PosComponent implements OnInit, OnDestroy {
       for (let page = 2; page <= first.totalPages; page++) for (const p of (await this.fetchProducts(page)).items) all.set(p.id, p);
       if (!manual && this.cart().length && this.products().length) return;
       // Sales still waiting to sync are not in the store's stock figures yet.
-      const waiting = new Map<string, number>();
-      for (const s of this.sales()) if (s.state === 'queued') for (const i of s.items) waiting.set(i.productId, (waiting.get(i.productId) ?? 0) + i.quantity);
-      const list = [...all.values()].map(p => waiting.has(p.id) ? { ...p, stockQuantity: Math.max(0, p.stockQuantity - waiting.get(p.id)!) } : p);
+      const waiting = this.waitingToSync();
+      const list = [...all.values()].map(p => less(p, waiting));
       this.products.set(list); this.online.set(true);
       if (this.cart().length) this.fitToStock();
       await this.local.replaceProducts(list);
@@ -433,7 +484,7 @@ export class PosComponent implements OnInit, OnDestroy {
     const main = payments.reduce((a, b) => b.amount > a.amount ? b : a);
     const sale: PosSaleRecord = {
       transactionId: crypto.randomUUID(), recordedAt: new Date().toISOString(),
-      items: this.lines().map(l => ({ productId: l.productId, name: l.product.name, image: l.product.primaryImageUrl, unitPrice: l.unitPrice, quantity: l.quantity, discountAmount: l.discount })),
+      items: this.lines().map(l => ({ productId: l.product.productId, variantId: l.product.variantId, name: l.product.name, image: l.product.primaryImageUrl, unitPrice: l.unitPrice, quantity: l.quantity, discountAmount: l.discount })),
       customerName: this.customerName().trim(), customerPhone: this.customerPhone().trim(), customerEmail: this.customerEmail().trim(), note: this.note().trim(),
       paymentMethod: main.method === CARD ? 'card' : 'cash', payments, discountAmount: this.discount(), redeemPoints: this.redeemed().points, redeemAmount: this.redeemed().amount,
       total: this.total(), tax: this.tax(), shiftId: this.shift.current()?.id ?? null, cashierId: user?.id, cashierName: user ? `${user.firstName} ${user.lastName}`.trim() : undefined, state: 'queued'
@@ -442,8 +493,8 @@ export class PosComponent implements OnInit, OnDestroy {
     catch (e) { this.saving.set(false); this.toast('error', errorText(e, this.i18n.t('pos.toast.saveFailed'))); return; }
 
     this.sales.update(list => [...list, sale]);
-    const sold = new Map(sale.items.map(i => [i.productId, i.quantity]));
-    this.products.update(list => list.map(p => sold.has(p.id) ? { ...p, stockQuantity: Math.max(0, p.stockQuantity - sold.get(p.id)!) } : p));
+    const sold = new Map(sale.items.map(i => [i.variantId ?? i.productId, i.quantity]));
+    this.products.update(list => list.map(p => less(p, sold)));
     void this.local.replaceProducts(this.products()).catch(() => undefined);
     this.clearTicket();
     this.lastSale.set(sale); this.panel.set('receipt'); this.saving.set(false);
@@ -522,4 +573,6 @@ export class PosComponent implements OnInit, OnDestroy {
   initials(name: string) { return name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join('') || '?'; }
 }
 
+/** Tickets put on hold before products had options know only the product's id. */
+function keyed(l: CartLine & { productId?: string }): CartLine { const { productId, ...line } = l; return { ...line, id: l.id ?? productId! }; }
 function readJson<T>(storage: Storage, key: string): T | null { try { return JSON.parse(storage.getItem(key) ?? 'null'); } catch { return null; } }

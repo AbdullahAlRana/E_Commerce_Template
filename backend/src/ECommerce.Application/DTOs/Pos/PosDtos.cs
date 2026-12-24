@@ -15,6 +15,7 @@ public sealed record PosActor(string UserId, bool IsAdmin);
 public sealed class PosSaleLineRequest
 {
     [Required] public Guid ProductId { get; set; }
+    public Guid? VariantId { get; set; }
     [Range(1, 999)] public int Quantity { get; set; }
     [Range(typeof(decimal), "0", "999999999.99")] public decimal ExpectedUnitPrice { get; set; }
     /// <summary>Discount for the whole line, not per unit.</summary>
@@ -63,6 +64,7 @@ public sealed class PosSaleItemDto
 {
     public Guid Id { get; set; }
     public Guid ProductId { get; set; }
+    public Guid? VariantId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Image { get; set; }
     public decimal UnitPrice { get; set; }

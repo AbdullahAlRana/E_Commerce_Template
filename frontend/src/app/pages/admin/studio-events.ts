@@ -5,4 +5,5 @@ import { Subject } from 'rxjs';
 @Injectable({ providedIn: 'root' })
 export class StudioEvents {
   readonly ordersChanged = new Subject<void>();
+  readonly questionsChanged = new Subject<void>();
 }

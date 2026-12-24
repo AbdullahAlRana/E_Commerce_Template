@@ -8,7 +8,7 @@ import { categoryPath } from './category-link';
 import { CategoryNode, Product } from '../core/models';
 
 const RECENT_KEY = 'everyday.recentSearches';
-const FALLBACK = 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=200&q=60';
+const FALLBACK = '/no-photo.svg';
 
 interface CategoryHit { id: string; name: string; path: string; count: number; }
 type Option = { kind: 'recent'; text: string } | { kind: 'category'; hit: CategoryHit } | { kind: 'product'; product: Product } | { kind: 'all' };

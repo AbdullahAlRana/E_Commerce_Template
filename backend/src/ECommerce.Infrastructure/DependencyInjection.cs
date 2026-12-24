@@ -4,6 +4,7 @@ using ECommerce.Infrastructure.Identity;
 using ECommerce.Infrastructure.Persistence;
 using ECommerce.Infrastructure.Repositories;
 using ECommerce.Infrastructure.Services;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -60,6 +61,7 @@ public static class DependencyInjection
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<ICartService, CartService>();
         services.AddScoped<IOrderService, OrderService>();
+        services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IAddressService, AddressService>();
         services.AddScoped<IReviewService, ReviewService>();
         services.AddScoped<IWishlistService, WishlistService>();
@@ -70,7 +72,22 @@ public static class DependencyInjection
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IProductInsightsService, ProductInsightsService>();
         services.AddScoped<ISearchFeedService, SearchFeedService>();
+        services.AddScoped<IProductQuestionService, ProductQuestionService>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<IChatService, ChatService>();
+        services.AddScoped<IStockAlertService, StockAlertService>();
         services.AddMemoryCache();
+        services.AddSingleton<SiteLinks>();
+        services.AddScoped<IProductImport, ProductImport>();
+        services.AddScoped<InventoryService>();
+        services.AddScoped<BagReminders>();
+        services.AddScoped<Campaigns>();
+        services.AddScoped<ReportService>();
+        services.AddScoped<TwoStepService>();
+        services.AddScoped<PhotoService>();
+        services.AddScoped<CourierService>();
+        // Email links stay valid after a redeploy, and any server can read them.
+        services.AddDataProtection().SetApplicationName("ecommerce-store").PersistKeysToDbContext<AppDbContext>();
         services.AddScoped<IPosService, PosService>();
         services.AddScoped<IStoreSettingsService, StoreSettingsService>();
 

@@ -21,8 +21,12 @@ public class ProductService : IProductService
     public ProductService(IProductRepository repo, ICategoryRepository categories, IBrandRepository brands, IUnitOfWork uow, AppDbContext db, ICategoryService categoryTree)
     { _repo = repo; _categories = categories; _brands = brands; _uow = uow; _db = db; _categoryTree = categoryTree; }
 
-    private static ProductDto Map(Product p) => new()
+    private static ProductDto Map(Product p) => Map(p, false);
+    /// <param name="staff">Adds what shoppers must not see, such as the cost.</param>
+    private static ProductDto Map(Product p, bool staff) => new()
     {
+        Option1Name = p.Option1Name, Option2Name = p.Option2Name, CostPrice = staff ? p.CostPrice : null, LowStockThreshold = staff ? p.LowStockThreshold : null,
+        Variants = p.Variants.Where(v => !v.IsDeleted).OrderBy(v => v.SortOrder).Select(v => new ProductVariantDto { Id = v.Id, Option1 = v.Option1, Option2 = v.Option2, Name = v.Name, SKU = v.SKU, Barcode = v.Barcode, PriceExtra = v.PriceExtra, CostPrice = staff ? v.CostPrice : null, StockQuantity = v.StockQuantity, ImageUrl = v.ImageUrl }).ToList(),
         Id = p.Id,
         Name = p.Name,
         Slug = p.Slug,
@@ -48,7 +52,7 @@ public class ProductService : IProductService
     public async Task<PagedResult<ProductDto>> GetAllAsync(int page, int pageSize, string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default)
     {
         var (items, total) = await _repo.SearchAsync(search, categoryId, brandId, minPrice, maxPrice, featured, page, pageSize, sort, includeInactive, active, stock, ct);
-        return new PagedResult<ProductDto> { Items = items.Select(Map).ToList(), Page = page, PageSize = pageSize, TotalCount = total };
+        return new PagedResult<ProductDto> { Items = items.Select(p => Map(p, includeInactive)).ToList(), Page = page, PageSize = pageSize, TotalCount = total };
     }
 
     public Task<ProductDto?> GetByIdAsync(Guid id, bool includeInactive = false, CancellationToken ct = default)
@@ -66,10 +70,10 @@ public class ProductService : IProductService
 
     private async Task<ProductDto?> GetOneAsync(System.Linq.Expressions.Expression<Func<Product, bool>> match, bool includeInactive, CancellationToken ct)
     {
-        var p = await _repo.Query().Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images)
+        var p = await _repo.Query().Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images).Include(p => p.Variants)
             .Where(match).FirstOrDefaultAsync(p => includeInactive || p.IsActive, ct);
         if (p == null) return null;
-        var dto = Map(p);
+        var dto = Map(p, includeInactive);
         dto.CategoryPath = (await _categoryTree.GetByIdAsync(p.CategoryId, ct))?.Path ?? new();
         return dto;
     }
@@ -105,8 +109,8 @@ public class ProductService : IProductService
             .OrderByDescending(id => score[id]).ThenBy(id => id).Take(take).ToList();
 
         var ids = picks.Concat(sale).Concat(newest).Concat(popular).Distinct().ToList();
-        var products = (await _db.Products.AsNoTracking().Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images).Where(p => ids.Contains(p.Id)).ToListAsync(ct))
-            .ToDictionary(p => p.Id, Map);
+        var products = (await _db.Products.AsNoTracking().Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images).Include(p => p.Variants).AsSplitQuery().Where(p => ids.Contains(p.Id)).ToListAsync(ct))
+            .ToDictionary(p => p.Id, p => Map(p));
         List<ProductDto> Named(List<Guid> list) => list.Where(products.ContainsKey).Select(id => products[id]).ToList();
         return new HomeProductsDto { Picks = Named(picks), Popular = Named(popular), OnSale = Named(sale), Newest = Named(newest) };
     }
@@ -119,79 +123,171 @@ public class ProductService : IProductService
         take = Math.Clamp(take, 1, 24);
         var category = await _categoryTree.GetByIdAsync(p.CategoryId, ct);
         var scope = await _categoryTree.GetWithDescendantsAsync(category?.ParentCategoryId ?? p.CategoryId, ct);
-        var items = await _repo.Query().Include(x => x.Category).Include(x => x.Brand).Include(x => x.Images)
+        var items = await _repo.Query().Include(x => x.Category).Include(x => x.Brand).Include(x => x.Images).Include(x => x.Variants)
             .Where(x => x.Id != id && x.IsActive && scope.Contains(x.CategoryId))
             .OrderByDescending(x => x.CategoryId == p.CategoryId).ThenByDescending(x => x.StockQuantity > 0).ThenByDescending(x => x.IsFeatured).ThenByDescending(x => x.CreatedAt)
             .Take(take).ToListAsync(ct);
         return items.Select(Map).ToList();
     }
 
+    public async Task<SuggestionsDto> GetBoughtTogetherAsync(IReadOnlyCollection<Guid> productIds, int take, CancellationToken ct = default)
+    {
+        var ids = productIds.Distinct().Take(30).ToList();
+        take = Math.Clamp(take, 1, 12);
+        if (ids.Count == 0) return new SuggestionsDto();
+        var since = DateTime.UtcNow.AddYears(-1);
+        var orders = _db.OrderItems.Where(i => ids.Contains(i.ProductId) && i.Order.CreatedAt >= since && !i.Order.IsDeleted && i.Order.Status != OrderStatus.Cancelled).Select(i => i.OrderId);
+        var together = await _db.OrderItems.AsNoTracking()
+            .Where(i => orders.Contains(i.OrderId) && !ids.Contains(i.ProductId) && _db.Products.Any(p => p.Id == i.ProductId && p.IsActive && !p.IsDeleted && p.StockQuantity > 0))
+            .GroupBy(i => i.ProductId).Select(g => new { Id = g.Key, Orders = g.Select(i => i.OrderId).Distinct().Count() })
+            .OrderByDescending(g => g.Orders).ThenBy(g => g.Id).Take(take).ToListAsync(ct);
+        var query = _repo.Query().Include(x => x.Category).Include(x => x.Brand).Include(x => x.Images).Include(x => x.Variants);
+        // One shared order says little on its own, so with a single match show similar products instead.
+        if (together.Count >= 2)
+        {
+            var wanted = together.Select(t => t.Id).ToList();
+            var found = await query.Where(p => wanted.Contains(p.Id)).ToListAsync(ct);
+            return new SuggestionsDto { BoughtTogether = true, Products = found.OrderBy(p => wanted.IndexOf(p.Id)).Select(Map).ToList() };
+        }
+        var categories = await _db.Products.Where(p => ids.Contains(p.Id)).Select(p => p.CategoryId).Distinct().ToListAsync(ct);
+        var similar = await query.Where(p => p.IsActive && p.StockQuantity > 0 && !ids.Contains(p.Id))
+            .OrderByDescending(p => categories.Contains(p.CategoryId)).ThenByDescending(p => p.IsFeatured).ThenByDescending(p => p.CreatedAt).Take(take).ToListAsync(ct);
+        return new SuggestionsDto { Products = similar.Select(Map).ToList() };
+    }
+
+    public async Task<byte[]> ExportCsvAsync(CancellationToken ct = default)
+    {
+        var rows = await _db.Products.AsNoTracking().Where(p => !p.IsDeleted).OrderBy(p => p.Name)
+            .Select(p => new
+            {
+                p.SKU, p.Name, p.Barcode, p.CategoryId, Brand = p.Brand == null ? null : p.Brand.Name, p.Price, p.DiscountPrice, p.CostPrice, p.StockQuantity, p.IsActive, p.IsFeatured, p.Slug, p.CreatedAt, p.Description, p.Option1Name, p.Option2Name,
+                Images = p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.SortOrder).Select(i => i.Url).ToList(),
+                Variants = p.Variants.Where(v => !v.IsDeleted).OrderBy(v => v.SortOrder).ToList()
+            }).AsSplitQuery().ToListAsync(ct);
+        var paths = ProductImport.CategoryPaths(await _db.Categories.AsNoTracking().Where(c => !c.IsDeleted).ToListAsync(ct)).ToDictionary(c => c.Id, c => c.Path);
+        // One line per option, repeating the product. The same file can be imported again.
+        return Csv.Write(ProductImport.Columns, rows.SelectMany(p => (p.Variants.Count == 0 ? [null] : p.Variants.Cast<ProductVariant?>()).Select(v => new object?[]
+        {
+            p.SKU, p.Name, v == null ? p.Barcode : v.Barcode, paths.GetValueOrDefault(p.CategoryId), p.Brand, p.Price, p.DiscountPrice, v?.CostPrice ?? p.CostPrice, v?.StockQuantity ?? p.StockQuantity, p.IsActive, p.IsFeatured,
+            p.Option1Name, v?.Option1, p.Option2Name, v?.Option2, v?.SKU, v?.PriceExtra, string.Join(" | ", p.Images), p.Description, p.Slug, p.CreatedAt
+        })));
+    }
+
     public async Task<ProductDto> CreateAsync(CreateProductRequest request, CancellationToken ct = default)
     {
-        var p = new Product
+        var id = Guid.NewGuid();
+        await InTransactionAsync(async () =>
         {
-            Name = request.Name,
-            Slug = await UniqueSlugAsync(request.Name, null, ct),
-            Description = RichTextSanitizer.Clean(request.Description),
-            SKU = request.SKU,
-            Barcode = await CheckedBarcodeAsync(request.Barcode, null, ct),
-            Price = request.Price,
-            DiscountPrice = request.DiscountPrice,
-            StockQuantity = request.StockQuantity,
-            CategoryId = request.CategoryId,
-            BrandId = request.BrandId,
-            IsActive = request.IsActive,
-            IsFeatured = request.IsFeatured
-        };
-        int i = 0;
-        foreach (var url in request.ImageUrls)
-        {
-            p.Images.Add(new ProductImage { Url = url, IsPrimary = i == 0, SortOrder = i++ });
-        }
-        await ReleaseOldSlugAsync(p.Slug, ct);
-        await _repo.AddAsync(p, ct);
-        await _uow.SaveChangesAsync(ct);
-        return (await GetByIdAsync(p.Id, true, ct))!;
+            var p = new Product { Id = id, Slug = await UniqueSlugAsync(request.Name, null, ct) };
+            await ReleaseOldSlugAsync(p.Slug, ct);
+            _db.Products.Add(p);
+            await ApplyAsync(p, request, StockReason.Opening, ct);
+        });
+        return (await GetByIdAsync(id, true, ct))!;
     }
 
     public async Task<ProductDto?> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default)
+        => await SaveAsync(id, request, StockReason.Correction, ct) ? await GetByIdAsync(id, true, ct) : null;
+
+    internal async Task<bool> SaveAsync(Guid id, CreateProductRequest request, StockReason reason, CancellationToken ct)
     {
-        var tracked = await _repo.Query().Include(x => x.Images).FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (tracked == null) return null;
-        // The URL follows the name: renaming a product gives it a new address, and the old one keeps redirecting to it.
-        if (!string.Equals(tracked.Name, request.Name, StringComparison.Ordinal) || string.IsNullOrEmpty(tracked.Slug))
+        var found = false;
+        await InTransactionAsync(async () =>
         {
-            var before = tracked.Slug;
-            tracked.Slug = await UniqueSlugAsync(request.Name, tracked.Id, ct);
-            if (tracked.Slug != before)
+            // Nobody else edits or sells it while the options and stock are being worked out.
+            await _db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Products\" WHERE \"Id\" = {id} FOR NO KEY UPDATE", ct);
+            var tracked = await _db.Products.Include(x => x.Images).Include(x => x.Variants.Where(v => !v.IsDeleted)).AsSplitQuery().FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, ct);
+            if (tracked == null) return;
+            found = true;
+            // The URL follows the name: renaming a product gives it a new address, and the old one keeps redirecting to it.
+            if (!string.Equals(tracked.Name, request.Name, StringComparison.Ordinal) || string.IsNullOrEmpty(tracked.Slug))
             {
-                await ReleaseOldSlugAsync(tracked.Slug, ct);
-                if (!string.IsNullOrEmpty(before)) _db.ProductOldSlugs.Add(new ProductOldSlug { Slug = before, ProductId = tracked.Id });
+                var before = tracked.Slug;
+                tracked.Slug = await UniqueSlugAsync(request.Name, tracked.Id, ct);
+                if (tracked.Slug != before)
+                {
+                    await ReleaseOldSlugAsync(tracked.Slug, ct);
+                    if (!string.IsNullOrEmpty(before)) _db.ProductOldSlugs.Add(new ProductOldSlug { Slug = before, ProductId = tracked.Id });
+                }
             }
-        }
-        tracked.Name = request.Name;
-        tracked.Description = RichTextSanitizer.Clean(request.Description);
-        tracked.SKU = request.SKU;
-        tracked.Barcode = await CheckedBarcodeAsync(request.Barcode, tracked.Id, ct);
-        tracked.Price = request.Price;
-        tracked.DiscountPrice = request.DiscountPrice;
-        tracked.StockQuantity = request.StockQuantity;
-        tracked.CategoryId = request.CategoryId;
-        tracked.BrandId = request.BrandId;
-        tracked.IsActive = request.IsActive;
-        tracked.IsFeatured = request.IsFeatured;
-        tracked.UpdatedAt = DateTime.UtcNow;
-        // Replace images. New images already carry a Guid key, so they must be marked Added explicitly:
-        // Update()/DetectChanges would treat them as existing rows and fail with a concurrency error.
-        _db.ProductImages.RemoveRange(tracked.Images.ToList());
-        int i = 0;
-        foreach (var url in request.ImageUrls)
+            tracked.UpdatedAt = DateTime.UtcNow;
+            await ApplyAsync(tracked, request, reason, ct);
+        });
+        return found;
+    }
+
+    private Task InTransactionAsync(Func<Task> work) => _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+    {
+        _db.ChangeTracker.Clear();
+        await using var tx = await _db.Database.BeginTransactionAsync();
+        await work();
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+        // Stock changes go straight to the database, so what is in memory is out of date now.
+        _db.ChangeTracker.Clear();
+    });
+
+    /// <summary>Copies the form onto the product. Options and stock come last, because every stock change is written to the history.</summary>
+    private async Task ApplyAsync(Product p, CreateProductRequest r, StockReason reason, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(r.Name)) throw new InvalidOperationException("Give the product a name.");
+        if (r.Price < 0 || r.DiscountPrice < 0) throw new InvalidOperationException("A price can’t be negative.");
+        if (r.DiscountPrice >= r.Price && r.DiscountPrice > 0) throw new InvalidOperationException("The sale price must be lower than the price.");
+        p.Name = r.Name; p.SKU = r.SKU; p.Price = r.Price; p.DiscountPrice = r.DiscountPrice; p.CategoryId = r.CategoryId; p.BrandId = r.BrandId; p.IsActive = r.IsActive; p.IsFeatured = r.IsFeatured;
+        p.Description = RichTextSanitizer.Clean(r.Description);
+        p.CostPrice = r.CostPrice; p.LowStockThreshold = r.LowStockThreshold;
+        p.Barcode = await CheckedBarcodeAsync(r.Barcode, p.Id, ct);
+
+        var current = p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.SortOrder).ToList();
+        if (!current.Select(i => i.Url).SequenceEqual(r.ImageUrls))
         {
-            var image = new ProductImage { Url = url, IsPrimary = i == 0, SortOrder = i++, ProductId = tracked.Id };
-            _db.Entry(image).State = EntityState.Added;
+            // New images already carry a key, so they must be marked Added explicitly.
+            _db.ProductImages.RemoveRange(current);
+            for (var i = 0; i < r.ImageUrls.Count; i++) _db.Entry(new ProductImage { Url = r.ImageUrls[i], IsPrimary = i == 0, SortOrder = i, ProductId = p.Id }).State = EntityState.Added;
         }
-        await _uow.SaveChangesAsync(ct);
-        return await GetByIdAsync(id, true, ct);
+
+        var wanted = r.Variants;
+        var existing = p.Variants.Where(v => !v.IsDeleted).ToList();
+        if (wanted == null)
+        {
+            await _db.SaveChangesAsync(ct);
+            if (existing.Count == 0) await Stock.ChangeAsync(_db, p.Id, null, r.StockQuantity - (r.StockWas ?? p.StockQuantity), new(reason), ct);
+            return;
+        }
+
+        string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+        p.Option1Name = wanted.Count == 0 ? null : Clean(r.Option1Name) ?? throw new InvalidOperationException("Name the option, such as Size.");
+        p.Option2Name = wanted.Count == 0 ? null : Clean(r.Option2Name);
+        if (p.Option2Name == null && wanted.Any(v => Clean(v.Option2) != null)) throw new InvalidOperationException("Name the second option, such as Colour.");
+        if (wanted.Any(v => Clean(v.Option1) == null || (p.Option2Name != null && Clean(v.Option2) == null))) throw new InvalidOperationException("Every option needs a value.");
+        if (wanted.GroupBy(v => (v.Option1.Trim().ToLowerInvariant(), v.Option2?.Trim().ToLowerInvariant() ?? "")).Any(g => g.Count() > 1)) throw new InvalidOperationException("Two options are the same.");
+        var codes = wanted.Select(v => Clean(v.Barcode)).Append(p.Barcode).Where(b => b != null).ToList();
+        if (codes.Distinct().Count() != codes.Count) throw new InvalidOperationException("Each option needs its own barcode.");
+
+        foreach (var gone in existing.Where(v => wanted.All(w => w.Id != v.Id)))
+        {
+            await Stock.TryTakeAsync(_db, p.Id, gone.Id, gone.StockQuantity, new(StockReason.Correction, Note: $"Option {gone.Name} removed"), ct);
+            gone.IsDeleted = true; gone.UpdatedAt = DateTime.UtcNow;
+        }
+        if (existing.Count == 0 && wanted.Count > 0 && p.StockQuantity > 0) await Stock.TryTakeAsync(_db, p.Id, null, p.StockQuantity, new(StockReason.Correction, Note: "Now counted per option"), ct);
+        // Removed names must be free again before they are reused.
+        await _db.SaveChangesAsync(ct);
+
+        var changes = new List<(ProductVariant Variant, int Change, bool IsNew)>();
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var w = wanted[i];
+            var v = w.Id is { } vid ? existing.FirstOrDefault(x => x.Id == vid) ?? throw new InvalidOperationException("An option was removed by someone else. Reload the product.") : null;
+            var isNew = v == null;
+            if (v == null) { v = new ProductVariant { ProductId = p.Id }; _db.ProductVariants.Add(v); }
+            v.Option1 = w.Option1.Trim(); v.Option2 = p.Option2Name == null ? "" : w.Option2!.Trim();
+            v.SKU = Clean(w.SKU) ?? $"{p.SKU}-{i + 1}"; v.PriceExtra = w.PriceExtra; v.CostPrice = w.CostPrice; v.ImageUrl = Clean(w.ImageUrl); v.SortOrder = i; v.UpdatedAt = DateTime.UtcNow;
+            v.Barcode = await CheckedBarcodeAsync(w.Barcode, v.Id, ct);
+            changes.Add((v, w.StockQuantity - (isNew ? 0 : w.StockWas ?? v.StockQuantity), isNew));
+        }
+        await _db.SaveChangesAsync(ct);
+        foreach (var (v, change, isNew) in changes) await Stock.ChangeAsync(_db, p.Id, v.Id, change, new(isNew ? StockReason.Opening : reason), ct);
+        if (wanted.Count == 0) await Stock.ChangeAsync(_db, p.Id, null, existing.Count > 0 ? r.StockQuantity : r.StockQuantity - (r.StockWas ?? p.StockQuantity), new(reason), ct);
     }
 
     /// <summary>A barcode must identify exactly one product, or a scan would ring up the wrong item.</summary>
@@ -200,7 +296,8 @@ public class ProductService : IProductService
         if (string.IsNullOrWhiteSpace(barcode)) return null;
         var value = barcode.Trim();
         if (value.Length > 64) throw new InvalidOperationException("A barcode can be at most 64 characters.");
-        var owner = await _db.Products.AsNoTracking().Where(p => p.Barcode == value && (exceptId == null || p.Id != exceptId)).Select(p => p.Name).FirstOrDefaultAsync(ct);
+        var owner = await _db.Products.AsNoTracking().Where(p => p.Barcode == value && (exceptId == null || p.Id != exceptId)).Select(p => p.Name).FirstOrDefaultAsync(ct)
+            ?? await _db.ProductVariants.AsNoTracking().Where(v => v.Barcode == value && !v.IsDeleted && v.Id != exceptId).Select(v => v.Product.Name).FirstOrDefaultAsync(ct);
         if (owner != null) throw new InvalidOperationException($"Barcode {value} is already used by {owner}.");
         return value;
     }

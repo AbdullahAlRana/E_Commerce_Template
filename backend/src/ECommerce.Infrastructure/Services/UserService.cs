@@ -27,7 +27,7 @@ public class UserService : IUserService
         foreach (var u in items)
         {
             var roles = await _users.GetRolesAsync(u);
-            dtos.Add(new UserDto { Id = u.Id, Email = u.Email ?? string.Empty, FirstName = u.FirstName, LastName = u.LastName, Phone = u.PhoneNumber, Roles = roles, IsActive = u.IsActive, CreatedAt = u.CreatedAt });
+            dtos.Add(new UserDto { Id = u.Id, Email = u.Email ?? string.Empty, FirstName = u.FirstName, LastName = u.LastName, Phone = u.PhoneNumber, Roles = roles, TwoFactorEnabled = u.TwoFactorEnabled, Permissions = StaffPermissions.Of(roles, u.Permissions), IsActive = u.IsActive, CreatedAt = u.CreatedAt });
         }
         return new PagedResult<UserDto> { Items = dtos, Page = page, PageSize = pageSize, TotalCount = total };
     }
@@ -37,7 +37,7 @@ public class UserService : IUserService
         var u = await _users.FindByIdAsync(id);
         if (u == null) return null;
         var roles = await _users.GetRolesAsync(u);
-        return new UserDto { Id = u.Id, Email = u.Email ?? string.Empty, FirstName = u.FirstName, LastName = u.LastName, Phone = u.PhoneNumber, Roles = roles, IsActive = u.IsActive, CreatedAt = u.CreatedAt };
+        return new UserDto { Id = u.Id, Email = u.Email ?? string.Empty, FirstName = u.FirstName, LastName = u.LastName, Phone = u.PhoneNumber, Roles = roles, TwoFactorEnabled = u.TwoFactorEnabled, Permissions = StaffPermissions.Of(roles, u.Permissions), IsActive = u.IsActive, CreatedAt = u.CreatedAt };
     }
 
     public async Task<bool> SetActiveAsync(string id, bool active, CancellationToken ct = default)
@@ -75,6 +75,28 @@ public class UserService : IUserService
             if (!result.Succeeded) throw new InvalidOperationException(string.Join(" ", result.Errors.Select(e => e.Description)));
             await RevokeSessionsAsync(u);
         }
+        return true;
+    }
+
+    public async Task<bool> SetPermissionsAsync(string id, IReadOnlyCollection<string> permissions, CancellationToken ct = default)
+    {
+        var u = await _users.FindByIdAsync(id);
+        if (u == null) return false;
+        if (!await _users.IsInRoleAsync(u, "Employee")) throw new InvalidOperationException("Only employees have separate permissions.");
+        if (permissions.Except(StaffPermissions.All).Any()) throw new InvalidOperationException("Unknown permission.");
+        u.Permissions = string.Join(',', StaffPermissions.All.Intersect(permissions));
+        await RevokeSessionsAsync(u);
+        return true;
+    }
+
+    /// <summary>For someone who lost their phone and their recovery codes.</summary>
+    public async Task<bool> ResetTwoStepAsync(string id, CancellationToken ct = default)
+    {
+        var u = await _users.FindByIdAsync(id);
+        if (u == null) return false;
+        await _users.SetTwoFactorEnabledAsync(u, false);
+        await _users.RemoveAuthenticationTokenAsync(u, TwoStepService.Store, TwoStepService.KeyName);
+        await RevokeSessionsAsync(u);
         return true;
     }
 

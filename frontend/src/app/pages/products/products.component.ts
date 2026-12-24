@@ -1,3 +1,5 @@
+import { PhotoDirective } from '../../shared/photo.directive';
+import { LiveService } from '../../core/services/live.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, LOCALE_ID, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { merge, shareReplay, take, tap } from 'rxjs';
@@ -5,11 +7,12 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CurrencyPipe } from '@angular/common';
 import { ProductService } from '../../core/services/product.service';
+import { BrandService } from '../../core/services/brand.service';
 import { CategoryService } from '../../core/services/category.service';
 import { StoreSettingsService, moneyText } from '../../core/services/store-settings.service';
 import { CategoryLinkPipe, categoryPath } from '../../shared/category-link';
 import { NotFoundComponent } from '../not-found/not-found.component';
-import { CategoryNode, PagedResult, Product } from '../../core/models';
+import { Brand, CategoryNode, PagedResult, Product } from '../../core/models';
 import { BreadcrumbsComponent } from '../../shared/breadcrumbs.component';
 import { CategoryTreeComponent } from '../../shared/category-tree.component';
 import { Crumb, SeoService } from '../../shared/seo.service';
@@ -20,7 +23,7 @@ const SORTS = [
 
 @Component({
   selector: 'app-products', standalone: true,
-  imports: [RouterLink, FormsModule, CurrencyPipe, BreadcrumbsComponent, CategoryTreeComponent, CategoryLinkPipe, NotFoundComponent],
+  imports: [PhotoDirective, RouterLink, FormsModule, CurrencyPipe, BreadcrumbsComponent, CategoryTreeComponent, CategoryLinkPipe, NotFoundComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
   @if (missing()) { <app-not-found /> } @else {
@@ -58,6 +61,13 @@ const SORTS = [
         <input class="field" type="number" min="0" name="max" [(ngModel)]="maxDraft" placeholder="Max" aria-label="Maximum price" />
         <button type="submit" class="button-secondary go">Go</button>
       </form>
+      @if (brands().length > 1) {
+        <label class="field-label group-label" for="catalog-brand">Brand</label>
+        <select id="catalog-brand" class="field" [ngModel]="brandId()" (ngModelChange)="apply({ brand: $event || null })">
+          <option value="">All brands</option>@for (b of brands(); track b.id) { <option [value]="b.id">{{ b.name }}</option> }
+        </select>
+      }
+      <label class="check-row"><input type="checkbox" [checked]="available()" (change)="apply({ available: available() ? null : 'true' })" /> In stock only</label>
       <label class="check-row"><input type="checkbox" [checked]="featured()" (change)="apply({ featured: featured() ? null : 'true' })" /> Featured only</label>
       @if (activeFilters().length) { <button type="button" class="button-quiet clear-button" (click)="clearAll()">Clear all filters</button> }
     </aside>
@@ -83,17 +93,17 @@ const SORTS = [
         <div class="empty-state"><p>{{ error() }}</p><button class="button-secondary" (click)="retry()">Try again</button></div>
       } @else if (result()?.items?.length) {
         <div class="product-grid">
-          @for (p of result()!.items; track p.id) {
+          @for (p of items(); track p.id) {
             <a [routerLink]="['/products', p.slug]" class="product-card">
               <div class="product-image-wrap">
                 @if (p.stockQuantity <= 0) { <span class="product-badge muted-badge">Sold out</span> }
                 @else if (p.discountPrice && p.discountPrice < p.price) { <span class="product-badge sale-badge">−{{ off(p) }}%</span> }
                 @else if (p.isFeatured) { <span class="product-badge">Featured</span> }
-                <img [src]="p.primaryImageUrl || fallbackImage" [alt]="p.name" class="product-image" [attr.loading]="$index < 4 ? 'eager' : 'lazy'" />
+                <img [photo]="p.primaryImageUrl" [alt]="p.name" class="product-image" [attr.loading]="$index < 4 ? 'eager' : 'lazy'" />
               </div>
               <div class="product-title">{{ p.name }}</div>
               @if (p.categoryName) { <div class="product-meta">{{ p.categoryName }}</div> }
-              <div class="product-price">{{ p.effectivePrice | currency }}@if (p.discountPrice && p.discountPrice < p.price) { <span class="product-price-old">{{ p.price | currency }}</span> }</div>
+              <div class="product-price">@if (p.priceVaries) { From&ngsp; }{{ p.effectivePrice | currency }}@if (p.discountPrice && p.discountPrice < p.price) { <span class="product-price-old">{{ p.price | currency }}</span> }</div>
             </a>
           }
         </div>
@@ -116,7 +126,7 @@ const SORTS = [
     .catalog-intro{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;padding:4px 0 24px}.catalog-intro h1{margin:7px 0 5px}.catalog-intro p{color:var(--muted);margin:0;max-width:560px}.result-count{font-size:12px;color:var(--muted);padding-bottom:5px;white-space:nowrap}
     .subcats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px}.subcat{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border:1px solid var(--line);border-radius:17px;background:#fff;font-size:12.5px;transition:border-color .2s,color .2s}.subcat:hover{border-color:var(--brand);color:var(--brand)}.subcat span{color:var(--muted);font-size:11px}
     .catalog-layout{display:grid;grid-template-columns:250px 1fr;gap:32px;align-items:start}
-    .filters{padding:20px;position:sticky;top:100px;max-height:calc(100vh - 120px);overflow:auto}.filters-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.filters h2{font-size:16px;margin:0}.close-filters{display:none;min-height:0;padding:0}
+    .filters{padding:20px;}.filters-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.filters h2{font-size:16px;margin:0}.close-filters{display:none;min-height:0;padding:0}
     .group-label{margin-top:20px !important}.search-form .field{min-height:40px}
     .price-row{display:grid;grid-template-columns:1fr auto 1fr auto;align-items:center;gap:6px}.price-row .field{min-height:38px;padding:6px 8px}.price-row span{color:var(--muted)}.go{min-height:38px;padding:0 10px}
     .check-row{display:flex;align-items:center;gap:8px;margin-top:18px;font-size:13px;cursor:pointer}.check-row input{accent-color:var(--brand);width:16px;height:16px}
@@ -130,15 +140,20 @@ const SORTS = [
     .filters-scrim{display:none}
     @media(max-width:860px){
       .catalog-layout{grid-template-columns:1fr;gap:0}.filter-toggle{display:inline-flex}
-      .filters{position:fixed;z-index:70;left:0;top:0;bottom:0;width:min(320px,88vw);max-height:none;border-radius:0;transform:translateX(-105%);transition:transform .25s ease;box-shadow:0 0 40px rgba(0,0,0,.15)}.filters.open{transform:none}.close-filters{display:inline-flex}
+      .filters{position:fixed;z-index:70;left:0;top:0;bottom:0;width:min(320px,88vw);overflow:auto;border-radius:0;transform:translateX(-105%);transition:transform .25s ease;box-shadow:0 0 40px rgba(0,0,0,.15)}.filters.open{transform:none}.close-filters{display:inline-flex}
       .filters-scrim{display:block;position:fixed;inset:0;z-index:65;border:0;background:rgba(18,26,20,.4)}
       .catalog-intro{padding-top:0}.result-count{display:none}
     }
   `]
 })
 export class ProductsComponent implements OnInit {
+  constructor() { inject(LiveService).on(['catalog'], inject(DestroyRef), () => { if (this.result()) this.load(true); }); }
   private ps = inject(ProductService);
+  private live = inject(LiveService);
+  /** The page's products with the price and stock of this moment. */
+  readonly items = computed(() => (this.result()?.items ?? []).map(p => this.live.current(p)));
   private cs = inject(CategoryService);
+  private brandApi = inject(BrandService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private seo = inject(SeoService);
@@ -148,7 +163,7 @@ export class ProductsComponent implements OnInit {
   private money = (v: number) => moneyText(v, this.storeSettings.settings().currency, this.locale);
 
   readonly sorts = SORTS;
-  readonly fallbackImage = 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=800&q=80';
+  readonly fallbackImage = '/no-photo.svg';
   result = signal<PagedResult<Product> | null>(null);
   tree = signal<CategoryNode[]>([]);
   loading = signal(true);
@@ -159,6 +174,7 @@ export class ProductsComponent implements OnInit {
 
   // State comes from the URL so filters are shareable and survive back/forward.
   search = signal(''); categoryId = signal(''); sort = signal(''); featured = signal(false); min = signal<number | null>(null); max = signal<number | null>(null); page = signal(1);
+  brandId = signal(''); available = signal(false); brands = signal<Brand[]>([]);
   searchDraft = ''; minDraft: number | null = null; maxDraft: number | null = null;
   readonly pageSize = 12;
 
@@ -188,6 +204,8 @@ export class ProductsComponent implements OnInit {
     if (this.search()) f.push({ key: 'q', label: `“${this.search()}”`, clear: { search: null } });
     if (this.category()) f.push({ key: 'c', label: this.category()!.name, clear: { category: null } });
     if (this.min() !== null || this.max() !== null) f.push({ key: 'p', label: `${this.min() !== null ? this.money(this.min()!) : 'Any'} – ${this.max() !== null ? this.money(this.max()!) : 'any'}`, clear: { min: null, max: null } as Record<string, null> });
+    if (this.brandId()) f.push({ key: 'b', label: this.brands().find(b => b.id === this.brandId())?.name ?? 'Brand', clear: { brand: null } });
+    if (this.available()) f.push({ key: 's', label: 'In stock', clear: { available: null } });
     if (this.featured()) f.push({ key: 'f', label: 'Featured', clear: { featured: null } });
     return f;
   });
@@ -197,6 +215,7 @@ export class ProductsComponent implements OnInit {
 
   ngOnInit() {
     this.tree$.subscribe({ error: () => undefined });
+    this.brandApi.getAll({ pageSize: 100 }).subscribe({ next: r => this.brands.set(r.items.filter(b => b.isActive !== false).sort((a, b) => a.name.localeCompare(b.name))), error: () => undefined });
     // The path and the filters can change together; read both once per navigation.
     merge(this.route.paramMap, this.route.queryParamMap).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.show());
   }
@@ -211,6 +230,9 @@ export class ProductsComponent implements OnInit {
     this.search.set(q.get('search') ?? ''); this.searchDraft = this.search();
     this.sort.set(q.get('sort') ?? '');
     this.featured.set(q.get('featured') === 'true');
+    // Anything but an id would make the API reject the whole list.
+    const brand = q.get('brand') ?? '';
+    this.brandId.set(/^[\da-f-]{36}$/i.test(brand) ? brand : ''); this.available.set(q.get('available') === 'true');
     this.min.set(num('min')); this.max.set(num('max')); this.minDraft = this.min(); this.maxDraft = this.max();
     this.page.set(Math.max(1, Math.floor(num('page') ?? 1)));
     this.missing.set(false);
@@ -250,11 +272,11 @@ export class ProductsComponent implements OnInit {
   toTop() { scrollTo({ top: 0, behavior: 'smooth' }); }
   off(p: Product) { return Math.round((1 - p.effectivePrice / p.price) * 100); }
 
-  load() {
-    this.loading.set(true); this.error.set('');
-    this.ps.getAll({ page: this.page(), pageSize: this.pageSize, search: this.search(), categoryId: this.categoryId(), featured: this.featured() || undefined, sort: this.sort(), minPrice: this.min(), maxPrice: this.max() }).subscribe({
+  load(quiet = false) {
+    if (!quiet) { this.loading.set(true); this.error.set(''); }
+    this.ps.getAll({ page: this.page(), pageSize: this.pageSize, search: this.search(), categoryId: this.categoryId(), brandId: this.brandId(), stock: this.available() ? 'available' : '', featured: this.featured() || undefined, sort: this.sort(), minPrice: this.min(), maxPrice: this.max() }).subscribe({
       next: r => { this.result.set(r); this.loading.set(false); this.updateSeo(); },
-      error: () => { this.error.set('We couldn’t load products right now.'); this.loading.set(false); this.seo.unavailable(); }
+      error: () => { if (quiet) return; this.error.set('We couldn’t load products right now.'); this.loading.set(false); this.seo.unavailable(); }
     });
   }
 

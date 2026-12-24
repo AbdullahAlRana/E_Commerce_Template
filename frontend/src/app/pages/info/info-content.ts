@@ -33,9 +33,9 @@ export const INFO_PAGES: Record<string, InfoPage> = {
     eyebrow: 'Help', title: 'Frequently asked questions', intro: 'Quick answers to the questions we hear most.',
     sections: [],
     faq: [
-      { q: 'How do I track my order?', a: 'Sign in and open Account › Orders. Each order shows its progress from confirmed to delivered, and we email you when it ships.' },
-      { q: 'Can I change or cancel my order?', a: `Contact us at ${s.supportEmail} as soon as possible. We can change or cancel orders that haven’t shipped yet.` },
-      { q: 'Which payment methods do you accept?', a: `${s.payments.join(', ')}. Payments are processed securely; we never store your card number.` },
+      { q: 'How do I track my order?', a: 'Open Track an order at the bottom of any page and enter your order number and email, or sign in and open Account › Orders. You’ll see its progress from confirmed to delivered, and we email you when it ships.' },
+      { q: 'Can I change or cancel my order?', a: `Until we start packing, you can cancel an unpaid order yourself: open it under Account › Orders and choose Cancel order. To change an order, or if the button isn’t there, contact us at ${s.supportEmail}.` },
+      { q: 'Which payment methods do you accept?', a: `${s.payments.join(', ')}. Checkout shows every way to pay that is available right now.` },
       { q: 'Do I need an account to shop?', a: 'You can fill your bag without one. You’ll need to sign in at checkout so we can send updates and you can track your order.' },
       { q: 'How do coupon codes work?', a: 'Enter your code at checkout and press Apply. Codes aren’t case-sensitive. Some have a minimum order amount or an end date.' },
       { q: 'How do I return something?', a: `See Returns & refunds. In short: unused items within ${s.returnDays} days, refunded to your original payment method.` },

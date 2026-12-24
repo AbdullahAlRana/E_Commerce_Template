@@ -13,6 +13,7 @@
       <input type="search" placeholder="Search by order number, customer name or email" [ngModel]="search()" (ngModelChange)="onSearch($event)" aria-label="Search orders" />
     </label>
     <button type="button" class="btn btn-ghost" (click)="load(); loadCounts()"><s-icon name="refresh" [size]="16" />Refresh</button>
+    @if (auth.isAdmin) { <button type="button" class="btn btn-ghost" (click)="exportCsv()" [disabled]="exporting()"><s-icon name="arrowDown" [size]="16" />{{ exporting() ? 'Exporting…' : 'Export CSV' }}</button> }
   </div>
 
   <div class="table-wrap">
@@ -86,12 +87,12 @@
             @for (s of statuses(); track s.value) { <option [ngValue]="s.value" [disabled]="(o.status === 5 || o.status === 6) && s.value !== o.status">{{ s.label }}</option> }
           </select>
         </div>
-        <div class="field">
+        @if (o.paymentMethod !== 7) { <div class="field">
           <label for="o-pay">Payment</label>
           <select id="o-pay" class="input" [ngModel]="draftPayment()" (ngModelChange)="draftPayment.set(+$event)">
             @for (p of payments(); track p.value) { <option [ngValue]="p.value">{{ p.label }}</option> }
           </select>
-        </div>
+        </div> }
       </div>
       <div class="panel-actions">
         @if (nextStep(); as n) { @if (!dirty()) { <button type="button" class="btn btn-primary" (click)="advance()" [disabled]="saving()"><s-icon [name]="n.value === 3 ? 'truck' : 'check'" [size]="16" />Mark as {{ n.label.toLowerCase() }}</button> } }
@@ -101,6 +102,8 @@
         }
       </div>
     </section>
+
+    @if (o.paymentMethod === 7) { <studio-online-payments [order]="o" /> }
 
     <section class="panel">
       <h3>Delivery</h3>
@@ -139,6 +142,7 @@
         </div>
       </div>
       <div class="panel-actions">
+        @if (courier() && !o.trackingNumber && o.status > 0 && o.status < 3) { <button type="button" class="btn btn-ghost" (click)="book(o)" [disabled]="savingDelivery() || deliveryDirty()"><s-icon name="send" [size]="16" />Send to {{ courier() }}</button> }
         @if (o.trackingUrl) { <a class="btn btn-ghost" [href]="o.trackingUrl" target="_blank" rel="noopener"><s-icon name="truck" [size]="16" />Track parcel</a> }
         @if (deliveryDirty()) {
           <button type="button" class="btn btn-ghost" (click)="initDelivery(o)">Reset</button>
@@ -229,7 +233,7 @@
     <div class="panel-grid">
       <section class="panel">
         <h3>Customer</h3>
-        <div class="cell-person"><span class="avatar">{{ initials(o.customerName) }}</span><span><strong>{{ o.customerName || 'Customer' }}</strong>
+        <div class="cell-person"><span class="avatar">{{ initials(o.customerName) }}</span><span><strong>{{ o.customerName || 'Customer' }}</strong>@if (o.isGuest) { <span class="badge badge-neutral">Guest</span> }
           @if (o.customerEmail) { <a class="sub link" [href]="'mailto:' + o.customerEmail">{{ o.customerEmail }}</a> }</span></div>
         <p class="sub">Paid with {{ methods[o.paymentMethod] }}</p>
       </section>

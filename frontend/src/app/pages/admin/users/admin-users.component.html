@@ -81,6 +81,7 @@
           <span class="badge badge-dot" [class.badge-success]="d.profile.isActive" [class.badge-danger]="!d.profile.isActive">{{ d.profile.isActive ? 'Active' : 'Deactivated' }}</span>
           @if (isAdmin(d.profile)) { <span class="badge badge-brand"><s-icon name="shield" [size]="12" />Admin</span> }
           <span class="badge" [class.badge-success]="d.profile.emailConfirmed" [class.badge-warning]="!d.profile.emailConfirmed">{{ d.profile.emailConfirmed ? 'Email verified' : 'Email not verified' }}</span>
+          @if (d.profile.twoFactorEnabled) { <span class="badge badge-success">Two-step sign-in</span> }
           @if (d.profile.lockedOut) { <span class="badge badge-danger"><s-icon name="alert" [size]="12" />Locked out</span> }
           @for (l of d.profile.externalLogins; track l) { <span class="badge badge-neutral">{{ l }}</span> }
         </div>
@@ -119,6 +120,15 @@
       }
     </section>
 
+    @if (isEmployee(d.profile) && !isAdmin(d.profile)) {
+      <section class="panel">
+        <h3>What this employee may do</h3>
+        @for (x of permissions; track x.value) {
+          <label class="toggle-row"><span><strong>{{ x.label }}</strong><small>{{ x.hint }}</small></span><button type="button" class="switch" role="switch" [attr.aria-checked]="!!d.profile.permissions?.includes(x.value)" [attr.aria-label]="x.label" (click)="setPermission(d.profile, x.value, !d.profile.permissions?.includes(x.value))"><span class="switch-knob"></span></button></label>
+        }
+      </section>
+    }
+
     <section class="panel">
       <h3>Account actions</h3>
       <div class="action-list">
@@ -127,6 +137,7 @@
         @if (d.profile.lockedOut) { <button type="button" class="btn btn-ghost" (click)="run('unlock')" [disabled]="!!action()"><s-icon name="refresh" [size]="15" />Unlock account (too many failed sign-ins)</button> }
         @if (d.profile.id !== meId) {
           <button type="button" class="btn btn-ghost" (click)="run('signout')" [disabled]="!!action()"><s-icon name="logout" [size]="15" />Sign out of all devices</button>
+          @if (d.profile.twoFactorEnabled) { <button type="button" class="btn btn-ghost" (click)="resetTwoStep(d.profile)"><s-icon name="shield" [size]="15" />Turn off two-step sign-in (lost phone)</button> }
           @if (isAdmin(d.profile)) { <button type="button" class="btn btn-ghost" (click)="setAdmin(d.profile, false)"><s-icon name="shield" [size]="15" />Remove admin access</button> }
           @else { <button type="button" class="btn btn-ghost" (click)="setAdmin(d.profile, true)"><s-icon name="shield" [size]="15" />Make admin</button> }
           @if (d.profile.isActive) { <button type="button" class="btn btn-ghost danger" (click)="setActive(d.profile, false)"><s-icon name="ban" [size]="15" />Deactivate account</button> }

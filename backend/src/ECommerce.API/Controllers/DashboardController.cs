@@ -6,7 +6,7 @@ namespace ECommerce.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = "perm:reports")]
 public class DashboardController : ControllerBase
 {
     private readonly IDashboardService _svc;

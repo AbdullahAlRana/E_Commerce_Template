@@ -19,7 +19,10 @@ public sealed class ConsoleEmailSender(ILogger<ConsoleEmailSender> logger) : IEm
 
 public sealed class SmtpEmailSender(IConfiguration configuration) : IEmailSender
 {
-    public async Task SendAsync(string recipient, string subject, string htmlBody, CancellationToken ct = default)
+    public Task SendAsync(string recipient, string subject, string htmlBody, CancellationToken ct = default) => SendAsync(recipient, subject, htmlBody, null, ct);
+    public Task SendWithUnsubscribeAsync(string recipient, string subject, string htmlBody, string unsubscribeLink, CancellationToken ct = default) => SendAsync(recipient, subject, htmlBody, unsubscribeLink, ct);
+
+    private async Task SendAsync(string recipient, string subject, string htmlBody, string? unsubscribeLink, CancellationToken ct)
     {
         var host = configuration["Email:Smtp:Host"] ?? throw new InvalidOperationException("Email SMTP host is not configured.");
         var port = int.TryParse(configuration["Email:Smtp:Port"], out var configuredPort) ? configuredPort : 587;
@@ -32,6 +35,7 @@ public sealed class SmtpEmailSender(IConfiguration configuration) : IEmailSender
             IsBodyHtml = true
         };
         message.To.Add(recipient);
+        if (unsubscribeLink != null) message.Headers.Add("List-Unsubscribe", $"<{unsubscribeLink}>");
         using var client = new SmtpClient(host, port)
         {
             EnableSsl = !bool.TryParse(configuration["Email:Smtp:EnableSsl"], out var enableSsl) || enableSsl

@@ -1,0 +1,116 @@
+<section class="page-head">
+  <div class="tabs" role="tablist" aria-label="Stock">@for (t of tabs; track t.value) { <button type="button" role="tab" class="tab" [class.active]="tab() === t.value" [attr.aria-selected]="tab() === t.value" (click)="go(t.value)">{{ t.label }}</button> }</div>
+  <div class="page-actions">
+    @if (tab() === 'suppliers') { <button type="button" class="btn btn-primary" (click)="openSupplier()"><s-icon name="plus" [size]="16" />Add supplier</button> }
+    @else {
+      <button type="button" class="btn btn-ghost" (click)="openAdjust()"><s-icon name="edit" [size]="16" />Change stock</button>
+      <button type="button" class="btn btn-primary" (click)="newOrder()"><s-icon name="plus" [size]="16" />New purchase order</button>
+    }
+  </div>
+</section>
+
+<div class="card card-flush">
+  @if (tab() === 'history') {
+    <div class="toolbar">
+      <select class="input" [ngModel]="reason()" (ngModelChange)="filter(() => reason.set($event))" aria-label="Reason"><option [ngValue]="null">Every reason</option>@for (r of reasons; track $index) { <option [ngValue]="$index">{{ r }}</option> }</select>
+      @if (product(); as p) { <button type="button" class="btn btn-sm btn-ghost" (click)="filter(() => product.set(null))"><s-icon name="close" [size]="14" />{{ p.name }}</button> }
+    </div>
+  }
+  @if (tab() === 'orders') {
+    <div class="toolbar"><select class="input" [ngModel]="status()" (ngModelChange)="filter(() => status.set($event))" aria-label="Status"><option [ngValue]="null">Every status</option>@for (s of statuses; track $index) { <option [ngValue]="$index">{{ s.label }}</option> }</select></div>
+  }
+  @if (chosen().size && tab() === 'low') { <div class="bulkbar"><span><strong>{{ chosen().size }}</strong> selected</span><button type="button" class="btn btn-sm btn-primary" (click)="orderChosen()">Order these</button></div> }
+  <div class="table-wrap"><table class="table">
+    @switch (tab()) {
+      @case ('low') {
+        <thead><tr><th class="col-check"></th><th style="min-width:150px">Product</th><th class="num">In stock</th><th class="num">Warn at</th><th class="num">On order</th><th class="num">Sold in 30 days</th><th class="col-actions"></th></tr></thead>
+        <tbody>@for (l of low(); track key(l)) {
+          <tr><td class="col-check"><input type="checkbox" class="check" [checked]="chosen().has(key(l))" (change)="toggle(l)" [attr.aria-label]="'Select ' + l.name" /></td>
+            <td><strong>{{ l.name }}</strong><div class="sub mono">{{ l.sku }}</div></td><td class="num"><span class="badge" [class.badge-danger]="l.stock <= 0" [class.badge-warning]="l.stock > 0">{{ l.stock }}</span></td><td class="num">{{ l.threshold }}</td><td class="num">{{ l.onOrder || '—' }}</td><td class="num">{{ l.sold30 }}</td>
+            <td class="col-actions"><div class="row-actions"><button type="button" class="icon-btn" title="Change stock" [attr.aria-label]="'Change stock of ' + l.name" (click)="openAdjust(l)"><s-icon name="edit" [size]="16" /></button><button type="button" class="icon-btn" title="History" [attr.aria-label]="'History of ' + l.name" (click)="history(l)"><s-icon name="clock" [size]="16" /></button></div></td></tr>
+        } @empty { <tr><td colspan="7"><div class="empty">@if (loading()) { <p>Loading…</p> } @else { <div class="empty-icon"><s-icon name="check" [size]="22" /></div><h3>Nothing is running low</h3><p>Products appear here when they fall to their warning level. You also get an email.</p> }</div></td></tr> }</tbody>
+      }
+      @case ('history') {
+        <thead><tr><th>When</th><th style="min-width:150px">Product</th><th>Reason</th><th class="num">Change</th><th class="num">Left</th><th>By</th></tr></thead>
+        <tbody>@for (m of movements(); track m.id) {
+          <tr><td>{{ m.at | date:'MMM d, y' }}<div class="sub">{{ m.at | date:'h:mm a' }}</div></td><td><button type="button" class="link-plain" (click)="filter(() => product.set({ id: m.productId, name: m.product }))"><strong>{{ m.product }}</strong></button>@if (m.option) { <div class="sub">{{ m.option }}</div> }</td>
+            <td>{{ reasons[m.reason] }}@if (m.reference) { <span class="mono"> {{ m.reference }}</span> }@if (m.note) { <div class="sub">{{ m.note }}</div> }</td><td class="num"><strong [class.success]="m.change > 0" [class.danger]="m.change < 0">{{ m.change > 0 ? '+' : '−' }}{{ m.change > 0 ? m.change : -m.change }}</strong></td><td class="num">{{ m.balance }}</td><td>{{ m.by || 'The store' }}</td></tr>
+        } @empty { <tr><td colspan="6"><div class="empty">{{ loading() ? 'Loading…' : 'No changes to show.' }}</div></td></tr> }</tbody>
+      }
+      @case ('orders') {
+        <thead><tr><th>Order</th><th>Supplier</th><th>Expected</th><th>Status</th><th class="num">Received</th><th class="num">Total</th></tr></thead>
+        <tbody>@for (o of orders(); track o.id) {
+          <tr class="clickable" (click)="view(o)"><td><button type="button" class="link-plain mono"><strong>{{ o.number }}</strong></button><div class="sub">{{ o.createdAt | date:'MMM d, y' }}</div></td><td>{{ o.supplier }}</td><td>{{ o.expectedAt ? (o.expectedAt | date:'MMM d, y':'UTC') : '—' }}</td><td><span class="badge badge-dot" [class]="'badge badge-dot badge-' + statuses[o.status].tone">{{ statuses[o.status].label }}</span></td><td class="num">{{ sum(o, 'received') }} / {{ sum(o, 'quantity') }}</td><td class="num"><strong>{{ o.total | currency }}</strong></td></tr>
+        } @empty { <tr><td colspan="6"><div class="empty">@if (loading()) { <p>Loading…</p> } @else { <div class="empty-icon"><s-icon name="truck" [size]="22" /></div><h3>No purchase orders</h3><p>Write down what you order from suppliers. When it arrives, one click adds it to the stock.</p> }</div></td></tr> }</tbody>
+      }
+      @case ('suppliers') {
+        <thead><tr><th>Supplier</th><th>Contact</th><th>Notes</th><th class="col-actions"></th></tr></thead>
+        <tbody>@for (s of suppliers(); track s.id) {
+          <tr><td><button type="button" class="link-plain" (click)="openSupplier(s)"><strong>{{ s.name }}</strong></button></td><td>{{ s.contactName || '' }}<div class="sub">{{ s.phone }} {{ s.email }}</div></td><td class="muted">{{ s.notes }}</td><td class="col-actions"><div class="row-actions"><button type="button" class="icon-btn" [attr.aria-label]="'Edit ' + s.name" (click)="openSupplier(s)"><s-icon name="edit" [size]="16" /></button><button type="button" class="icon-btn danger" [attr.aria-label]="'Delete ' + s.name" (click)="removeSupplier(s)"><s-icon name="trash" [size]="16" /></button></div></td></tr>
+        } @empty { <tr><td colspan="4"><div class="empty">{{ loading() ? 'Loading…' : 'No suppliers yet.' }}</div></td></tr> }</tbody>
+      }
+    }
+  </table></div>
+  @if (tab() === 'history' || tab() === 'orders') { <studio-pagination [page]="page()" [pageSize]="pageSize()" [total]="total()" (pageChange)="page.set($event); load()" (pageSizeChange)="pageSize.set($event); page.set(1); load()" /> }
+</div>
+
+<studio-drawer [open]="adjusting()" eyebrow="Stock" title="Change stock" (closed)="adjusting.set(false)">
+  @if (item(); as i) {
+    <div class="row-split"><span><strong>{{ i.name }}</strong><span class="sub">{{ i.stock }} in stock now</span></span><button type="button" class="btn btn-sm btn-ghost" (click)="item.set(null)">Choose another</button></div>
+    <div class="field"><label for="a-why">What happened?</label><select id="a-why" class="input" [ngModel]="why()" (ngModelChange)="why.set($event); counted.set(null)">@for (r of byHand; track r) { <option [ngValue]="r">{{ reasons[r] }}</option> }</select></div>
+    <div class="field"><label for="a-n">{{ why() === 7 ? 'How many are there really?' : 'How many?' }}</label><input id="a-n" class="input" type="number" min="0" step="1" [ngModel]="counted()" (ngModelChange)="counted.set(number($event))" />
+      @if (change()) { <span class="field-hint">Stock goes from {{ i.stock }} to {{ i.stock + change() }}.</span> }</div>
+    <div class="field"><label for="a-note">Note <span class="optional">Optional</span></label><input id="a-note" class="input" maxlength="300" [ngModel]="note()" (ngModelChange)="note.set($event)" /></div>
+  } @else { <studio-product-picker (picked)="item.set($event)" /> }
+  <div drawer-footer class="drawer-actions"><button type="button" class="btn btn-ghost" (click)="adjusting.set(false)">Cancel</button><span class="spacer"></span><button type="button" class="btn btn-primary" (click)="saveAdjust()" [disabled]="!item() || !change() || item()!.stock + change() < 0 || saving()">Save</button></div>
+</studio-drawer>
+
+<studio-drawer [open]="!!form()" [wide]="true" eyebrow="Purchase order" [title]="form()?.id ? 'Edit draft' : 'New purchase order'" (closed)="form.set(null)">
+  @if (form(); as f) {
+    <div class="field-row">
+      <div class="field"><label for="po-s">Supplier</label><select id="po-s" class="input" [ngModel]="f.supplierId" (ngModelChange)="patch({ supplierId: $event })"><option value="" disabled>Choose a supplier</option>@for (s of suppliers(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></div>
+      <div class="field"><label for="po-d">Expected on <span class="optional">Optional</span></label><input id="po-d" class="input" type="date" [ngModel]="f.expectedAt" (ngModelChange)="patch({ expectedAt: $event })" /></div>
+    </div>
+    <section class="panel">
+      <h3>Products</h3>
+      <studio-product-picker placeholder="Add a product by name or SKU" (picked)="addLine($event)" />
+      @if (f.items.length) { <table class="table"><thead><tr><th style="min-width:150px">Product</th><th>Quantity</th><th>Cost each</th><th class="num">Total</th><th></th></tr></thead><tbody>
+        @for (i of f.items; track i.productId + i.variantId; let k = $index) {
+          <tr><td><strong>{{ i.name }}</strong></td><td><input class="input input-sm" style="width:88px" type="number" min="1" step="1" [ngModel]="i.quantity" (ngModelChange)="line(k, { quantity: +$event || 0 })" [attr.aria-label]="'Quantity of ' + i.name" /></td><td><input class="input input-sm" style="width:104px" type="number" min="0" step="0.01" [ngModel]="i.unitCost" (ngModelChange)="line(k, { unitCost: +$event || 0 })" [attr.aria-label]="'Cost of ' + i.name" /></td><td class="num">{{ i.quantity * i.unitCost | currency }}</td><td><button type="button" class="icon-btn danger" (click)="removeLine(k)" [attr.aria-label]="'Remove ' + i.name"><s-icon name="trash" [size]="15" /></button></td></tr>
+        }</tbody></table><dl class="totals"><div class="grand"><dt>Total</dt><dd>{{ formTotal() | currency }}</dd></div></dl> }
+    </section>
+    <div class="field"><label for="po-n">Note <span class="optional">Optional</span></label><textarea id="po-n" class="input" rows="2" maxlength="1000" [ngModel]="f.note" (ngModelChange)="patch({ note: $event })"></textarea></div>
+  }
+  <div drawer-footer class="drawer-actions"><button type="button" class="btn btn-ghost" (click)="form.set(null)">Cancel</button><span class="spacer"></span><button type="button" class="btn btn-ghost" (click)="saveOrder(false)" [disabled]="saving()">Save draft</button><button type="button" class="btn btn-primary" (click)="saveOrder(true)" [disabled]="saving()">Save as ordered</button></div>
+</studio-drawer>
+
+<studio-drawer [open]="!!viewing()" [wide]="true" [eyebrow]="viewing()?.supplier ?? ''" [title]="viewing()?.number ?? ''" (closed)="viewing.set(null)">
+  @if (viewing(); as o) {
+    @let open = o.status === 1 || o.status === 2;
+    <div class="order-head"><span class="badge badge-dot" [class]="'badge badge-dot badge-' + statuses[o.status].tone">{{ statuses[o.status].label }}</span>@if (o.expectedAt) { <span class="muted">Expected {{ o.expectedAt | date:'mediumDate':'UTC' }}</span> }</div>
+    <table class="table"><thead><tr><th style="min-width:150px">Product</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Cost</th>@if (open) { <th>Arrived now</th> }</tr></thead><tbody>
+      @for (i of o.items; track i.id) { <tr><td><strong>{{ i.name }}</strong></td><td class="num">{{ i.quantity }}</td><td class="num">{{ i.received }}</td><td class="num">{{ i.unitCost | currency }}</td>@if (open) { <td><input class="input input-sm" style="width:88px" type="number" min="0" [max]="i.quantity - i.received" [disabled]="i.received >= i.quantity" [ngModel]="arrived()[i.id]" (ngModelChange)="setArrived(i.id, $event)" [attr.aria-label]="'Arrived of ' + i.name" /></td> }</tr> }</tbody></table>
+    <dl class="totals"><div class="grand"><dt>Total</dt><dd>{{ o.total | currency }}</dd></div></dl>
+    @if (o.note) { <p class="note">{{ o.note }}</p> }
+    @if (open) { <label class="toggle-row"><span><strong>Use these costs from now on</strong><small>Profit of future sales is worked out with what this delivery cost.</small></span><input type="checkbox" class="check" [ngModel]="updateCost()" (ngModelChange)="updateCost.set($event)" /></label> }
+  }
+  <div drawer-footer class="drawer-actions">
+    @if (viewing(); as o) {
+      @if (o.status < 3) { <button type="button" class="btn btn-ghost danger" (click)="setStatus(o, 4)" [disabled]="saving()">Cancel order</button> }
+      <span class="spacer"></span>
+      @if (o.status === 0) { <button type="button" class="btn btn-ghost" (click)="edit(o)">Edit</button><button type="button" class="btn btn-primary" (click)="setStatus(o, 1)" [disabled]="saving()">Mark as ordered</button> }
+      @else if (o.status < 3) { <button type="button" class="btn btn-primary" (click)="receive(o)" [disabled]="saving() || !comingIn()">Add {{ comingIn() }} to stock</button> }
+      @else { <button type="button" class="btn btn-ghost" (click)="viewing.set(null)">Close</button> }
+    }
+  </div>
+</studio-drawer>
+
+<studio-drawer [open]="!!supplier()" eyebrow="Supplier" [title]="supplier()?.name || 'New supplier'" (closed)="supplier.set(null)">
+  @if (supplier(); as s) {
+    <div class="field"><label for="s-n">Name</label><input id="s-n" class="input" maxlength="120" [ngModel]="s.name" (ngModelChange)="patchSupplier({ name: $event })" /></div>
+    <div class="field"><label for="s-c">Contact person</label><input id="s-c" class="input" maxlength="120" [ngModel]="s.contactName" (ngModelChange)="patchSupplier({ contactName: $event })" /></div>
+    <div class="field-row"><div class="field"><label for="s-p">Phone</label><input id="s-p" class="input" type="tel" maxlength="40" [ngModel]="s.phone" (ngModelChange)="patchSupplier({ phone: $event })" /></div><div class="field"><label for="s-e">Email</label><input id="s-e" class="input" type="email" maxlength="256" [ngModel]="s.email" (ngModelChange)="patchSupplier({ email: $event })" /></div></div>
+    <div class="field"><label for="s-o">Notes</label><textarea id="s-o" class="input" rows="3" maxlength="1000" [ngModel]="s.notes" (ngModelChange)="patchSupplier({ notes: $event })"></textarea></div>
+  }
+  <div drawer-footer class="drawer-actions"><button type="button" class="btn btn-ghost" (click)="supplier.set(null)">Cancel</button><span class="spacer"></span><button type="button" class="btn btn-primary" (click)="saveSupplier()" [disabled]="saving()">Save</button></div>
+</studio-drawer>

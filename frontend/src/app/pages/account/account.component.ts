@@ -10,6 +10,7 @@ import { IconComponent } from '../admin/ui/icon.component';
 import { ConfirmDialogComponent, ConfirmService, ToastsComponent } from '../admin/ui/feedback';
 import { initials } from '../admin/ui/labels';
 import { AccountState } from './account-state';
+import { LiveService } from '../../core/services/live.service';
 
 @Component({
   selector: 'app-account',
@@ -45,10 +46,9 @@ import { AccountState } from './account-state';
             <a routerLink="/account/profile" routerLinkActive="active"><s-icon name="users" />Personal details</a>
             <a routerLink="/account/security" routerLinkActive="active"><s-icon name="shield" />Sign-in &amp; security</a>
             <a routerLink="/account/privacy" routerLinkActive="active"><s-icon name="eye" />Privacy &amp; data</a>
-            @if (state.isAdmin()) {
-              <span class="acct-nav-title">Store admin</span>
-              <a routerLink="/account/admin" routerLinkActive="active"><s-icon name="sparkle" />Admin tools</a>
-              <a routerLink="/admin"><s-icon name="store" />Open Studio</a>
+            @if (auth.isStaff) {
+              <span class="acct-nav-title">Store team</span>
+              <a [routerLink]="auth.staffHome"><s-icon name="store" />Open Studio</a>
             }
             <button type="button" class="danger" (click)="signOut()"><s-icon name="logout" />Sign out</button>
           </nav>
@@ -71,8 +71,10 @@ export class AccountComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   crumbs = signal<Crumb[]>([]);
 
+  private live = inject(LiveService);
   ngOnInit() {
     this.state.refresh();
+    this.live.order$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.state.refresh());
     this.setCrumbs();
     this.router.events.pipe(filter(e => e instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.setCrumbs());
   }

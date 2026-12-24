@@ -1,9 +1,12 @@
+import { LiveService } from '../../../core/services/live.service';
 import { StoreSettingsService } from '../../../core/services/store-settings.service';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
+import { AuthService } from '../../../core/services/auth.service';
+import { saveFile, today } from '../../../shared/save-file';
 import { ProductService } from '../../../core/services/product.service';
 import { CategoryService } from '../../../core/services/category.service';
 import { BrandService } from '../../../core/services/brand.service';
@@ -14,18 +17,20 @@ import { DrawerComponent } from '../ui/drawer.component';
 import { PaginationComponent } from '../ui/pagination.component';
 import { RichEditorComponent } from '../ui/rich-editor.component';
 import { ConfirmService, ToastService } from '../ui/feedback';
+import { ProductOptions, VariantEditorComponent, optionsOf, optionsProblem } from './variant-editor.component';
+import { ProductImportComponent } from './product-import.component';
 import { debounce, stockTone } from '../ui/labels';
 
 interface ProductForm {
   name: string; sku: string; barcode: string; description: string; price: number | null; discountPrice: number | null; stockQuantity: number | null;
-  categoryId: string; brandId: string; images: string[]; isActive: boolean; isFeatured: boolean;
+  categoryId: string; brandId: string; images: string[]; isActive: boolean; isFeatured: boolean; costPrice: number | null; lowStockThreshold: number | null; options: ProductOptions | null;
 }
-const emptyForm = (): ProductForm => ({ name: '', sku: '', barcode: '', description: '', price: null, discountPrice: null, stockQuantity: 0, categoryId: '', brandId: '', images: [], isActive: true, isFeatured: false });
+const emptyForm = (): ProductForm => ({ name: '', sku: '', barcode: '', description: '', price: null, discountPrice: null, stockQuantity: 0, categoryId: '', brandId: '', images: [], isActive: true, isFeatured: false, costPrice: null, lowStockThreshold: null, options: null });
 
 @Component({
   selector: 'app-admin-products',
   standalone: true,
-  imports: [CurrencyPipe, FormsModule, IconComponent, DrawerComponent, PaginationComponent, RichEditorComponent],
+  imports: [VariantEditorComponent, ProductImportComponent, CurrencyPipe, FormsModule, IconComponent, DrawerComponent, PaginationComponent, RichEditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-products.component.html'
 })
@@ -77,13 +82,26 @@ export class AdminProductsComponent implements OnInit {
     if (!f.categoryId) e['categoryId'] = 'Choose a category.';
     if (f.price === null || f.price < 0) e['price'] = 'Enter a price of 0 or more.';
     if (f.discountPrice !== null && f.price !== null && (f.discountPrice < 0 || f.discountPrice >= f.price)) e['discountPrice'] = 'Sale price must be lower than the price.';
-    if (f.stockQuantity === null || f.stockQuantity < 0 || !Number.isInteger(f.stockQuantity)) e['stockQuantity'] = 'Enter a whole number of 0 or more.';
+    if (f.costPrice !== null && f.costPrice < 0) e['costPrice'] = 'Enter a cost of 0 or more.';
+    if (f.options) { const problem = optionsProblem(f.options); if (problem) e['options'] = problem; }
+    else if (f.stockQuantity === null || f.stockQuantity < 0 || !Number.isInteger(f.stockQuantity)) e['stockQuantity'] = 'Enter a whole number of 0 or more.';
     return e;
   });
   saving$ = computed(() => this.form().price && this.form().discountPrice ? Math.round((1 - this.form().discountPrice! / this.form().price!) * 100) : 0);
 
   stockTone = stockTone;
   readonly Math = Math;
+  readonly isAdmin = inject(AuthService).isAdmin;
+  importing = signal(false);
+  margin = computed(() => { const f = this.form(), price = f.discountPrice ?? f.price; return price && f.costPrice !== null ? Math.round((1 - f.costPrice / price) * 100) : null; });
+  exporting = signal(false);
+  exportCsv() {
+    this.exporting.set(true);
+    this.svc.exportCsv().subscribe({
+      next: file => { this.exporting.set(false); saveFile(file, `products-${today()}.csv`); },
+      error: () => { this.exporting.set(false); this.toast.show('The products could not be exported.', 'error'); }
+    });
+  }
   /** Em-space indent so native <option>s show the category hierarchy. */
   pad(depth: number) { return ' '.repeat(Math.max(0, (depth || 1) - 1)); }
   clearSelection() { this.selected.set(new Set()); }
@@ -96,6 +114,7 @@ export class AdminProductsComponent implements OnInit {
 
   private searchLater = debounce(() => { this.page.set(1); this.load(); }, 300);
 
+  constructor() { inject(LiveService).on(['products', 'catalog'], inject(DestroyRef), () => { if (!this.selected().size) this.load(); }); }
   ngOnInit() {
     const q = this.route.snapshot.queryParamMap;
     if (q.get('stock')) this.stock.set(q.get('stock') as 'low');
@@ -167,13 +186,13 @@ export class AdminProductsComponent implements OnInit {
   openEdit(p: Product) {
     this.editing.set(p);
     this.setForm({ name: p.name, sku: p.sku, barcode: p.barcode ?? '', description: p.description ?? '', price: p.price, discountPrice: p.discountPrice ?? null, stockQuantity: p.stockQuantity,
-      categoryId: p.categoryId, brandId: p.brandId ?? '', images: [...(p.images ?? [])].sort((a, b) => a.sortOrder - b.sortOrder).map(i => i.url), isActive: p.isActive, isFeatured: p.isFeatured });
+      categoryId: p.categoryId, brandId: p.brandId ?? '', images: [...(p.images ?? [])].sort((a, b) => a.sortOrder - b.sortOrder).map(i => i.url), isActive: p.isActive, isFeatured: p.isFeatured, costPrice: p.costPrice ?? null, lowStockThreshold: p.lowStockThreshold ?? null, options: optionsOf(p) });
     this.drawerOpen.set(true);
   }
   duplicate(p: Product) {
     this.openEdit(p);
     this.editing.set(null);
-    this.form.update(f => ({ ...f, name: `${f.name} (copy)`, sku: `${f.sku}-COPY`, barcode: '', isActive: false }));
+    this.form.update(f => ({ ...f, name: `${f.name} (copy)`, sku: `${f.sku}-COPY`, barcode: '', isActive: false, options: optionsOf(p, true) }));
   }
   private setForm(f: ProductForm) { this.form.set(f); this.snapshot = JSON.stringify(f); this.submitted.set(false); this.imageUrl = ''; }
   patch(change: Partial<ProductForm>) { this.form.update(f => ({ ...f, ...change })); }
@@ -190,7 +209,9 @@ export class AdminProductsComponent implements OnInit {
     if (Object.keys(this.errors()).length) { this.toast.show('Please fix the highlighted fields.', 'error'); return; }
     const f = this.form();
     const body = { name: f.name.trim(), sku: f.sku.trim(), barcode: f.barcode.trim() || null, description: f.description.trim() || null, price: f.price, discountPrice: f.discountPrice, stockQuantity: f.stockQuantity,
-      categoryId: f.categoryId, brandId: f.brandId || null, imageUrls: f.images, isActive: f.isActive, isFeatured: f.isFeatured };
+      categoryId: f.categoryId, brandId: f.brandId || null, imageUrls: f.images, isActive: f.isActive, isFeatured: f.isFeatured, costPrice: f.costPrice, lowStockThreshold: f.lowStockThreshold,
+      stockWas: this.editing()?.stockQuantity, option1Name: f.options?.option1Name.trim() || null, option2Name: f.options?.option2Name.trim() || null,
+      variants: (f.options?.variants ?? []).map(v => ({ ...v, option2: v.option2 || null, sku: v.sku.trim() || null, barcode: v.barcode.trim() || null, priceExtra: v.priceExtra ?? 0, imageUrl: v.imageUrl || null })) };
     const edit = this.editing();
     this.saving.set(true);
     (edit ? this.svc.update(edit.id, body) : this.svc.create(body)).subscribe({
@@ -224,11 +245,14 @@ export class AdminProductsComponent implements OnInit {
   makePrimary(i: number) { const imgs = [...this.form().images]; const [img] = imgs.splice(i, 1); this.patch({ images: [img, ...imgs] }); }
   removeImage(i: number) { this.patch({ images: this.form().images.filter((_, k) => k !== i) }); }
 
+  toggleOptions() { this.patch({ options: this.form().options ? null : optionsOf(this.editing()) ?? { option1Name: 'Size', option2Name: '', variants: [] } }); }
+
   storeLink(p: Product) { return `/products/${p.slug}`; }
 
   private payload(p: Product, change: Partial<{ isActive: boolean; isFeatured: boolean }>) {
     return { name: p.name, sku: p.sku, barcode: p.barcode ?? null, description: p.description ?? null, price: p.price, discountPrice: p.discountPrice ?? null, stockQuantity: p.stockQuantity,
       categoryId: p.categoryId, brandId: p.brandId ?? null, imageUrls: [...(p.images ?? [])].sort((a, b) => a.sortOrder - b.sortOrder).map(i => i.url),
-      isActive: p.isActive, isFeatured: p.isFeatured, ...change };
+      // Without `variants` the API leaves the options as they are.
+      isActive: p.isActive, isFeatured: p.isFeatured, costPrice: p.costPrice ?? null, lowStockThreshold: p.lowStockThreshold ?? null, stockWas: p.stockQuantity, option1Name: p.option1Name ?? null, option2Name: p.option2Name ?? null, ...change };
   }
 }

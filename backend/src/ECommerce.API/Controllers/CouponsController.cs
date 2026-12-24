@@ -12,16 +12,16 @@ public class CouponsController : ControllerBase
     private readonly ICouponService _svc;
     public CouponsController(ICouponService svc) => _svc = svc;
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Policy = "perm:marketing")]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
         => Ok(await _svc.GetAllAsync(page, pageSize, ct));
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Policy = "perm:marketing")]
     [HttpPost]
     public async Task<IActionResult> Create(CreateCouponRequest request, CancellationToken ct = default) => Ok(await _svc.CreateAsync(request, ct));
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Policy = "perm:marketing")]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, UpdateCouponRequest request, CancellationToken ct = default)
     {
@@ -29,7 +29,7 @@ public class CouponsController : ControllerBase
         return r == null ? NotFound() : Ok(r);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Policy = "perm:marketing")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct = default)
         => (await _svc.DeleteAsync(id, ct)) ? NoContent() : NotFound();

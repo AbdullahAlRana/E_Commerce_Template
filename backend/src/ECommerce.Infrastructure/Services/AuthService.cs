@@ -2,7 +2,9 @@ using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
 using ECommerce.Application.DTOs.Auth;
 using ECommerce.Application.Services.Interfaces;
+using ECommerce.Application.Common;
 using ECommerce.Infrastructure.Identity;
+using ECommerce.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 
@@ -18,10 +20,12 @@ public class AuthService : IAuthService
     private readonly IEmailSender _emailSender;
     private readonly ISmsSender _smsSender;
     private readonly IStoreSettingsService _settings;
+    private readonly AppDbContext _db;
 
     public AuthService(UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn, JwtTokenService jwt,
-        IConfiguration config, IEmailSender emailSender, ISmsSender smsSender, IStoreSettingsService settings)
+        IConfiguration config, IEmailSender emailSender, ISmsSender smsSender, IStoreSettingsService settings, AppDbContext db)
     {
+        _db = db;
         _users = users; _signIn = signIn; _jwt = jwt; _config = config;
         _emailSender = emailSender; _smsSender = smsSender; _settings = settings;
     }
@@ -68,7 +72,27 @@ public class AuthService : IAuthService
         var result = await _signIn.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
         if (!result.Succeeded) throw new UnauthorizedAccessException("Invalid email or password.");
         if (!user.EmailConfirmed) throw new UnauthorizedAccessException("Verify your email address before signing in.");
+        if (user.TwoFactorEnabled)
+        {
+            if (string.IsNullOrWhiteSpace(request.Code)) return new AuthResponse { TwoFactorRequired = true };
+            if (!await CheckCodeAsync(user, request.Code))
+            {
+                // Counts like a wrong password, so codes can't be guessed.
+                await _users.AccessFailedAsync(user);
+                throw new UnauthorizedAccessException("That code isn’t right. Wait for the next one in your app and try again.");
+            }
+            await _users.ResetAccessFailedCountAsync(user);
+        }
         return await IssueTokensAsync(user);
+    }
+
+    /// <summary>A six-digit code from the app, or one of the recovery codes, each of which works once.</summary>
+    internal async Task<bool> CheckCodeAsync(ApplicationUser user, string code)
+    {
+        var digits = code.Replace(" ", "").Replace("-", "");
+        return digits.Length == 6 && digits.All(char.IsAsciiDigit)
+            ? await _users.VerifyTwoFactorTokenAsync(user, _users.Options.Tokens.AuthenticatorTokenProvider, digits)
+            : (await _users.RedeemTwoFactorRecoveryCodeAsync(user, code.Trim().ToUpperInvariant())).Succeeded;
     }
 
     public async Task<AuthResponse> ExternalLoginAsync(string provider, string providerKey, string email, bool emailVerified, string firstName, string lastName, CancellationToken ct = default)
@@ -107,6 +131,8 @@ public class AuthService : IAuthService
             }
         }
         if (!user.IsActive) throw new UnauthorizedAccessException("This account is not active.");
+        if (user.TwoFactorEnabled) throw new UnauthorizedAccessException("This account uses two-step sign-in. Sign in with your email, password and code.");
+        if (user.EmailConfirmed) await GuestOrders.AttachAsync(_db, user.Id, user.Email, ct);
         return await IssueTokensAsync(user);
     }
 
@@ -117,6 +143,8 @@ public class AuthService : IAuthService
         if (user.EmailConfirmed) throw new InvalidOperationException("This verification link is invalid or expired.");
         var result = await _users.ConfirmEmailAsync(user, token);
         if (!result.Succeeded) throw new InvalidOperationException("This verification link is invalid or expired.");
+        // Orders placed with this address before the account existed now belong to it.
+        await GuestOrders.AttachAsync(_db, user.Id, user.Email, ct);
         return await IssueTokensAsync(user);
     }
 
@@ -160,6 +188,7 @@ public class AuthService : IAuthService
         var user = _users.Users.FirstOrDefault(candidate => candidate.PhoneNumber == phoneNumber && candidate.PhoneNumberConfirmed && candidate.IsActive);
         if (user == null || !await _users.VerifyTwoFactorTokenAsync(user, TokenOptions.DefaultPhoneProvider, code))
             throw new UnauthorizedAccessException("The phone number or code is invalid or expired.");
+        if (user.TwoFactorEnabled) throw new UnauthorizedAccessException("This account uses two-step sign-in. Sign in with your email, password and code.");
         return await IssueTokensAsync(user);
     }
 
@@ -249,7 +278,9 @@ public class AuthService : IAuthService
                 LastName = user.LastName,
                 Phone = user.PhoneNumber,
                 PhoneNumberConfirmed = user.PhoneNumberConfirmed,
-                Roles = roles
+                Roles = roles,
+                Permissions = StaffPermissions.Of(roles, user.Permissions),
+                MustSetUpTwoStep = !user.TwoFactorEnabled && roles.Any(r => r is "Admin" or "Employee") && (await _settings.GetAsync()).RequireStaffTwoStep
             }
         };
     }

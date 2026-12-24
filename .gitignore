@@ -7,3 +7,6 @@
 .vs/
 *.user
 *.suo
+
+# Settings of a server
+.env

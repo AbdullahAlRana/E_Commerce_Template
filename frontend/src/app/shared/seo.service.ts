@@ -47,7 +47,7 @@ export class SeoService {
   set(page: PageSeo) {
     const s = this.store.settings();
     const site = s.storeName || 'Everyday';
-    const freeOver = s.freeShippingThreshold == null ? '' : ` Complimentary delivery on orders over ${this.money(s.freeShippingThreshold)}.`;
+    const freeOver = s.freeShippingThreshold == null || s.deliveryByArea ? '' : ` Complimentary delivery on orders over ${this.money(s.freeShippingThreshold)}.`;
     const fallback = `Considered essentials for the spaces you live in and the moments you make.${freeOver}`;
     const full = page.title ? `${page.title} · ${site}` : `${site} — Considered essentials for everyday living`;
     const description = shorten(page.description || fallback);

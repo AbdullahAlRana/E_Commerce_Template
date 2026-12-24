@@ -6,6 +6,10 @@ namespace ECommerce.Domain.Entities;
 public class Order : BaseEntity
 {
     public string UserId { get; set; } = string.Empty;
+    /// <summary>Set when somebody ordered without an account. UserId is then a one-off "guest:…" value.</summary>
+    public string? GuestEmail { get; set; }
+    /// <summary>Secret in the guest's order link.</summary>
+    public string? GuestKey { get; set; }
     public string OrderNumber { get; set; } = string.Empty;
     /// <summary>Stable client-generated identifier used to safely replay an offline POS sale.</summary>
     public string? PosTransactionId { get; set; }
@@ -35,6 +39,9 @@ public class Order : BaseEntity
     public string? CouponCode { get; set; }
 
     // Doorstep delivery: who is carrying the parcel and how to reach them.
+    public string? DeliveryZoneName { get; set; }
+    /// <summary>Number the courier's own system gave this parcel.</summary>
+    public string? CourierReference { get; set; }
     public Guid? DeliveryPartnerId { get; set; }
     public DeliveryPartner? DeliveryPartner { get; set; }
     public string? DeliveryManName { get; set; }
@@ -48,6 +55,7 @@ public class Order : BaseEntity
     public string? DeliveredTo { get; set; }
 
     public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();
+    public ICollection<OnlinePayment> OnlinePayments { get; set; } = new List<OnlinePayment>();
     public ICollection<PosPayment> PosPayments { get; set; } = new List<PosPayment>();
     public ICollection<PosRefund> PosRefunds { get; set; } = new List<PosRefund>();
     public ICollection<ReturnRequest> Returns { get; set; } = new List<ReturnRequest>();

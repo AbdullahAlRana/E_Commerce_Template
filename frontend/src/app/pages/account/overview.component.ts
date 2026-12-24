@@ -5,12 +5,15 @@ import { OrderService } from '../../core/services/order.service';
 import { Order } from '../../core/models';
 import { IconComponent } from '../admin/ui/icon.component';
 import { orderStatus } from '../admin/ui/labels';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { LiveService } from '../../core/services/live.service';
+import { ToReviewComponent } from '../../shared/to-review.component';
 import { AccountState } from './account-state';
 
 @Component({
   selector: 'app-account-overview',
   standalone: true,
-  imports: [CurrencyPipe, DatePipe, RouterLink, IconComponent],
+  imports: [CurrencyPipe, DatePipe, RouterLink, IconComponent, ToReviewComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="acct-head">
@@ -34,6 +37,8 @@ import { AccountState } from './account-state';
         <a class="card kpi" routerLink="/account/addresses"><div class="kpi-top"><span class="kpi-label">Addresses</span><span class="kpi-icon"><s-icon name="truck" [size]="16" /></span></div>
           <div class="kpi-value">{{ p.stats.addresses }}</div><span class="sub">For faster checkout</span></a>
       </div>
+
+      <app-to-review />
 
       <div class="grid-2-1">
         <section class="card section-card">
@@ -80,7 +85,7 @@ import { AccountState } from './account-state';
           <div class="quick-grid">
             <a class="quick" routerLink="/admin/orders" [queryParams]="{ status: 0 }"><span class="kpi-icon"><s-icon name="receipt" [size]="16" /></span><strong>Pending orders</strong><span>Confirm and fulfil</span></a>
             <a class="quick" routerLink="/admin/products" [queryParams]="{ new: 1 }"><span class="kpi-icon"><s-icon name="plus" [size]="16" /></span><strong>Add a product</strong><span>Grow the catalog</span></a>
-            <a class="quick" routerLink="/account/admin"><span class="kpi-icon"><s-icon name="sparkle" [size]="16" /></span><strong>Admin tools</strong><span>Store snapshot and team</span></a>
+            <a class="quick" routerLink="/admin/messages"><span class="kpi-icon"><s-icon name="chat" [size]="16" /></span><strong>Messages</strong><span>Answer shoppers</span></a>
           </div>
         </section>
       }
@@ -97,7 +102,9 @@ export class AccountOverviewComponent implements OnInit {
   status = orderStatus;
   greeting = (() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; })();
 
-  ngOnInit() {
+  constructor() { inject(LiveService).order$.pipe(takeUntilDestroyed()).subscribe(() => this.loadOrders()); }
+  ngOnInit() { this.loadOrders(); }
+  private loadOrders() {
     this.ordersApi.myOrders(1, 3).subscribe({ next: r => { this.orders.set(r.items); this.loadingOrders.set(false); }, error: () => this.loadingOrders.set(false) });
   }
   count(o: Order) { return o.items.reduce((a, i) => a + i.quantity, 0); }

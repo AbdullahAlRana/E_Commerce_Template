@@ -30,6 +30,9 @@ public class AccountProfileDto
     public bool HasPassword { get; set; }
     public IList<string> ExternalLogins { get; set; } = new List<string>();
     public bool LockedOut { get; set; }
+    public bool TwoFactorEnabled { get; set; }
+    public bool BagReminders { get; set; }
+    public IList<string> Permissions { get; set; } = new List<string>();
     public AccountStatsDto Stats { get; set; } = new();
 }
 

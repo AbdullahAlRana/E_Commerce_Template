@@ -79,4 +79,17 @@ public class UsersController : ControllerBase
         if (role == "Admin" && id == CurrentUserId) return BadRequest(new { message = "You can't remove your own admin access." });
         return (await _svc.RemoveRoleAsync(id, role, ct)) ? NoContent() : NotFound();
     }
+
+    public sealed record PermissionsRequest(List<string> Permissions);
+
+    [HttpPut("{id}/permissions")]
+    public async Task<IActionResult> SetPermissions(string id, PermissionsRequest request, CancellationToken ct = default)
+        => await _svc.SetPermissionsAsync(id, request.Permissions, ct) ? NoContent() : NotFound();
+
+    [HttpPost("{id}/two-step/reset")]
+    public async Task<IActionResult> ResetTwoStep(string id, CancellationToken ct = default)
+    {
+        if (id == CurrentUserId) return BadRequest(new { message = "Turn off two-step sign-in in your own account settings." });
+        return await _svc.ResetTwoStepAsync(id, ct) ? NoContent() : NotFound();
+    }
 }

@@ -1,0 +1,47 @@
+<div class="notices" aria-live="polite">
+  @if (notes.latest(); as n) {
+    <div class="notice"><button type="button" class="body" (click)="openNote(n.link)"><strong>{{ n.title }}</strong><span>{{ n.body }}</span></button><button type="button" class="x" aria-label="Dismiss" (click)="notes.latest.set(null)"><s-icon name="close" [size]="16" /></button></div>
+  }
+</div>
+
+@if (!auth.isStaff) {
+  @if (chat.open()) {
+    <section class="window" role="dialog" aria-label="Chat with us" (keydown.escape)="close()">
+      <header>
+        <div><strong>Chat with us</strong><span class="status" [class.on]="online()">{{ online() ? 'We’re online now' : 'We’re away. Leave a message and we’ll get back to you.' }}</span></div>
+        <button type="button" class="round" aria-label="Close chat" (click)="close()"><s-icon name="close" [size]="20" /></button>
+      </header>
+
+      <app-chat-thread [messages]="chat.messages()" [seen]="chat.seen()" [typing]="chat.typing()" [hasMore]="chat.hasMore()" (older)="chat.older()" (retry)="chat.retry($event)">
+        @if (chat.loaded() && !chat.started()) {
+          <div class="welcome">
+            <p>Hi{{ auth.user()?.firstName ? ' ' + auth.user()!.firstName : '' }}! What can we help you with?</p>
+            <div class="starters">@for (s of starters; track s) { <button type="button" (click)="askContact() && !online() ? text.set(s) : send(s)">{{ s }}</button> }</div>
+          </div>
+        }
+      </app-chat-thread>
+
+      <form (ngSubmit)="send()" novalidate>
+        @if (askContact()) {
+          <div class="contact">
+            <input name="name" autocomplete="given-name" placeholder="Your name" aria-label="Your name" maxlength="80" [ngModel]="name()" (ngModelChange)="name.set($event)" />
+            <input name="email" type="email" autocomplete="email" [placeholder]="online() ? 'Email (optional)' : 'Email'" aria-label="Your email" maxlength="256" [ngModel]="email()" (ngModelChange)="email.set($event)" />
+          </div>
+        }
+        @if (chat.topic(); as t) { <p class="about"><span>About {{ t.label }}</span><button type="button" aria-label="Remove subject" (click)="chat.topic.set(null)"><s-icon name="close" [size]="14" /></button></p> }
+        @if (problem()) { <p class="problem" role="alert">{{ problem() }}</p> }
+        <div class="line">
+          <textarea #box name="text" rows="1" maxlength="2000" placeholder="Write a message" aria-label="Message" [ngModel]="text()" (ngModelChange)="write($event)" (keydown.enter)="enter($event)"></textarea>
+          <button type="submit" class="round send" aria-label="Send" [disabled]="!text().trim()"><s-icon name="send" [size]="19" /></button>
+        </div>
+      </form>
+    </section>
+  } @else {
+    @if (chat.preview(); as m) {
+      <div class="notice peek"><button type="button" class="body" (click)="chat.show()"><strong>{{ m.senderName }} replied</strong><span>{{ m.text }}</span></button><button type="button" class="x" aria-label="Dismiss" (click)="chat.preview.set(null)"><s-icon name="close" [size]="16" /></button></div>
+    }
+    <button #launcher type="button" class="launcher" (click)="chat.show()" [attr.aria-label]="chat.unread() ? 'Chat with us, ' + chat.unread() + ' new' : 'Chat with us'">
+      <s-icon name="chat" [size]="25" />@if (chat.unread()) { <span class="count">{{ chat.unread() > 9 ? '9+' : chat.unread() }}</span> }
+    </button>
+  }
+}

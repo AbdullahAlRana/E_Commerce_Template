@@ -21,7 +21,7 @@ export class RegisterComponent {
   firstName = ''; lastName = ''; email = ''; phone = ''; password = ''; error = ''; submitting = false;
   countryCode = 'BD'; countries = COUNTRY_CALLING_CODES;
   returnUrl = '';
-  constructor(private auth: AuthService, private router: Router, private route: ActivatedRoute) { const target = route.snapshot.queryParamMap.get('returnUrl'); this.returnUrl = target?.startsWith('/') && !target.startsWith('//') ? target : ''; }
+  constructor(private auth: AuthService, private router: Router, private route: ActivatedRoute) { this.email = route.snapshot.queryParamMap.get('email') ?? ''; const target = route.snapshot.queryParamMap.get('returnUrl'); this.returnUrl = target?.startsWith('/') && !target.startsWith('//') ? target : ''; }
   submit() {
     if (this.submitting) return;
     if (!this.firstName.trim() || !this.lastName.trim() || !this.email.trim()) { this.error = 'Please complete your name and email address.'; return; }

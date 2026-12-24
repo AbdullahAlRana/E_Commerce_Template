@@ -40,7 +40,8 @@ export class AdminSettingsComponent implements OnInit {
       || a.taxRate !== b.taxRate || a.taxLabel !== b.taxLabel || a.shippingFlatRate !== b.shippingFlatRate
       || a.freeShippingThreshold !== b.freeShippingThreshold || a.loyaltySpendPerPoint !== b.loyaltySpendPerPoint
       || a.loyaltyPointValue !== b.loyaltyPointValue || a.posMaxCashierDiscountPercent !== b.posMaxCashierDiscountPercent || a.posCashierCanRefund !== b.posCashierCanRefund
-      || a.lowStockThreshold !== b.lowStockThreshold || a.receiptFooter !== b.receiptFooter;
+      || a.lowStockThreshold !== b.lowStockThreshold || a.receiptFooter !== b.receiptFooter
+      || a.bagReminderHours !== b.bagReminderHours || a.bagReminderSms !== b.bagReminderSms || a.requireStaffTwoStep !== b.requireStaffTwoStep;
   });
   taxPercent = computed(() => Math.round(this.form().taxRate * 10000) / 100);
   symbol = computed(() => currencySymbol(this.form().currency, this.locale));
@@ -64,6 +65,7 @@ export class AdminSettingsComponent implements OnInit {
 
   patch(p: Partial<StoreSettings>) { this.form.update(f => ({ ...f, ...p })); }
   setTaxPercent(v: number) { this.patch({ taxRate: Math.min(100, Math.max(0, Number(v) || 0)) / 100 }); }
+  readonly reminderHours = [0, 1, 2, 4, 8, 24, 48];
   toggleFreeShipping() {
     const on = !this.freeShippingOn(); this.freeShippingOn.set(on);
     if (on && this.form().freeShippingThreshold == null) this.patch({ freeShippingThreshold: 100 });

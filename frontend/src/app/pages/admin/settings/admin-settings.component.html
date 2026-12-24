@@ -69,7 +69,7 @@
           <div class="input-affix"><span>{{ symbol() }}</span><input id="st-ship" class="input" type="number" min="0" step="0.01" name="shippingFlatRate" [ngModel]="form().shippingFlatRate" (ngModelChange)="patch({ shippingFlatRate: +$event || 0 })" /></div>
         </div>
         <div class="field">
-          <label for="st-free"><button type="button" class="switch switch-sm" role="switch" [attr.aria-checked]="freeShippingOn()" (click)="toggleFreeShipping()"><span class="switch-knob"></span></button>
+          <label for="st-free"><button type="button" class="switch switch-sm" role="switch" [attr.aria-checked]="freeShippingOn()" [attr.aria-label]="'settings.freeShippingOn' | t" (click)="toggleFreeShipping()"><span class="switch-knob"></span></button>
             <span class="switch-label">{{ 'settings.freeShippingOn' | t }}</span></label>
           <div class="input-affix" [class.disabled]="!freeShippingOn()"><span>{{ symbol() }}</span><input id="st-free" class="input" type="number" min="0" step="0.01" name="freeShippingThreshold" [disabled]="!freeShippingOn()" [ngModel]="form().freeShippingThreshold" (ngModelChange)="patch({ freeShippingThreshold: +$event || 0 })" /></div>
           <span class="field-hint">{{ 'settings.freeShippingHint' | t }}</span>
@@ -113,6 +113,19 @@
         <textarea id="st-foot" class="input" rows="2" maxlength="240" name="receiptFooter" [ngModel]="form().receiptFooter" (ngModelChange)="patch({ receiptFooter: $event })"></textarea>
         <span class="field-hint">{{ 'settings.receiptFooterHint' | t }}</span>
       </div>
+    </section>
+
+    <section class="card s-card">
+      <header class="s-head"><span class="s-ic"><s-icon name="bag" [size]="18" /></span><div><h3>Bag reminders</h3><p>One reminder when a customer leaves something in their bag. They can turn it off with one click.</p></div></header>
+      <div class="field"><label for="st-bag">Remind them</label>
+        <select id="st-bag" class="input" name="bagReminderHours" [ngModel]="form().bagReminderHours" (ngModelChange)="patch({ bagReminderHours: $event })">@for (h of reminderHours; track h) { <option [ngValue]="h">{{ h ? 'After ' + h + (h === 1 ? ' hour' : ' hours') : 'Never' }}</option> }@if (!reminderHours.includes(form().bagReminderHours)) { <option [ngValue]="form().bagReminderHours">After {{ form().bagReminderHours }} hours</option> }</select></div>
+      @if (form().bagReminderHours) { <div class="field"><label><button type="button" class="switch switch-sm" role="switch" [attr.aria-checked]="form().bagReminderSms" aria-label="Text customers whose email isn’t confirmed" (click)="patch({ bagReminderSms: !form().bagReminderSms })"><span class="switch-knob"></span></button><span class="switch-label">Text customers whose email isn’t confirmed</span></label><span class="field-hint">Needs a text-message provider, which charges for each message.</span></div> }
+    </section>
+
+    <section class="card s-card">
+      <header class="s-head"><span class="s-ic"><s-icon name="shield" [size]="18" /></span><div><h3>Staff security</h3></div></header>
+      <div class="field"><label><button type="button" class="switch switch-sm" role="switch" [attr.aria-checked]="form().requireStaffTwoStep" aria-label="Staff must use two-step sign-in" (click)="patch({ requireStaffTwoStep: !form().requireStaffTwoStep })"><span class="switch-knob"></span></button><span class="switch-label">Staff must use two-step sign-in</span></label>
+        <span class="field-hint">Everyone who can open the Studio or the POS needs a code from an app on their phone. Until they set it up, they can only open their own account.</span></div>
     </section>
   </div>
 

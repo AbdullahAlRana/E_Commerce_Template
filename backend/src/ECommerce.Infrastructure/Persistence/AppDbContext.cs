@@ -5,14 +5,29 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Infrastructure.Persistence;
 
-public class AppDbContext : IdentityDbContext<ApplicationUser>
+public class AppDbContext : IdentityDbContext<ApplicationUser>, Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.IDataProtectionKeyContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+
+    /// <summary>Who is making this request, for the stock history. Empty for the store's own background work.</summary>
+    public string? ActorId { get; set; }
 
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Brand> Brands => Set<Brand>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderItem> PurchaseOrderItems => Set<PurchaseOrderItem>();
+    public DbSet<DeliveryZone> DeliveryZones => Set<DeliveryZone>();
+    public DbSet<NewsletterCampaign> NewsletterCampaigns => Set<NewsletterCampaign>();
+    public DbSet<NewsletterDelivery> NewsletterDeliveries => Set<NewsletterDelivery>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<ErrorReport> ErrorReports => Set<ErrorReport>();
+    /// <summary>Keys that protect email links. In the database, so they survive a redeploy and are shared by every server.</summary>
+    public DbSet<Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey> DataProtectionKeys => Set<Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey>();
     public DbSet<Cart> Carts => Set<Cart>();
     public DbSet<CartItem> CartItems => Set<CartItem>();
     public DbSet<Order> Orders => Set<Order>();
@@ -32,6 +47,13 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ProductView> ProductViews => Set<ProductView>();
     public DbSet<ProductCartAdd> ProductCartAdds => Set<ProductCartAdd>();
     public DbSet<ProductOldSlug> ProductOldSlugs => Set<ProductOldSlug>();
+    public DbSet<StockAlert> StockAlerts => Set<StockAlert>();
+    public DbSet<ProductQuestion> ProductQuestions => Set<ProductQuestion>();
+    public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
+    public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<OnlinePayment> OnlinePayments => Set<OnlinePayment>();
+    public DbSet<OnlineRefund> OnlineRefunds => Set<OnlineRefund>();
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
     public DbSet<DeliveryPartner> DeliveryPartners => Set<DeliveryPartner>();
     public DbSet<ReturnRequest> ReturnRequests => Set<ReturnRequest>();
@@ -147,6 +169,63 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.HasIndex(a => a.CreatedAt);
             e.HasOne(a => a.Product).WithMany().HasForeignKey(a => a.ProductId).OnDelete(DeleteBehavior.Cascade);
         });
+        builder.Entity<UserNotification>(e =>
+        {
+            e.Property(n => n.UserId).HasMaxLength(450);
+            e.Property(n => n.Key).HasMaxLength(100);
+            e.Property(n => n.Kind).HasMaxLength(20);
+            e.Property(n => n.Title).HasMaxLength(200);
+            e.Property(n => n.Body).HasMaxLength(500);
+            e.Property(n => n.Link).HasMaxLength(300);
+            e.HasIndex(n => new { n.UserId, n.Key }).IsUnique();
+            e.HasIndex(n => new { n.UserId, n.CreatedAt });
+        });
+        builder.Entity<ChatConversation>(e =>
+        {
+            e.Property(c => c.UserId).HasMaxLength(450);
+            e.Property(c => c.GuestKeyHash).HasMaxLength(64);
+            e.Property(c => c.CustomerName).HasMaxLength(200);
+            e.Property(c => c.CustomerEmail).HasMaxLength(256);
+            e.Property(c => c.AssignedToUserId).HasMaxLength(450);
+            e.Property(c => c.AssignedToName).HasMaxLength(200);
+            e.Property(c => c.LastMessagePreview).HasMaxLength(120);
+            // One conversation per customer. PostgreSQL allows any number of empty values here.
+            e.HasIndex(c => c.UserId).IsUnique();
+            e.HasIndex(c => c.GuestKeyHash).IsUnique();
+            e.HasIndex(c => new { c.IsClosed, c.LastMessageAt });
+        });
+        builder.Entity<ChatMessage>(e =>
+        {
+            e.Property(m => m.SenderUserId).HasMaxLength(450);
+            e.Property(m => m.SenderName).HasMaxLength(200);
+            e.Property(m => m.Text).HasMaxLength(2000);
+            e.Property(m => m.TopicKind).HasMaxLength(20);
+            e.Property(m => m.TopicLabel).HasMaxLength(300);
+            e.Property(m => m.TopicRef).HasMaxLength(300);
+            e.HasIndex(m => new { m.ConversationId, m.ClientId }).IsUnique();
+            e.HasIndex(m => new { m.ConversationId, m.CreatedAt });
+            e.HasOne(m => m.Conversation).WithMany(c => c.Messages).HasForeignKey(m => m.ConversationId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<StockAlert>(e =>
+        {
+            e.Property(a => a.Email).HasMaxLength(256);
+            e.Property(a => a.NormalizedEmail).HasMaxLength(256);
+            e.Property(a => a.UserId).HasMaxLength(450);
+            // One open request per person and product or option.
+            e.HasOne(a => a.Variant).WithMany().HasForeignKey(a => a.VariantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(a => new { a.ProductId, a.VariantId, a.NormalizedEmail }).IsUnique().AreNullsDistinct(false).HasFilter("\"NotifiedAt\" IS NULL");
+            e.HasOne(a => a.Product).WithMany().HasForeignKey(a => a.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<ProductQuestion>(e =>
+        {
+            e.Property(q => q.UserId).HasMaxLength(450);
+            e.Property(q => q.UserName).HasMaxLength(160);
+            e.Property(q => q.Text).HasMaxLength(600);
+            e.Property(q => q.Answer).HasMaxLength(2000);
+            e.Property(q => q.AnsweredByUserId).HasMaxLength(450);
+            e.HasIndex(q => q.UserId);
+            e.HasOne(q => q.Product).WithMany().HasForeignKey(q => q.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
         builder.Entity<DeliveryPartner>(e =>
         {
             e.Property(p => p.Name).HasMaxLength(120);
@@ -163,6 +242,27 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(o => o.DeliveredTo).HasMaxLength(120);
             e.HasOne(o => o.DeliveryPartner).WithMany().HasForeignKey(o => o.DeliveryPartnerId).OnDelete(DeleteBehavior.SetNull);
         });
+        builder.Entity<OnlinePayment>(e =>
+        {
+            e.Property(p => p.Provider).HasMaxLength(20);
+            e.Property(p => p.TransactionId).HasMaxLength(30);
+            e.Property(p => p.Currency).HasMaxLength(3);
+            e.Property(p => p.Method).HasMaxLength(100);
+            e.Property(p => p.BankTransactionId).HasMaxLength(100);
+            e.Property(p => p.Attention).HasMaxLength(500);
+            e.HasIndex(p => p.TransactionId).IsUnique();
+            e.HasIndex(p => new { p.Status, p.CreatedAt });
+            // A record of money received must outlive everything around it.
+            e.HasOne(p => p.Order).WithMany(o => o.OnlinePayments).HasForeignKey(p => p.OrderId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<OnlineRefund>(e =>
+        {
+            e.Property(r => r.Reason).HasMaxLength(200);
+            e.Property(r => r.GatewayReference).HasMaxLength(100);
+            e.Property(r => r.Error).HasMaxLength(500);
+            e.Property(r => r.RequestedByUserId).HasMaxLength(450);
+            e.HasOne(r => r.Payment).WithMany(p => p.Refunds).HasForeignKey(r => r.PaymentId).OnDelete(DeleteBehavior.Restrict);
+        });
         builder.Entity<ReturnRequest>(e =>
         {
             e.Property(r => r.Reason).HasMaxLength(1000);
@@ -177,6 +277,84 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(i => i.ProductName).HasMaxLength(500);
             e.HasOne(i => i.ReturnRequest).WithMany(r => r.Items).HasForeignKey(i => i.ReturnRequestId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(i => i.OrderItem).WithMany().HasForeignKey(i => i.OrderItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<Product>(e => { e.Property(p => p.Option1Name).HasMaxLength(40); e.Property(p => p.Option2Name).HasMaxLength(40); });
+        builder.Entity<ProductVariant>(e =>
+        {
+            e.Ignore(v => v.Name);
+            e.Property(v => v.Option1).HasMaxLength(60);
+            e.Property(v => v.Option2).HasMaxLength(60);
+            e.Property(v => v.SKU).HasMaxLength(64);
+            e.Property(v => v.Barcode).HasMaxLength(64);
+            e.Property(v => v.ImageUrl).HasMaxLength(500);
+            e.HasIndex(v => new { v.ProductId, v.Option1, v.Option2 }).IsUnique().HasFilter("\"IsDeleted\" = false");
+            e.HasIndex(v => v.Barcode).IsUnique().HasFilter("\"Barcode\" IS NOT NULL AND \"IsDeleted\" = false");
+            e.ToTable(t => t.HasCheckConstraint("CK_ProductVariants_Stock", "\"StockQuantity\" >= 0"));
+            e.HasOne(v => v.Product).WithMany(p => p.Variants).HasForeignKey(v => v.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<CartItem>().HasOne(i => i.Variant).WithMany().HasForeignKey(i => i.VariantId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<OrderItem>(e => { e.Property(i => i.VariantName).HasMaxLength(125); e.HasOne<ProductVariant>().WithMany().HasForeignKey(i => i.VariantId).OnDelete(DeleteBehavior.Restrict); });
+        builder.Entity<ReturnItem>().HasOne<ProductVariant>().WithMany().HasForeignKey(i => i.VariantId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<StockMovement>(e =>
+        {
+            e.Property(m => m.Reference).HasMaxLength(60);
+            e.Property(m => m.Note).HasMaxLength(300);
+            e.Property(m => m.UserId).HasMaxLength(450);
+            e.HasIndex(m => new { m.ProductId, m.CreatedAt });
+            e.HasIndex(m => m.CreatedAt);
+            e.HasOne(m => m.Product).WithMany().HasForeignKey(m => m.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.Variant).WithMany().HasForeignKey(m => m.VariantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<Supplier>(e =>
+        {
+            e.Property(s => s.Name).HasMaxLength(120); e.Property(s => s.ContactName).HasMaxLength(120); e.Property(s => s.Phone).HasMaxLength(40);
+            e.Property(s => s.Email).HasMaxLength(256); e.Property(s => s.Notes).HasMaxLength(1000);
+        });
+        builder.Entity<PurchaseOrder>(e =>
+        {
+            e.Property(p => p.Number).HasMaxLength(30); e.Property(p => p.Note).HasMaxLength(1000); e.Property(p => p.CreatedByUserId).HasMaxLength(450);
+            e.HasIndex(p => p.Number).IsUnique();
+            e.HasOne(p => p.Supplier).WithMany().HasForeignKey(p => p.SupplierId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<PurchaseOrderItem>(e =>
+        {
+            e.Property(i => i.Name).HasMaxLength(500);
+            e.HasOne(i => i.PurchaseOrder).WithMany(p => p.Items).HasForeignKey(i => i.PurchaseOrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(i => i.Product).WithMany().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(i => i.Variant).WithMany().HasForeignKey(i => i.VariantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<DeliveryZone>(e => { e.Property(z => z.Name).HasMaxLength(80); e.Property(z => z.Areas).HasMaxLength(4000); });
+        builder.Entity<Order>(e =>
+        {
+            e.Property(o => o.GuestEmail).HasMaxLength(256); e.Property(o => o.GuestKey).HasMaxLength(64);
+            e.Property(o => o.DeliveryZoneName).HasMaxLength(80); e.Property(o => o.CourierReference).HasMaxLength(80);
+            e.HasIndex(o => o.GuestEmail).HasFilter("\"GuestEmail\" IS NOT NULL");
+            e.HasIndex(o => o.CreatedAt);
+        });
+        builder.Entity<NewsletterCampaign>(e => { e.Property(c => c.Subject).HasMaxLength(200); e.HasIndex(c => c.Status); });
+        builder.Entity<NewsletterDelivery>(e =>
+        {
+            e.HasKey(d => new { d.CampaignId, d.SubscriberId });
+            e.HasOne(d => d.Campaign).WithMany(c => c.Deliveries).HasForeignKey(d => d.CampaignId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(d => d.Subscriber).WithMany().HasForeignKey(d => d.SubscriberId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<AuditEntry>(e =>
+        {
+            e.Property(a => a.UserId).HasMaxLength(450); e.Property(a => a.UserName).HasMaxLength(200); e.Property(a => a.Area).HasMaxLength(60); e.Property(a => a.Action).HasMaxLength(80);
+            e.Property(a => a.TargetId).HasMaxLength(200); e.Property(a => a.Details).HasMaxLength(2000); e.Property(a => a.IpAddress).HasMaxLength(60);
+            e.HasIndex(a => a.CreatedAt);
+        });
+        builder.Entity<ErrorReport>(e =>
+        {
+            e.Property(r => r.Fingerprint).HasMaxLength(64); e.Property(r => r.Source).HasMaxLength(10); e.Property(r => r.Message).HasMaxLength(500);
+            e.Property(r => r.Detail).HasMaxLength(8000); e.Property(r => r.Url).HasMaxLength(500);
+            e.HasIndex(r => r.Fingerprint).IsUnique(); e.HasIndex(r => r.LastSeenAt);
+        });
+        builder.Entity<ApplicationUser>(e =>
+        {
+            e.Property(u => u.Permissions).HasMaxLength(300); e.Property(u => u.BagReminderToken).HasMaxLength(64);
+            e.Property(u => u.BagReminders).HasDefaultValue(true).HasSentinel(true);
+            e.HasIndex(u => u.BagReminderToken).IsUnique().HasFilter("\"BagReminderToken\" IS NOT NULL");
         });
         builder.Entity<Review>()
             .HasOne(r => r.Product).WithMany(p => p.Reviews).HasForeignKey(r => r.ProductId).OnDelete(DeleteBehavior.Cascade);

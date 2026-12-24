@@ -30,6 +30,10 @@ public class CartService : ICartService
         return cart;
     }
 
+    private static decimal PriceOf(Product p, ProductVariant? v) => (p.DiscountPrice ?? p.Price) + (v?.PriceExtra ?? 0);
+    /// <summary>What can be bought: nothing of a removed option, and nothing of a product that got options after it went into the bag.</summary>
+    private static int StockOf(Product p, ProductVariant? v) => v != null ? (v.IsDeleted ? 0 : v.StockQuantity) : p.Variants.Any(x => !x.IsDeleted) ? 0 : p.StockQuantity;
+
     private static CartDto Map(Cart cart) => new()
     {
         Id = cart.Id,
@@ -39,10 +43,12 @@ public class CartService : ICartService
             ProductId = i.ProductId,
             ProductName = i.Product.Name,
             ProductSlug = i.Product.Slug,
-            ProductImage = i.Product.Images.FirstOrDefault(x => x.IsPrimary)?.Url ?? i.Product.Images.FirstOrDefault()?.Url,
-            UnitPrice = i.Product.DiscountPrice ?? i.Product.Price, // current price; checkout charges this
+            VariantId = i.VariantId,
+            VariantName = i.Variant?.Name,
+            ProductImage = i.Variant?.ImageUrl ?? i.Product.Images.FirstOrDefault(x => x.IsPrimary)?.Url ?? i.Product.Images.FirstOrDefault()?.Url,
+            UnitPrice = PriceOf(i.Product, i.Variant), // current price; checkout charges this
             Quantity = i.Quantity,
-            StockQuantity = i.Product.StockQuantity
+            StockQuantity = StockOf(i.Product, i.Variant)
         }).ToList()
     };
 
@@ -55,23 +61,26 @@ public class CartService : ICartService
     public async Task<CartDto> AddItemAsync(string userId, AddToCartRequest request, CancellationToken ct = default)
     {
         var cart = await GetOrCreateCartAsync(userId, ct);
-        var product = await _products.GetByIdAsync(request.ProductId, ct);
+        var product = await _db.Products.Include(p => p.Variants).FirstOrDefaultAsync(p => p.Id == request.ProductId && !p.IsDeleted, ct);
         if (product == null || !product.IsActive) throw new InvalidOperationException("Product not found.");
         if (request.Quantity is < 1 or > 99) throw new InvalidOperationException("Choose a valid quantity.");
-        var existing = cart.Items.FirstOrDefault(i => i.ProductId == request.ProductId);
+        var variant = request.VariantId is { } vid ? product.Variants.FirstOrDefault(v => v.Id == vid && !v.IsDeleted) ?? throw new InvalidOperationException("That option is no longer available.") : null;
+        if (variant == null && product.Variants.Any(v => !v.IsDeleted)) throw new InvalidOperationException($"Choose {(product.Option2Name == null ? $"a {product.Option1Name?.ToLowerInvariant()}" : "your options")} first.");
+        var existing = cart.Items.FirstOrDefault(i => i.ProductId == request.ProductId && i.VariantId == request.VariantId);
         if ((existing?.Quantity ?? 0) + request.Quantity > 99) throw new InvalidOperationException("Choose a valid quantity.");
-        if (product.StockQuantity < request.Quantity + (existing?.Quantity ?? 0)) throw new InvalidOperationException("Insufficient stock.");
+        if (StockOf(product, variant) < request.Quantity + (existing?.Quantity ?? 0)) throw new InvalidOperationException("Insufficient stock.");
         if (existing != null)
         {
             existing.Quantity += request.Quantity;
-            existing.UnitPrice = product.DiscountPrice ?? product.Price;
+            existing.UnitPrice = PriceOf(product, variant);
         }
         else
         {
-            var item = new CartItem { CartId = cart.Id, ProductId = product.Id, Quantity = request.Quantity, UnitPrice = product.DiscountPrice ?? product.Price };
+            var item = new CartItem { CartId = cart.Id, ProductId = product.Id, VariantId = variant?.Id, Quantity = request.Quantity, UnitPrice = PriceOf(product, variant) };
             cart.Items.Add(item);
             _db.Entry(item).State = EntityState.Added;
         }
+        cart.ChangedAt = DateTime.UtcNow;
         await _uow.SaveChangesAsync(ct);
         cart = await _carts.GetByUserIdAsync(userId, ct) ?? cart;
         return Map(cart);
@@ -83,34 +92,37 @@ public class CartService : ICartService
             throw new InvalidOperationException("The guest cart contains invalid items.");
 
         var requested = request.Items
-            .GroupBy(item => item.ProductId)
-            .Select(group => new { ProductId = group.Key, Quantity = Math.Min(group.Sum(item => item.Quantity), 99) })
+            .GroupBy(item => (item.ProductId, item.VariantId))
+            .Select(group => new { group.Key.ProductId, group.Key.VariantId, Quantity = Math.Min(group.Sum(item => item.Quantity), 99) })
             .ToList();
         var cart = await GetOrCreateCartAsync(userId, ct);
         var productIds = requested.Select(item => item.ProductId).ToArray();
         var products = await _db.Products
-            .Include(product => product.Images)
+            .Include(product => product.Images).Include(product => product.Variants)
             .Where(product => product.IsActive && !product.IsDeleted && productIds.Contains(product.Id))
             .ToDictionaryAsync(product => product.Id, ct);
 
         foreach (var requestedItem in requested)
         {
             if (!products.TryGetValue(requestedItem.ProductId, out var product)) continue;
-            var existing = cart.Items.FirstOrDefault(item => item.ProductId == product.Id);
-            var available = Math.Max(0, product.StockQuantity - (existing?.Quantity ?? 0));
+            var variant = product.Variants.FirstOrDefault(v => v.Id == requestedItem.VariantId && !v.IsDeleted);
+            if (requestedItem.VariantId != null && variant == null) continue;
+            var existing = cart.Items.FirstOrDefault(item => item.ProductId == product.Id && item.VariantId == requestedItem.VariantId);
+            var available = Math.Max(0, StockOf(product, variant) - (existing?.Quantity ?? 0));
             var quantity = Math.Min(requestedItem.Quantity, available);
             if (quantity == 0) continue;
             if (existing != null)
             {
                 existing.Quantity += quantity;
-                existing.UnitPrice = product.DiscountPrice ?? product.Price;
+                existing.UnitPrice = PriceOf(product, variant);
             }
             else
             {
-                var item = new CartItem { CartId = cart.Id, ProductId = product.Id, Quantity = quantity, UnitPrice = product.DiscountPrice ?? product.Price };
+                var item = new CartItem { CartId = cart.Id, ProductId = product.Id, VariantId = variant?.Id, Quantity = quantity, UnitPrice = PriceOf(product, variant) };
                 cart.Items.Add(item);
                 _db.Entry(item).State = EntityState.Added;
             }
+            cart.ChangedAt = DateTime.UtcNow;
         }
 
         await _uow.SaveChangesAsync(ct);
@@ -130,9 +142,11 @@ public class CartService : ICartService
         else
         {
             if (request.Quantity > 99) throw new InvalidOperationException("Choose a valid quantity.");
-            if (request.Quantity > item.Product.StockQuantity) throw new InvalidOperationException($"Only {item.Product.StockQuantity} left in stock.");
+            var left = StockOf(item.Product, item.Variant);
+            if (request.Quantity > left) throw new InvalidOperationException(left == 0 ? "This is out of stock." : $"Only {left} left in stock.");
             item.Quantity = request.Quantity;
         }
+        cart.ChangedAt = DateTime.UtcNow;
         await _uow.SaveChangesAsync(ct);
         cart = await _carts.GetByUserIdAsync(userId, ct) ?? cart;
         return Map(cart);
@@ -142,7 +156,7 @@ public class CartService : ICartService
     {
         var cart = await GetOrCreateCartAsync(userId, ct);
         var item = cart.Items.FirstOrDefault(i => i.Id == itemId);
-        if (item != null) cart.Items.Remove(item);
+        if (item != null) { cart.Items.Remove(item); cart.ChangedAt = DateTime.UtcNow; }
         await _uow.SaveChangesAsync(ct);
         cart = await _carts.GetByUserIdAsync(userId, ct) ?? cart;
         return Map(cart);

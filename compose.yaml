@@ -1,0 +1,66 @@
+# The whole store on one server: copy .env.example to .env, fill it in, then `docker compose up -d --build`.
+name: everyday-store
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: store
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes: [database:/var/lib/postgresql]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U store -d ecommerce]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [store]
+
+  api:
+    build: backend
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    # Everything else in .env (email, text messages, payments, photos, courier) reaches the API as it is.
+    env_file: .env
+    environment:
+      ConnectionStrings__DefaultConnection: Host=db;Database=ecommerce;Username=store;Password=${DB_PASSWORD}
+      Database__MigrateOnStartup: "true"
+      Authentication__FrontendOrigin: ${SITE_URL:?Set SITE_URL in .env}
+      Cors__Origins__0: ${SITE_URL}
+      # Only the proxy below may say who a visitor is.
+      Proxy__Trusted__0: 172.30.80.0/24
+    volumes: [photos:/app/wwwroot/uploads]
+    networks: [store]
+
+  web:
+    build: frontend
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      SITE_URL: ${SITE_URL}
+      API_URL: http://api:8080
+    networks: [store]
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [api, web]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SITE_URL: ${SITE_URL}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    networks: [store]
+
+volumes:
+  database:
+  photos:
+  certificates:
+
+networks:
+  store:
+    ipam:
+      config: [{ subnet: 172.30.80.0/24 }]

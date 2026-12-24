@@ -68,8 +68,9 @@ export class InfoPageComponent {
   fill(text: string): string {
     const s = this.store.settings();
     const currencyName = CURRENCIES.find(c => c.code === s.currency.toUpperCase())?.name ?? s.currency;
-    const freeDeliveryNote = s.freeShippingThreshold != null ? ` Delivery is free on orders over ${this.money(s.freeShippingThreshold)}.` : '';
-    const deliveryCosts = s.freeShippingThreshold != null
+    const freeDeliveryNote = s.freeShippingThreshold != null && !s.deliveryByArea ? ` Delivery is free on orders over ${this.money(s.freeShippingThreshold)}.` : '';
+    const deliveryCosts = s.deliveryByArea ? 'What delivery costs depends on your area. Enter your address at checkout to see the price and the expected date before you order.'
+      : s.freeShippingThreshold != null
       ? `Orders over ${this.money(s.freeShippingThreshold)} ship free. Otherwise, standard delivery is a flat ${this.money(s.shippingFlatRate)}.`
       : `Standard delivery is a flat ${this.money(s.shippingFlatRate)} on every order.`;
     return text.replace('{freeDeliveryNote}', freeDeliveryNote).replace('{deliveryCosts}', deliveryCosts).replace('{currencyName}', currencyName);

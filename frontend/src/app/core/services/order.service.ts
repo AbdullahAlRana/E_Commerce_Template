@@ -4,6 +4,11 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Order, PagedResult, ReturnRequest } from '../models';
 
+export interface OrderTracking {
+  orderNumber: string; status: number; createdAt: string; shippedAt?: string; outForDeliveryAt?: string; deliveredAt?: string; expectedDeliveryAt?: string;
+  deliveryPartnerName?: string; trackingNumber?: string; trackingUrl?: string; items: { productName: string; productImage?: string; quantity: number }[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class OrderService {
   private base = `${environment.apiUrl}/orders`;
@@ -11,6 +16,15 @@ export class OrderService {
   myOrders(page = 1, pageSize = 20): Observable<PagedResult<Order>> { return this.http.get<PagedResult<Order>>(`${this.base}/my`, { params: { page, pageSize } }); }
   get(id: string): Observable<Order> { return this.http.get<Order>(`${this.base}/${id}`); }
   create(data: any): Observable<Order> { return this.http.post<Order>(this.base, data); }
+  /** The customer cancels their own order, before it is packed. */
+  cancel(id: string): Observable<Order> { return this.http.post<Order>(`${this.base}/${id}/cancel`, {}); }
+  track(orderNumber: string, email: string): Observable<OrderTracking> { return this.http.post<OrderTracking>(`${this.base}/track`, { orderNumber, email }); }
+  exportCsv(status: number | null, search: string): Observable<Blob> {
+    const params: Record<string, string | number> = {};
+    if (status !== null) params['status'] = status;
+    if (search.trim()) params['search'] = search.trim();
+    return this.http.get(`${this.base}/export`, { params, responseType: 'blob' });
+  }
   all(page = 1, pageSize = 20, status?: number | null, search?: string): Observable<PagedResult<Order>> {
     const params: Record<string, string | number> = { page, pageSize };
     if (status !== null && status !== undefined) params['status'] = status;

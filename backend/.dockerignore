@@ -1,0 +1,8 @@
+**/bin
+**/obj
+**/.vs
+**/*.user
+**/TestResults
+**/appsettings.Development.json
+src/ECommerce.API/wwwroot/uploads
+tests

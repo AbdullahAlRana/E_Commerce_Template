@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { LiveService } from '../../../core/services/live.service';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CategoryService } from '../../../core/services/category.service';
@@ -99,6 +100,7 @@ export class AdminCategoriesComponent implements OnInit {
   targetLevel = computed(() => { const p = this.form().parentCategoryId; return (p ? this.byId().get(p)?.node.depth ?? 0 : 0) + 1; });
   previewPath = computed(() => { const p = this.form().parentCategoryId; return [...(p ? this.byId().get(p)?.path ?? [] : []), this.form().name.trim() || 'New category']; });
 
+  constructor() { inject(LiveService).on(['catalog'], inject(DestroyRef), () => this.load()); }
   ngOnInit() {
     this.load();
     if (this.route.snapshot.queryParamMap.get('new')) { this.openCreate(); this.router.navigate([], { queryParams: {}, replaceUrl: true }); }

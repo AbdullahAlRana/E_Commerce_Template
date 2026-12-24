@@ -23,17 +23,18 @@ public partial class ProductRepository : GenericRepository<Product>, IProductRep
 
     public async Task<(IReadOnlyList<Product> Items, int Total)> SearchAsync(string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, int page, int pageSize, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default)
     {
-        var q = _db.Products.Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images).Where(p => !p.IsDeleted);
+        var q = _db.Products.Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images).Include(p => p.Variants.Where(v => !v.IsDeleted)).AsSplitQuery().Where(p => !p.IsDeleted);
         if (!includeInactive) q = q.Where(p => p.IsActive);
         else if (active.HasValue) q = q.Where(p => p.IsActive == active.Value);
         if (stock == "out") q = q.Where(p => p.StockQuantity <= 0);
-        else if (stock == "low") q = q.Where(p => p.StockQuantity > 0 && p.StockQuantity <= 5);
+        else if (stock == "low") q = q.Where(p => p.StockQuantity > 0 && p.StockQuantity <= (p.LowStockThreshold ?? _db.StoreSettings.Select(s => s.LowStockThreshold).FirstOrDefault()));
+        else if (stock == "available") q = q.Where(p => p.StockQuantity > 0);
         else if (stock == "in") q = q.Where(p => p.StockQuantity > 5);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.ToLower();
             // Match the product itself and also its category and brand, so "kitchen" finds kitchen products.
-            q = q.Where(p => p.Name.ToLower().Contains(s) || (p.Description != null && p.Description.ToLower().Contains(s)) || p.SKU.ToLower().Contains(s) || p.Barcode == search
+            q = q.Where(p => p.Name.ToLower().Contains(s) || (p.Description != null && p.Description.ToLower().Contains(s)) || p.SKU.ToLower().Contains(s) || p.Barcode == search || p.Variants.Any(v => !v.IsDeleted && (v.Barcode == search || v.SKU.ToLower().Contains(s)))
                 || p.Category.Name.ToLower().Contains(s) || (p.Brand != null && p.Brand.Name.ToLower().Contains(s)));
         }
         if (categoryId.HasValue)
@@ -59,7 +60,8 @@ public partial class ProductRepository : GenericRepository<Product>, IProductRep
             "newest" => q.OrderByDescending(p => p.CreatedAt),
             _ => q.OrderByDescending(p => p.CreatedAt)
         };
-        var items = await q.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        // A fixed order among equals, or the same product could show on two pages.
+        var items = await ((IOrderedQueryable<Product>)q).ThenBy(p => p.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return (items, total);
     }
 }
@@ -81,7 +83,7 @@ public class CartRepository : GenericRepository<Cart>, ICartRepository
 {
     public CartRepository(AppDbContext db) : base(db) { }
     public async Task<Cart?> GetByUserIdAsync(string userId, CancellationToken ct = default)
-        => await _db.Carts.Include(c => c.Items).ThenInclude(i => i.Product).ThenInclude(p => p.Images).FirstOrDefaultAsync(c => c.UserId == userId && !c.IsDeleted, ct);
+        => await _db.Carts.Include(c => c.Items).ThenInclude(i => i.Product).ThenInclude(p => p.Images).Include(c => c.Items).ThenInclude(i => i.Product).ThenInclude(p => p.Variants).Include(c => c.Items).ThenInclude(i => i.Variant).AsSplitQuery().FirstOrDefaultAsync(c => c.UserId == userId && !c.IsDeleted, ct);
 }
 
 public class OrderRepository : GenericRepository<Order>, IOrderRepository

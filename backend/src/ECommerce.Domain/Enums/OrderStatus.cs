@@ -39,7 +39,28 @@ public enum PaymentMethod
     PayPal = 3,
     Stripe = 4,
     Cash = 5,
-    CardTerminal = 6
+    CardTerminal = 6,
+    /// <summary>Paid on the payment gateway's page: mobile wallet, card or internet banking.</summary>
+    Online = 7
+}
+
+public enum OnlinePaymentStatus
+{
+    Started = 0,
+    Paid = 1,
+    /// <summary>Declined, cancelled or never finished. The gateway can still report it as paid later.</summary>
+    NotPaid = 2,
+    /// <summary>The gateway's answer doesn't match the order, or it flagged the payment as risky. Staff decide.</summary>
+    Review = 3
+}
+
+public enum OnlineRefundStatus
+{
+    /// <summary>Sent, but the gateway hasn't answered. The money may or may not have moved.</summary>
+    Requested = 0,
+    Processing = 1,
+    Done = 2,
+    Failed = 3
 }
 
 public enum CashMovementType
@@ -59,4 +80,39 @@ public enum UserRole
     Customer = 0,
     Admin = 1,
     Employee = 2
+}
+
+public enum StockReason
+{
+    /// <summary>Stock the product started with.</summary>
+    Opening = 0,
+    OnlineOrder = 1,
+    InStoreSale = 2,
+    /// <summary>A cancelled or refunded order gave its items back.</summary>
+    OrderCancelled = 3,
+    Return = 4,
+    InStoreRefund = 5,
+    Delivery = 6,
+    Correction = 7,
+    Damaged = 8,
+    Lost = 9,
+    Import = 10
+}
+
+public enum PurchaseOrderStatus
+{
+    Draft = 0,
+    Ordered = 1,
+    PartlyReceived = 2,
+    Received = 3,
+    Cancelled = 4
+}
+
+public enum CampaignStatus
+{
+    Draft = 0,
+    Scheduled = 1,
+    Sending = 2,
+    Sent = 3,
+    Cancelled = 4
 }

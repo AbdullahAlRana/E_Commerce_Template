@@ -1,0 +1,11 @@
+# One address for everything. Caddy gets and renews the HTTPS certificate by itself.
+{$SITE_URL} {
+	encode zstd gzip
+	@api path /api/* /uploads/*
+	handle @api {
+		reverse_proxy api:8080
+	}
+	handle {
+		reverse_proxy web:4000
+	}
+}

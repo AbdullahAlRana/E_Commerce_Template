@@ -1,5 +1,6 @@
+import { LiveService } from '../../../core/services/live.service';
 import { StoreSettingsService } from '../../../core/services/store-settings.service';
-import { ChangeDetectionStrategy, Component, LOCALE_ID, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, LOCALE_ID, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -75,6 +76,7 @@ export class AdminCouponsComponent implements OnInit {
     return s;
   });
 
+  constructor() { inject(LiveService).on(['coupons'], inject(DestroyRef), () => this.load()); }
   ngOnInit() {
     this.load();
     if (this.route.snapshot.queryParamMap.get('new')) { this.openCreate(); this.router.navigate([], { queryParams: {}, replaceUrl: true }); }

@@ -13,7 +13,17 @@ public class Product : BaseEntity
     public string? Barcode { get; set; }
     public decimal Price { get; set; }
     public decimal? DiscountPrice { get; set; }
+    /// <summary>With options, the sum of their stock. Change it only through Stock, which also writes the history.</summary>
     public int StockQuantity { get; set; }
+    /// <summary>Such as "Size". Empty when the product has no options.</summary>
+    public string? Option1Name { get; set; }
+    public string? Option2Name { get; set; }
+    /// <summary>What the store pays for it. Staff only.</summary>
+    public decimal? CostPrice { get; set; }
+    /// <summary>Warn at this stock. Empty means the store's own threshold.</summary>
+    public int? LowStockThreshold { get; set; }
+    public DateTime? LowStockNotifiedAt { get; set; }
+    public ICollection<ProductVariant> Variants { get; set; } = new List<ProductVariant>();
     public Guid CategoryId { get; set; }
     public Category Category { get; set; } = null!;
     public Guid? BrandId { get; set; }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using ECommerce.Application.DTOs.Account;
 using ECommerce.Application.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using ECommerce.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -65,4 +66,31 @@ public class AccountController : ControllerBase
         await _svc.DeleteAsync(UserId, request, ct);
         return NoContent();
     }
+
+    // Two-step sign-in
+    public sealed record CodeRequest([System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(20)] string Code, string? CurrentPassword = null);
+    public sealed record PasswordRequest(string? CurrentPassword);
+
+    [HttpGet("two-step")]
+    public async Task<IActionResult> TwoStep([FromServices] TwoStepService two) => Ok(await two.GetAsync(UserId));
+
+    [HttpPost("two-step/setup")]
+    [EnableRateLimiting("auth-sensitive")]
+    public async Task<IActionResult> SetUpTwoStep(PasswordRequest request, [FromServices] TwoStepService two, CancellationToken ct) => Ok(await two.SetUpAsync(UserId, request.CurrentPassword, ct));
+
+    [HttpPost("two-step/enable")]
+    [EnableRateLimiting("auth-sensitive")]
+    public async Task<IActionResult> EnableTwoStep(CodeRequest request, [FromServices] TwoStepService two, CancellationToken ct) => Ok(await two.EnableAsync(UserId, request.Code, ct));
+
+    [HttpPost("two-step/recovery-codes")]
+    [EnableRateLimiting("auth-sensitive")]
+    public async Task<IActionResult> NewRecoveryCodes(CodeRequest request, [FromServices] TwoStepService two) => Ok(await two.NewRecoveryCodesAsync(UserId, request.Code));
+
+    [HttpPost("two-step/disable")]
+    [EnableRateLimiting("auth-sensitive")]
+    public async Task<IActionResult> DisableTwoStep(CodeRequest request, [FromServices] TwoStepService two, CancellationToken ct) => Ok(await two.DisableAsync(UserId, request.CurrentPassword, request.Code, ct));
+
+    /// <summary>Bag reminders on or off.</summary>
+    [HttpPut("bag-reminders")]
+    public async Task<IActionResult> BagReminders([FromQuery] bool on, [FromServices] BagReminders reminders, CancellationToken ct) { await reminders.SetAsync(UserId, on, ct); return NoContent(); }
 }

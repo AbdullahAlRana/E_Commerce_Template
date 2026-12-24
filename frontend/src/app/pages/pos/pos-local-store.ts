@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { Product } from '../../core/models';
 
-export interface PosSaleLine { productId: string; name: string; image?: string; unitPrice: number; quantity: number; /** Discount on the whole line. */ discountAmount?: number; }
+export interface PosSaleLine { productId: string; variantId?: string; name: string; image?: string; unitPrice: number; quantity: number; /** Discount on the whole line. */ discountAmount?: number; }
 export interface PosPaymentLine { method: 5 | 6; amount: number; tendered?: number | null; reference?: string | null; }
 /** Optional fields are missing on receipts saved by earlier versions of the register. */
 export interface PosSaleRecord {

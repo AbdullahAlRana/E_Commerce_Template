@@ -75,7 +75,7 @@ public sealed class ReturnService : IReturnService
             var available = item.Quantity - CommittedQty(order, item.Id);
             if (line.Quantity < 1 || line.Quantity > available)
                 throw new InvalidOperationException($"Only {Math.Max(available, 0)} of {item.ProductName} can still be returned.");
-            ret.Items.Add(new ReturnItem { OrderItemId = item.Id, ProductId = item.ProductId, ProductName = item.ProductName, Quantity = line.Quantity, UnitPrice = item.UnitPrice });
+            ret.Items.Add(new ReturnItem { OrderItemId = item.Id, ProductId = item.ProductId, VariantId = item.VariantId, ProductName = item.ProductName, Quantity = line.Quantity, UnitPrice = item.UnitPrice });
         }
 
         _db.ReturnRequests.Add(ret);
@@ -183,9 +183,18 @@ public sealed class ReturnService : IReturnService
         {
             var order = ret.Order;
             await using var tx = await _db.Database.BeginTransactionAsync(ct);
-            foreach (var item in ret.Items)
-                await _db.Products.Where(p => p.Id == item.ProductId)
-                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.StockQuantity, p => p.StockQuantity + item.Quantity), ct);
+            // Two people completing the same return must not put the items back twice.
+            await _db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Orders\" WHERE \"Id\" = {order.Id} FOR UPDATE", ct);
+            if (await _db.ReturnRequests.AnyAsync(r => r.Id == id && r.Status == ReturnStatus.Completed, ct)) return true;
+            // An order that was refunded as a whole has already given everything back.
+            var closed = await _db.Orders.AnyAsync(o => o.Id == order.Id && (o.Status == OrderStatus.Refunded || o.Status == OrderStatus.Cancelled), ct);
+            if (!closed)
+            {
+                foreach (var item in ret.Items.OrderBy(i => i.ProductId).ThenBy(i => i.VariantId))
+                    await Stock.AddAsync(_db, item.ProductId, item.VariantId, item.Quantity, new(StockReason.Return, order.OrderNumber), ct);
+                var value = ret.Items.Sum(l => order.Items.First(i => i.Id == l.OrderItemId) is { Quantity: > 0 } i ? i.Total * l.Quantity / i.Quantity : 0);
+                await Loyalty.ReverseAsync(_db, order, order.SubTotal == 0 ? 0 : decimal.Round(value - order.Discount * value / order.SubTotal, 2), 0, await _settings.GetAsync(ct), ct);
+            }
             ret.RefundAmount = ComputeRefund(order, ret);
             ret.CompletedAt = DateTime.UtcNow;
             ret.Status = ReturnStatus.Completed;
@@ -238,6 +247,7 @@ public sealed class ReturnService : IReturnService
         {
             if (string.IsNullOrEmpty(ret.UserId)) return;
             var to = await _db.Users.AsNoTracking().Where(u => u.Id == ret.UserId).Select(u => new { u.Email, u.FirstName }).FirstOrDefaultAsync(ct);
+            if (to == null && ret.Order?.GuestEmail is { } guest) to = new { Email = (string?)guest, FirstName = ret.Order.ShippingAddress?.FullName ?? "there" };
             if (string.IsNullOrEmpty(to?.Email) || to.Email.EndsWith("@deleted.invalid")) return;
             var enc = System.Text.Encodings.Web.HtmlEncoder.Default;
             var store = (await _settings.GetAsync(ct)).StoreName;

@@ -8,6 +8,9 @@ public class UserDto
     public string LastName { get; set; } = string.Empty;
     public string? Phone { get; set; }
     public IList<string> Roles { get; set; } = new List<string>();
+    public bool TwoFactorEnabled { get; set; }
+    /// <summary>What an employee may do. Administrators have everything.</summary>
+    public IList<string> Permissions { get; set; } = new List<string>();
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
 }

@@ -1,3 +1,4 @@
+@if (isAdmin) { <studio-delivery-zones /> }
 <section class="page-head">
   <div class="page-head-meta"><span class="count-pill">{{ items().length }} {{ items().length === 1 ? 'partner' : 'partners' }}</span></div>
   <div class="page-actions"><button type="button" class="btn btn-primary" (click)="openCreate()"><s-icon name="plus" [size]="16" />Add partner</button></div>

@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SeoService } from '../../shared/seo.service';
 import { environment } from '../../../environments/environment';
 
-/** Landing page for the one-click unsubscribe link in newsletter emails. */
+/** Landing page for the one-click stop links in newsletters and bag reminders. */
 @Component({
   selector: 'app-unsubscribe',
   standalone: true,
@@ -14,7 +14,7 @@ import { environment } from '../../../environments/environment';
     <div class="auth-wrap"><section class="auth-card surface">
       <span class="eyebrow">Email preferences</span>
       @if (state() === 'working') { <h1>One moment…</h1><p class="auth-intro">Updating your email preferences.</p> }
-      @else { <h1>{{ state() === 'done' ? 'You’re unsubscribed.' : 'That link didn’t work.' }}</h1><p class="auth-intro">{{ message() }}</p>
+      @else { <h1>{{ state() === 'done' ? 'You won’t get these again.' : 'That link didn’t work.' }}</h1><p class="auth-intro">{{ message() }}</p>
         <a routerLink="/products" class="button-primary full-button">Continue shopping</a> }
     </section></div>`
 })
@@ -27,7 +27,7 @@ export class UnsubscribeComponent implements OnInit {
   ngOnInit() {
     const token = this.route.snapshot.queryParamMap.get('token');
     if (!token) { this.state.set('failed'); this.message.set('The link is incomplete. Open it straight from the email.'); return; }
-    this.http.post<{ message: string }>(`${environment.apiUrl}/newsletter/unsubscribe`, { token }).subscribe({
+    this.http.post<{ message: string }>(`${environment.apiUrl}/${this.route.snapshot.data['stop'] ?? 'newsletter/unsubscribe'}`, { token }).subscribe({
       next: r => { this.state.set('done'); this.message.set(r.message); },
       error: e => { this.state.set('failed'); this.message.set(e?.error?.message || 'Please try again later.'); }
     });

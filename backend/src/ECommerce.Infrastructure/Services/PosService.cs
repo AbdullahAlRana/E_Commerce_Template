@@ -113,19 +113,26 @@ public sealed class PosService : IPosService
             var notes = baseReview.ToList();
 
             var shiftId = await AttachShiftAsync(request.ShiftId, notes, ct);
-            var ids = lines.Select(l => l.ProductId).ToList();
-            var products = await _db.Products.AsNoTracking().Include(p => p.Images).Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+            var ids = lines.Select(l => l.ProductId).Distinct().ToList();
+            var products = await _db.Products.AsNoTracking().Include(p => p.Images).Include(p => p.Variants).AsSplitQuery().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
             if (products.Count != ids.Count)
                 throw new PosException(409, "A product in this sale no longer exists in the catalog. Ask an administrator to reconcile this receipt.");
 
+            var number = $"POS-{SaleTime(request.RecordedAt):yyyyMMdd}-{key[..8].ToUpperInvariant()}";
+            ProductVariant? VariantOf(SaleLine l) => products[l.ProductId].Variants.FirstOrDefault(v => v.Id == l.VariantId);
             // Locking products in one order keeps two registers from deadlocking on each other.
-            foreach (var line in lines.OrderBy(l => l.ProductId))
+            foreach (var line in lines.OrderBy(l => l.ProductId).ThenBy(l => l.VariantId))
             {
                 var product = products[line.ProductId];
-                var price = product.DiscountPrice ?? product.Price;
-                if (price != line.UnitPrice) notes.Add($"{product.Name} was sold at {Money(line.UnitPrice)}; the catalog price is {Money(price)}.");
-                var shortage = await TakeStockAsync(line.ProductId, line.Quantity, ct);
-                if (shortage > 0) notes.Add($"{product.Name}: {shortage} sold beyond recorded stock.");
+                var variant = VariantOf(line);
+                if (line.VariantId != null && variant == null) throw new PosException(409, $"The chosen option of {product.Name} no longer exists. Ask an administrator to reconcile this receipt.");
+                var name = variant == null ? product.Name : $"{product.Name} ({variant.Name})";
+                var price = (product.DiscountPrice ?? product.Price) + (variant?.PriceExtra ?? 0);
+                if (price != line.UnitPrice) notes.Add($"{name} was sold at {Money(line.UnitPrice)}; the catalog price is {Money(price)}.");
+                // An offline sale from before the product got options, or of an option removed since.
+                if (variant is { IsDeleted: true } || (variant == null && product.Variants.Any(v => !v.IsDeleted))) { notes.Add($"{name} was sold without a current option, so its stock was not changed. Correct the stock by hand."); continue; }
+                var shortage = await TakeStockAsync(line.ProductId, line.VariantId, line.Quantity, new(StockReason.InStoreSale, number, cashierId), ct);
+                if (shortage > 0) notes.Add($"{name}: {shortage} sold beyond recorded stock.");
             }
 
             var (member, conflict) = await FindMemberAsync(normalizedEmail, normalizedPhone, ct);
@@ -164,7 +171,7 @@ public sealed class PosService : IPosService
                 LoyaltyMemberId = conflict == null ? member?.Id : null,
                 LoyaltyPointsEarned = earned,
                 LoyaltyPointsRedeemed = request.RedeemPoints,
-                OrderNumber = $"POS-{soldAt:yyyyMMdd}-{key[..8].ToUpperInvariant()}",
+                OrderNumber = number,
                 CreatedAt = soldAt,
                 // The customer walks out with the goods, so there is nothing left to fulfil.
                 Status = OrderStatus.Delivered,
@@ -182,11 +189,15 @@ public sealed class PosService : IPosService
             foreach (var line in lines)
             {
                 var product = products[line.ProductId];
+                var variant = VariantOf(line);
                 order.Items.Add(new OrderItem
                 {
                     ProductId = product.Id,
-                    ProductName = product.Name,
-                    ProductImage = product.Images.FirstOrDefault(i => i.IsPrimary)?.Url ?? product.Images.FirstOrDefault()?.Url,
+                    VariantId = variant?.Id,
+                    VariantName = variant?.Name,
+                    UnitCost = variant?.CostPrice ?? product.CostPrice,
+                    ProductName = variant == null ? product.Name : $"{product.Name} ({variant.Name})",
+                    ProductImage = variant?.ImageUrl ?? product.Images.FirstOrDefault(i => i.IsPrimary)?.Url ?? product.Images.FirstOrDefault()?.Url,
                     UnitPrice = line.UnitPrice,
                     Quantity = line.Quantity,
                     DiscountAmount = line.Discount,
@@ -199,16 +210,16 @@ public sealed class PosService : IPosService
         }, () => FindByTransactionAsync(key, ct), ct);
     }
 
-    private sealed record SaleLine(Guid ProductId, int Quantity, decimal UnitPrice, decimal Discount);
+    private sealed record SaleLine(Guid ProductId, Guid? VariantId, int Quantity, decimal UnitPrice, decimal Discount);
 
     private static List<SaleLine> MergeLines(List<PosSaleLineRequest> items)
     {
         var merged = new List<SaleLine>();
-        foreach (var group in items.GroupBy(i => i.ProductId))
+        foreach (var group in items.GroupBy(i => (i.ProductId, i.VariantId)))
         {
-            if (group.Key == Guid.Empty) throw new PosException(400, "Each line needs a product.");
+            if (group.Key.ProductId == Guid.Empty) throw new PosException(400, "Each line needs a product.");
             if (group.Select(i => i.ExpectedUnitPrice).Distinct().Count() > 1) throw new PosException(400, "Each product in a sale must use one unit price.");
-            var line = new SaleLine(group.Key, group.Sum(i => i.Quantity), group.First().ExpectedUnitPrice, Round(group.Sum(i => i.DiscountAmount)));
+            var line = new SaleLine(group.Key.ProductId, group.Key.VariantId, group.Sum(i => i.Quantity), group.First().ExpectedUnitPrice, Round(group.Sum(i => i.DiscountAmount)));
             if (line.Quantity is < 1 or > 9999) throw new PosException(400, "Each product must have a valid quantity.");
             if (line.Discount > line.UnitPrice * line.Quantity) throw new PosException(400, "A line discount cannot exceed the line total.");
             merged.Add(line);
@@ -273,18 +284,16 @@ public sealed class PosService : IPosService
         => _db.RegisterShifts.Where(s => s.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, DateTime.UtcNow), ct);
 
     /// <summary>Takes stock without going negative. Returns how many units were sold beyond recorded stock.</summary>
-    private async Task<int> TakeStockAsync(Guid productId, int quantity, CancellationToken ct)
+    private async Task<int> TakeStockAsync(Guid productId, Guid? variantId, int quantity, Stock.Why why, CancellationToken ct)
     {
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            if (await _db.Products.Where(p => p.Id == productId && p.StockQuantity >= quantity)
-                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.StockQuantity, p => p.StockQuantity - quantity), ct) == 1) return 0;
-            var available = await _db.Products.Where(p => p.Id == productId).Select(p => p.StockQuantity).FirstAsync(ct);
-            if (available >= quantity) continue;
-            if (await _db.Products.Where(p => p.Id == productId && p.StockQuantity == available)
-                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.StockQuantity, 0), ct) == 1) return quantity - Math.Max(0, available);
-        }
-        throw new PosException(503, "Stock is changing too quickly to record this sale. It will be retried.");
+        if (await Stock.TryTakeAsync(_db, productId, variantId, quantity, why, ct)) return 0;
+        // Trying has locked the product, so this number can't change before the sale is saved.
+        var available = variantId is { } v
+            ? await _db.ProductVariants.Where(x => x.Id == v).Select(x => x.StockQuantity).FirstAsync(ct)
+            : await _db.Products.Where(p => p.Id == productId).Select(p => p.StockQuantity).FirstAsync(ct);
+        available = Math.Clamp(available, 0, quantity);
+        await Stock.TryTakeAsync(_db, productId, variantId, available, why, ct);
+        return quantity - available;
     }
 
     public async Task<PagedResult<PosSaleSummaryDto>> GetSalesAsync(string? search, Guid? shiftId, bool reviewOnly, int page, int pageSize, CancellationToken ct = default)
@@ -340,7 +349,7 @@ public sealed class PosService : IPosService
             Note = o.Notes, ReviewNote = o.PosReviewNote,
             Items = o.Items.OrderBy(i => i.ProductName).Select(i => new PosSaleItemDto
             {
-                Id = i.Id, ProductId = i.ProductId, Name = i.ProductName, Image = i.ProductImage, UnitPrice = i.UnitPrice, Quantity = i.Quantity,
+                Id = i.Id, ProductId = i.ProductId, VariantId = i.VariantId, Name = i.ProductName, Image = i.ProductImage, UnitPrice = i.UnitPrice, Quantity = i.Quantity,
                 DiscountAmount = i.DiscountAmount, Total = i.Total, RefundedQuantity = refunded.GetValueOrDefault(i.Id)
             }).ToList(),
             // Sales recorded before split payments existed have no payment rows.
@@ -398,9 +407,8 @@ public sealed class PosService : IPosService
             };
             _db.PosRefunds.Add(refund);
             foreach (var back in request.Items.Where(i => i.Restock)
-                         .Select(i => new { order.Items.First(x => x.Id == i.OrderItemId).ProductId, i.Quantity }).OrderBy(x => x.ProductId))
-                await _db.Products.Where(p => p.Id == back.ProductId)
-                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.StockQuantity, p => p.StockQuantity + back.Quantity), ct);
+                         .Select(i => new { Item = order.Items.First(x => x.Id == i.OrderItemId), i.Quantity }).OrderBy(x => x.Item.ProductId).ThenBy(x => x.Item.VariantId))
+                await Stock.AddAsync(_db, back.Item.ProductId, back.Item.VariantId, back.Quantity, new(StockReason.InStoreRefund, order.OrderNumber, actor.UserId), ct);
 
             order.RefundedAmount += amount;
             order.UpdatedAt = DateTime.UtcNow;
@@ -629,7 +637,7 @@ public sealed class PosService : IPosService
         return recorded?.UtcDateTime is DateTime at && at <= now && at >= now.AddDays(-60) ? at : now;
     }
 
-    private static int PointsFor(decimal spend, StoreSettingsDto s) => (int)Math.Min(int.MaxValue, decimal.Floor(spend / s.LoyaltySpendPerPoint));
+    private static int PointsFor(decimal spend, StoreSettingsDto s) => Loyalty.PointsFor(spend, s);
     private static decimal Round(decimal v, int decimals = 2) => decimal.Round(v, decimals, MidpointRounding.AwayFromZero);
     /// <summary>Currencies without a minor unit cannot be refunded in fractions.</summary>
     private static int Decimals(string currency) => currency is "JPY" or "KRW" or "VND" or "CLP" or "ISK" or "UGX" or "XAF" or "XOF" or "PYG" or "RWF" ? 0 : 2;

@@ -25,6 +25,12 @@ public sealed class StoreSettings
     /// <summary>Whether employees, not only administrators, may refund POS sales.</summary>
     public bool PosCashierCanRefund { get; set; }
     public int LowStockThreshold { get; set; } = 5;
+    /// <summary>Hours a bag must be left alone before its owner is reminded. Zero turns reminders off.</summary>
+    public int BagReminderHours { get; set; } = 4;
+    /// <summary>Also text customers with a verified phone number.</summary>
+    public bool BagReminderSms { get; set; }
+    /// <summary>Staff must set up two-step sign-in before they can use the Studio.</summary>
+    public bool RequireStaffTwoStep { get; set; }
     public string? ReceiptFooter { get; set; } = "Thank you for shopping with us!";
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

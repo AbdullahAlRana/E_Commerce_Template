@@ -1,3 +1,5 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { LiveService } from '../../core/services/live.service';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -92,6 +94,10 @@ export class AccountOrdersComponent implements OnInit {
     return this.orders().filter(o => this.matches(o, this.filter()) && (!q || o.orderNumber.toLowerCase().includes(q) || o.items.some(i => i.productName.toLowerCase().includes(q))));
   });
 
+  constructor() {
+    // An order moved on: update it in place, or add it when it is new.
+    inject(LiveService).order$.pipe(takeUntilDestroyed()).subscribe(e => this.api.get(e.id).subscribe({ next: o => this.orders.update(l => l.some(x => x.id === o.id) ? l.map(x => x.id === o.id ? o : x) : [o, ...l]), error: () => undefined }));
+  }
   ngOnInit() { this.load(); }
   load() {
     this.loading.set(true);
@@ -109,7 +115,7 @@ export class AccountOrdersComponent implements OnInit {
   /** Adds each item back to the bag; anything no longer available is skipped. */
   buyAgain(o: Order) {
     this.busy.set(o.id);
-    concat(...o.items.map(i => this.cart.add(i.productId, i.quantity).pipe(catchError(() => of(null))))).pipe(toArray()).subscribe(results => {
+    concat(...o.items.map(i => this.cart.add(i.productId, i.quantity, i.variantId).pipe(catchError(() => of(null))))).pipe(toArray()).subscribe(results => {
       this.busy.set(null);
       const added = results.filter(Boolean).length;
       if (!added) this.toast.show('Those items aren’t available right now.', 'error');

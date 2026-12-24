@@ -26,7 +26,7 @@ export const PAYMENT_STATUSES: { value: number; label: string; tone: Tone }[] = 
   { value: 2, label: 'Failed', tone: 'danger' },
   { value: 3, label: 'Refunded', tone: 'neutral' }
 ];
-export const PAYMENT_METHODS = ['Cash on delivery', 'Credit card', 'Debit card', 'PayPal', 'Stripe', 'Cash', 'Card terminal'];
+export const PAYMENT_METHODS = ['Cash on delivery', 'Credit card', 'Debit card', 'PayPal', 'Stripe', 'Cash', 'Card terminal', 'Online payment'];
 
 export const orderStatus = (v: number) => ORDER_STATUSES.find(s => s.value === v) ?? ORDER_STATUSES[0];
 export const paymentStatus = (v: number) => PAYMENT_STATUSES.find(s => s.value === v) ?? PAYMENT_STATUSES[0];

@@ -35,6 +35,8 @@ public interface IAuthService
 public interface IEmailSender
 {
     Task SendAsync(string recipient, string subject, string htmlBody, CancellationToken ct = default);
+    /// <summary>For newsletters and reminders: mail programs show their own unsubscribe button for it.</summary>
+    Task SendWithUnsubscribeAsync(string recipient, string subject, string htmlBody, string unsubscribeLink, CancellationToken ct = default) => SendAsync(recipient, subject, htmlBody, ct);
 }
 
 public interface ISmsSender
@@ -70,9 +72,17 @@ public interface IProductService
     Task<ProductDto?> GetBySlugAsync(string slug, bool includeInactive = false, CancellationToken ct = default);
     Task<HomeProductsDto> GetHomeAsync(CancellationToken ct = default);
     Task<IReadOnlyList<ProductDto>> GetRelatedAsync(Guid id, int take, CancellationToken ct = default);
+    Task<byte[]> ExportCsvAsync(CancellationToken ct = default);
+    Task<SuggestionsDto> GetBoughtTogetherAsync(IReadOnlyCollection<Guid> productIds, int take, CancellationToken ct = default);
     Task<ProductDto> CreateAsync(CreateProductRequest request, CancellationToken ct = default);
     Task<ProductDto?> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default);
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
+}
+
+public interface IProductImport
+{
+    /// <summary>Checks the file and, when asked and nothing is wrong with it, applies it.</summary>
+    Task<ImportResultDto> RunAsync(string csv, bool apply, bool createMissing, CancellationToken ct = default);
 }
 
 public interface ICartService
@@ -88,11 +98,24 @@ public interface ICartService
 public interface IOrderService
 {
     Task<OrderDto> CreateOrderAsync(string userId, CreateOrderRequest request, CancellationToken ct = default);
+    Task<OrderDto> CreateGuestOrderAsync(GuestOrderRequest request, CancellationToken ct = default);
+    /// <summary>The one-off customer id behind a guest's order link, or null when the key is wrong.</summary>
+    Task<bool> IsGuestAsync(Guid orderId, CancellationToken ct = default);
+    Task<string?> GuestIdAsync(Guid orderId, string? key, CancellationToken ct = default);
     Task<PagedResult<OrderDto>> GetMyOrdersAsync(string userId, int page, int pageSize, CancellationToken ct = default);
     Task<OrderDto?> GetByIdAsync(Guid id, string? userId, bool isAdmin, CancellationToken ct = default);
     Task<PagedResult<OrderDto>> GetAllAsync(int page, int pageSize, OrderStatus? status = null, string? search = null, CancellationToken ct = default);
     Task<Dictionary<string, int>> GetStatusCountsAsync(CancellationToken ct = default);
     Task<OrderDto?> UpdateStatusAsync(Guid id, UpdateOrderStatusRequest request, CancellationToken ct = default);
+    /// <summary>A customer cancels their own order before it is packed. Null when it isn't their order.</summary>
+    Task<OrderDto?> CancelOwnAsync(Guid id, string userId, CancellationToken ct = default);
+    /// <summary>Progress of an online order for someone who knows its number and the customer's email.</summary>
+    Task<OrderTrackingDto?> TrackAsync(string orderNumber, string email, CancellationToken ct = default);
+    Task<byte[]> ExportCsvAsync(OrderStatus? status, string? search, CancellationToken ct = default);
+    /// <summary>Cancels an online order that was never paid and returns its stock and coupon. False when it was paid or changed meanwhile.</summary>
+    Task<bool> CancelUnpaidAsync(Guid id, CancellationToken ct = default);
+    /// <summary>Sends the confirmation email of an online order, once its payment has arrived.</summary>
+    Task SendPaidEmailAsync(Guid id, CancellationToken ct = default);
     Task<OrderDto?> UpdateDeliveryAsync(Guid id, UpdateDeliveryRequest request, CancellationToken ct = default);
 }
 
@@ -126,6 +149,8 @@ public interface IAddressService
 public interface IReviewService
 {
     Task<IReadOnlyList<ReviewDto>> GetByProductAsync(Guid productId, CancellationToken ct = default);
+    Task<IReadOnlyList<ToReviewDto>> GetToReviewAsync(string userId, CancellationToken ct = default);
+    Task<PagedResult<StaffReviewDto>> GetAllAsync(int page, int pageSize, int? rating, string? search, CancellationToken ct = default);
     Task<ReviewDto> CreateAsync(string userId, string userName, CreateReviewRequest request, CancellationToken ct = default);
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
 }
@@ -152,6 +177,8 @@ public interface IUserService
     Task<UserDto?> GetByIdAsync(string id, CancellationToken ct = default);
     Task<bool> SetActiveAsync(string id, bool active, CancellationToken ct = default);
     Task<bool> AssignRoleAsync(string id, string role, CancellationToken ct = default);
+    Task<bool> SetPermissionsAsync(string id, IReadOnlyCollection<string> permissions, CancellationToken ct = default);
+    Task<bool> ResetTwoStepAsync(string id, CancellationToken ct = default);
     Task<bool> RemoveRoleAsync(string id, string role, CancellationToken ct = default);
 }
 

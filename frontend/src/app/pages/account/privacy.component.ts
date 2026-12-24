@@ -24,6 +24,11 @@ import { AccountState } from './account-state';
     </section>
 
     <section class="card section-card">
+      <h2>Reminders</h2>
+      <label class="toggle-row"><span><strong>Remind me about my bag</strong><small>One message when you leave something in it.</small></span><button type="button" class="switch" role="switch" [attr.aria-checked]="!!state.profile()?.bagReminders" aria-label="Remind me about my bag" (click)="setReminders()"><span class="switch-knob"></span></button></label>
+    </section>
+
+    <section class="card section-card">
       <h2>Download your data</h2>
       <p class="section-lead">A JSON file with your profile, addresses, orders, reviews and wishlist.</p>
       <button type="button" class="btn btn-ghost" (click)="download()" [disabled]="downloading()">@if (downloading()) { <span class="spinner dark"></span>Preparing… } @else { <s-icon name="arrowDown" [size]="15" />Download my data }</button>
@@ -70,6 +75,11 @@ export class AccountPrivacyComponent {
       },
       error: err => { this.downloading.set(false); this.toast.error(err, 'We couldn’t prepare your data.'); }
     });
+  }
+  setReminders() {
+    const p = this.state.profile(); if (!p) return;
+    this.state.set({ ...p, bagReminders: !p.bagReminders });
+    this.api.setBagReminders(!p.bagReminders).subscribe({ next: () => this.toast.success('Saved.'), error: e => { this.state.set(p); this.toast.error(e); } });
   }
   cancel() { this.deleting.set(false); this.password.set(''); this.typed.set(''); }
   remove() {

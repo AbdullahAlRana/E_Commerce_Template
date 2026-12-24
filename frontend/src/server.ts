@@ -16,7 +16,7 @@ app.use((_req, res, next) => {
 });
 
 app.get('/robots.txt', (_req, res) => {
-  res.type('text/plain').send(['User-agent: *', 'Disallow: /admin', 'Disallow: /pos', 'Disallow: /account', 'Disallow: /checkout', '', `Sitemap: ${PUBLIC_URL}/sitemap.xml`, ''].join('\n'));
+  res.type('text/plain').send(['User-agent: *', 'Disallow: /admin', 'Disallow: /pos', 'Disallow: /account', 'Disallow: /checkout', 'Disallow: /guest-order', '', `Sitemap: ${PUBLIC_URL}/sitemap.xml`, ''].join('\n'));
 });
 
 /** The API writes these files; search engines expect them on the store's own address. */

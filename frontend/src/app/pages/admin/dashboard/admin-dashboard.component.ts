@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, LOCALE_ID, OnInit, computed, inject, signal } from '@angular/core';
+import { LiveService } from '../../../core/services/live.service';
+import { ChangeDetectionStrategy, Component, LOCALE_ID, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { StoreSettingsService } from '../../../core/services/store-settings.service';
@@ -93,6 +94,7 @@ export class AdminDashboardComponent implements OnInit {
 
   topMax = computed(() => Math.max(1, ...(this.stats()?.topProducts ?? []).map(p => p.quantity)));
 
+  constructor() { inject(LiveService).on(['orders', 'products'], inject(DestroyRef), () => this.load()); }
   ngOnInit() { this.load(); }
   load() {
     this.loading.set(true); this.failed.set(false);

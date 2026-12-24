@@ -11,11 +11,17 @@ export interface StoreSettings {
   taxLabel: string;
   shippingFlatRate: number;
   freeShippingThreshold: number | null;
+  /** Delivery areas are set up, so what delivery costs depends on the address. */
+  deliveryByArea?: boolean;
   loyaltySpendPerPoint: number;
   loyaltyPointValue: number;
   posMaxCashierDiscountPercent: number;
   posCashierCanRefund: boolean;
   lowStockThreshold: number;
+  /** Hours before a forgotten bag is mentioned by email; 0 turns it off. */
+  bagReminderHours: number;
+  bagReminderSms: boolean;
+  requireStaffTwoStep: boolean;
   receiptFooter: string | null;
   updatedAt?: string;
 }
@@ -24,7 +30,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   storeName: 'Everyday', currency: 'USD', language: 'en', taxRate: 0.1, taxLabel: 'Tax',
   shippingFlatRate: 10, freeShippingThreshold: 100, loyaltySpendPerPoint: 100,
   loyaltyPointValue: 0, posMaxCashierDiscountPercent: 0, posCashierCanRefund: false, lowStockThreshold: 5,
-  receiptFooter: 'Thank you for shopping with us!'
+  receiptFooter: 'Thank you for shopping with us!',
+  bagReminderHours: 0, bagReminderSms: false, requireStaffTwoStep: false
 };
 
 const CACHE_KEY = 'store.settings';
@@ -60,6 +67,7 @@ export class StoreSettingsService {
   readonly currency = computed(() => this.settings().currency);
   readonly currencySymbol = computed(() => currencySymbol(this.settings().currency));
 
+  /** What delivery costs where no delivery area says otherwise. */
   shippingFor(subtotal: number) {
     const s = this.settings();
     return s.freeShippingThreshold != null && subtotal > s.freeShippingThreshold ? 0 : s.shippingFlatRate;

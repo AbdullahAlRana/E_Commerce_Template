@@ -21,5 +21,5 @@ export const SITE = {
     tiktok: ''
   } as Record<'instagram' | 'facebook' | 'pinterest' | 'tiktok', string>,
   /** Payment methods offered at checkout (matches the API's PaymentMethod enum). */
-  payments: ['Visa', 'Mastercard', 'PayPal', 'Stripe', 'Cash on delivery']
+  payments: ['Cash on delivery']
 };

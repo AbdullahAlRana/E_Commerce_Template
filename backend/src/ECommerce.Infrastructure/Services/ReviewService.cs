@@ -1,7 +1,10 @@
 using ECommerce.Application.Abstractions.Repositories;
 using ECommerce.Application.DTOs.Reviews;
 using ECommerce.Application.Services.Interfaces;
+using ECommerce.Application.Common;
 using ECommerce.Domain.Entities;
+using ECommerce.Domain.Enums;
+using ECommerce.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Infrastructure.Services;
@@ -11,14 +14,46 @@ public class ReviewService : IReviewService
     private readonly IReviewRepository _reviews;
     private readonly IProductRepository _products;
     private readonly IUnitOfWork _uow;
+    private readonly AppDbContext _db;
 
-    public ReviewService(IReviewRepository reviews, IProductRepository products, IUnitOfWork uow)
-    { _reviews = reviews; _products = products; _uow = uow; }
+    public ReviewService(IReviewRepository reviews, IProductRepository products, IUnitOfWork uow, AppDbContext db)
+    { _reviews = reviews; _products = products; _uow = uow; _db = db; }
+
+    /// <summary>Delivered online orders only: in-store sales are recorded under the cashier, not the customer.</summary>
+    private IQueryable<OrderItem> Delivered => _db.OrderItems.AsNoTracking().Where(i => i.Order.Status == OrderStatus.Delivered && !i.Order.IsDeleted && i.Order.PosTransactionId == null);
+
+    public async Task<IReadOnlyList<ToReviewDto>> GetToReviewAsync(string userId, CancellationToken ct = default)
+    {
+        var rows = await Delivered.Where(i => i.Order.UserId == userId && _db.Products.Any(p => p.Id == i.ProductId && p.IsActive && !p.IsDeleted) && !_db.Reviews.Any(r => r.ProductId == i.ProductId && r.UserId == userId && !r.IsDeleted))
+            .OrderByDescending(i => i.Order.DeliveredAt).Take(60)
+            .Select(i => new ToReviewDto { ProductId = i.ProductId, ProductName = i.ProductName, ProductImage = i.ProductImage, ProductSlug = _db.Products.Where(p => p.Id == i.ProductId).Select(p => p.Slug).First() }).ToListAsync(ct);
+        return rows.DistinctBy(r => r.ProductId).Take(12).ToList();
+    }
+
+    public async Task<PagedResult<StaffReviewDto>> GetAllAsync(int page, int pageSize, int? rating, string? search, CancellationToken ct = default)
+    {
+        var q = _db.Reviews.AsNoTracking().Where(r => !r.IsDeleted && !r.Product.IsDeleted);
+        if (rating.HasValue) q = q.Where(r => r.Rating == rating.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().ToLower();
+            q = q.Where(r => r.Product.Name.ToLower().Contains(s) || r.UserName.ToLower().Contains(s) || (r.Comment != null && r.Comment.ToLower().Contains(s)));
+        }
+        var total = await q.CountAsync(ct);
+        var items = await q.OrderByDescending(r => r.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize).Select(r => new StaffReviewDto
+        {
+            Id = r.Id, ProductId = r.ProductId, UserId = r.UserId, UserName = r.UserName, Rating = r.Rating, Comment = r.Comment, CreatedAt = r.CreatedAt,
+            ProductName = r.Product.Name, ProductSlug = r.Product.Slug, VerifiedPurchase = Delivered.Any(i => i.ProductId == r.ProductId && i.Order.UserId == r.UserId)
+        }).ToListAsync(ct);
+        foreach (var r in items) r.UserName = PublicName(r.UserName);
+        return new PagedResult<StaffReviewDto> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+    }
 
     public async Task<IReadOnlyList<ReviewDto>> GetByProductAsync(Guid productId, CancellationToken ct = default)
     {
         var list = await _reviews.GetByProductAsync(productId, ct);
-        return list.Select(r => new ReviewDto { Id = r.Id, ProductId = r.ProductId, UserId = r.UserId, UserName = PublicName(r.UserName), Rating = r.Rating, Comment = r.Comment, CreatedAt = r.CreatedAt }).ToList();
+        var buyers = (await Delivered.Where(i => i.ProductId == productId).Select(i => i.Order.UserId).Distinct().ToListAsync(ct)).ToHashSet();
+        return list.Select(r => new ReviewDto { VerifiedPurchase = buyers.Contains(r.UserId), Id = r.Id, ProductId = r.ProductId, UserId = r.UserId, UserName = PublicName(r.UserName), Rating = r.Rating, Comment = r.Comment, CreatedAt = r.CreatedAt }).ToList();
     }
 
     public async Task<ReviewDto> CreateAsync(string userId, string userName, CreateReviewRequest request, CancellationToken ct = default)
@@ -41,7 +76,8 @@ public class ReviewService : IReviewService
             _products.Update(product);
             await _uow.SaveChangesAsync(ct);
         }
-        return new ReviewDto { Id = review.Id, ProductId = review.ProductId, UserId = review.UserId, UserName = review.UserName, Rating = review.Rating, Comment = review.Comment, CreatedAt = review.CreatedAt };
+        var bought = await Delivered.AnyAsync(i => i.ProductId == request.ProductId && i.Order.UserId == userId, ct);
+        return new ReviewDto { VerifiedPurchase = bought, Id = review.Id, ProductId = review.ProductId, UserId = review.UserId, UserName = review.UserName, Rating = review.Rating, Comment = review.Comment, CreatedAt = review.CreatedAt };
     }
 
     // Never publish an email address as a reviewer name (older reviews stored the login email).

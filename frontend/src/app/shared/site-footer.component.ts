@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { environment } from '../../environments/environment';
 import { CategoryLinkPipe } from './category-link';
@@ -23,7 +22,7 @@ const SOCIAL_ICONS: Record<string, string> = {
 @Component({
   selector: 'app-site-footer',
   standalone: true,
-  imports: [FormsModule, RouterLink, TranslatePipe, CurrencyPipe, CategoryLinkPipe],
+  imports: [RouterLink, TranslatePipe, CurrencyPipe, CategoryLinkPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './site-footer.component.html',
   styleUrl: './site-footer.component.css'

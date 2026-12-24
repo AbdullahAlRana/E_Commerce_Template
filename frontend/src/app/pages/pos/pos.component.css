@@ -127,3 +127,5 @@ pos-payment,pos-shift-panel,pos-sales-panel{display:contents}
   .hide-sm{display:none}.only-sm{display:flex!important}.topbar{flex-wrap:wrap;gap:8px}.brand>span:last-child{display:none}.toolbar{flex-wrap:wrap}.search{flex-basis:100%}.toolbar .select{flex:1;max-width:none}
 }
 @media (max-height:800px) and (min-width:861px){.summary{padding-block:8px 12px}.customer{margin-bottom:6px}}
+
+.options{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:10px}.options button{display:grid;gap:3px;min-height:76px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-align:start}.options button:hover:not(:disabled),.options button:focus-visible{border-color:var(--brand)}.options button:disabled{opacity:.45}.options small{color:var(--muted)}

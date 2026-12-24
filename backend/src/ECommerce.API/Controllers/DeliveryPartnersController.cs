@@ -7,7 +7,7 @@ namespace ECommerce.API.Controllers;
 
 [ApiController]
 [Route("api/delivery-partners")]
-[Authorize(Roles = "Admin,Employee")]
+[Authorize(Policy = "perm:orders")]
 public class DeliveryPartnersController : ControllerBase
 {
     private readonly IDeliveryPartnerService _svc;

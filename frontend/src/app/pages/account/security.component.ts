@@ -5,6 +5,7 @@ import { AccountService } from '../../core/services/account.service';
 import { AuthService } from '../../core/services/auth.service';
 import { IconComponent } from '../admin/ui/icon.component';
 import { ConfirmService, ToastService } from '../admin/ui/feedback';
+import { TwoStepComponent } from './two-step.component';
 import { AccountState } from './account-state';
 
 /** Mirrors the API's password policy (DependencyInjection.cs). */
@@ -19,7 +20,7 @@ const RULES = [
 @Component({
   selector: 'app-account-security',
   standalone: true,
-  imports: [DatePipe, FormsModule, IconComponent],
+  imports: [TwoStepComponent, DatePipe, FormsModule, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="acct-head"><div><h1>Sign-in &amp; security</h1><p>Keep your account safe and control where you’re signed in.</p></div></header>
@@ -54,6 +55,8 @@ const RULES = [
           <div class="panel-actions"><button type="submit" class="btn btn-primary" [disabled]="!canSubmit(p.hasPassword) || saving()">@if (saving()) { <span class="spinner"></span> }{{ p.hasPassword ? 'Update password' : 'Set password' }}</button></div>
         </form>
       </section>
+
+      <app-two-step [hasPassword]="p.hasPassword" />
 
       <section class="card section-card">
         <h2>Ways to sign in</h2>

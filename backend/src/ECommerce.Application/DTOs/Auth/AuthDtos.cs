@@ -17,6 +17,8 @@ public class LoginRequest
 {
     [Required, EmailAddress, MaxLength(256)] public string Email { get; set; } = string.Empty;
     [Required, MaxLength(128)] public string Password { get; set; } = string.Empty;
+    /// <summary>From the authenticator app, or a recovery code. Only for accounts with two-step sign-in.</summary>
+    [MaxLength(20)] public string? Code { get; set; }
 }
 
 public class RegistrationResponse
@@ -27,10 +29,12 @@ public class RegistrationResponse
 
 public class AuthResponse
 {
+    /// <summary>The password was right, but a code is needed too. Everything else is empty.</summary>
+    public bool TwoFactorRequired { get; set; }
     public string AccessToken { get; set; } = string.Empty;
     public string RefreshToken { get; set; } = string.Empty;
     public DateTime ExpiresAt { get; set; }
-    public UserInfo User { get; set; } = null!;
+    public UserInfo? User { get; set; }
 }
 
 public class UserInfo
@@ -42,6 +46,10 @@ public class UserInfo
     public string? Phone { get; set; }
     public bool PhoneNumberConfirmed { get; set; }
     public IList<string> Roles { get; set; } = new List<string>();
+    /// <summary>Parts of the Studio this person may use.</summary>
+    public IList<string> Permissions { get; set; } = new List<string>();
+    /// <summary>The store asks staff to set up two-step sign-in first; until then they have no staff access.</summary>
+    public bool MustSetUpTwoStep { get; set; }
 }
 
 public class RefreshRequest { [Required] public string RefreshToken { get; set; } = string.Empty; }

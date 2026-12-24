@@ -4,15 +4,21 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { filter } from 'rxjs';
-import { AuthService } from '../../core/services/auth.service';
+import { AuthService, Permission } from '../../core/services/auth.service';
+import { QuestionService } from '../../core/services/question.service';
 import { OrderService } from '../../core/services/order.service';
 import { IconComponent } from './ui/icon.component';
 import { ConfirmDialogComponent, ToastsComponent } from './ui/feedback';
 import { initials } from './ui/labels';
 import { StudioEvents } from './studio-events';
+import { ToastService } from './ui/feedback';
+import { LiveService } from '../../core/services/live.service';
+import { StaffChatService } from '../../core/services/chat.service';
+import { StoreSettingsService, moneyText } from '../../core/services/store-settings.service';
 
-interface NavItem { label: string; icon: string; link: string; exact?: boolean; badge?: () => number; }
-interface Command { label: string; hint: string; icon: string; run: () => void; }
+type Need = Permission | 'admin';
+interface NavItem { label: string; icon: string; link: string; exact?: boolean; badge?: () => number; need: Need; }
+interface Command { label: string; hint: string; icon: string; need?: Need; run: () => void; }
 
 @Component({
   selector: 'app-admin',
@@ -29,6 +35,7 @@ export class AdminComponent implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private orders = inject(OrderService);
+  private questions = inject(QuestionService);
   private events = inject(StudioEvents);
   private destroyRef = inject(DestroyRef);
 
@@ -42,6 +49,12 @@ export class AdminComponent implements OnInit {
   /** Studio › Section group › Page, shown above the page title. */
   crumbs = signal<{ label: string; link?: string }[]>([]);
   pendingOrders = signal(0);
+  waitingQuestions = signal(0);
+  waitingChats = signal(0);
+  private live = inject(LiveService);
+  private chats = inject(StaffChatService);
+  private toast = inject(ToastService);
+  private store = inject(StoreSettingsService);
 
   paletteOpen = signal(false);
   paletteQuery = signal('');
@@ -51,41 +64,44 @@ export class AdminComponent implements OnInit {
   userName = computed(() => { const u = this.auth.user(); return u ? `${u.firstName} ${u.lastName}`.trim() || u.email : ''; });
   userInitials = computed(() => initials(this.userName()));
 
-  readonly groups: { title: string; items: NavItem[] }[] = [
-    { title: 'Point of sale', items: [{ label: 'Register', icon: 'receipt', link: '/pos' }] },
-    { title: 'Overview', items: [{ label: 'Dashboard', icon: 'dashboard', link: '/admin', exact: true }] },
+  private readonly groups: { title: string; items: NavItem[] }[] = [
+    { title: 'Point of sale', items: [{ label: 'Register', icon: 'receipt', link: '/pos', need: 'pos' }] },
+    { title: 'Overview', items: [{ label: 'Dashboard', icon: 'dashboard', link: '/admin', exact: true, need: 'reports' }, { label: 'Reports', icon: 'trendUp', link: '/admin/reports', need: 'reports' }] },
     { title: 'Catalog', items: [
-      { label: 'Products', icon: 'box', link: '/admin/products' },
-      { label: 'Categories', icon: 'folder', link: '/admin/categories' },
-      { label: 'Brands', icon: 'tag', link: '/admin/brands' }
+      { label: 'Products', icon: 'box', link: '/admin/products', need: 'products' },
+      { label: 'Stock', icon: 'list', link: '/admin/stock', need: 'products' },
+      { label: 'Categories', icon: 'folder', link: '/admin/categories', need: 'products' },
+      { label: 'Brands', icon: 'tag', link: '/admin/brands', need: 'products' }
     ] },
     { title: 'Sales', items: [
-      { label: 'Orders', icon: 'receipt', link: '/admin/orders', badge: () => this.pendingOrders() },
-      { label: 'Deliveries', icon: 'truck', link: '/admin/deliveries' },
-      { label: 'Coupons', icon: 'ticket', link: '/admin/coupons' }
+      { label: 'Orders', icon: 'receipt', link: '/admin/orders', badge: () => this.pendingOrders(), need: 'orders' },
+      { label: 'Deliveries', icon: 'truck', link: '/admin/deliveries', need: 'orders' },
+      { label: 'Messages', icon: 'chat', link: '/admin/messages', badge: () => this.waitingChats(), need: 'support' },
+      { label: 'Feedback', icon: 'note', link: '/admin/feedback', badge: () => this.waitingQuestions(), need: 'support' }
     ] },
-    { title: 'People', items: [{ label: 'Customers', icon: 'users', link: '/admin/users' }] },
-    { title: 'Store', items: [{ label: 'Settings', icon: 'command', link: '/admin/settings' }] }
+    { title: 'Marketing', items: [
+      { label: 'Coupons', icon: 'ticket', link: '/admin/coupons', need: 'marketing' },
+      { label: 'Newsletters', icon: 'mail', link: '/admin/newsletters', need: 'marketing' }
+    ] },
+    { title: 'People', items: [{ label: 'Customers', icon: 'users', link: '/admin/users', need: 'admin' }] },
+    { title: 'Store', items: [{ label: 'Settings', icon: 'settings', link: '/admin/settings', need: 'admin' }, { label: 'Records', icon: 'shield', link: '/admin/system', need: 'admin' }] }
   ];
-  get visibleGroups() {
-    if (this.auth.isAdmin) return this.groups;
-    return this.groups
-      .filter(g => g.title === 'Point of sale' || g.title === 'Catalog' || g.title === 'Sales')
-      .map(g => g.title === 'Sales' ? { ...g, items: g.items.filter(i => i.label === 'Orders' || i.label === 'Deliveries') } : g);
-  }
+  private allowed(need?: Need) { return !need || (need === 'admin' ? this.auth.isAdmin : this.auth.can(need)); }
+  /** Only the pages this person may open. */
+  readonly visibleGroups = computed(() => { this.auth.user(); return this.groups.map(g => ({ ...g, items: g.items.filter(i => this.allowed(i.need)) })).filter(g => g.items.length); });
 
   private readonly commands: Command[] = [
-    ...this.groups.flatMap(g => g.items.map(i => ({ label: `Go to ${i.label}`, hint: g.title, icon: i.icon, run: () => this.router.navigate([i.link]) }))),
-    { label: 'Add a product', hint: 'Create', icon: 'plus', run: () => this.router.navigate(['/admin/products'], { queryParams: { new: 1 } }) },
-    { label: 'Create a coupon', hint: 'Create', icon: 'plus', run: () => this.router.navigate(['/admin/coupons'], { queryParams: { new: 1 } }) },
-    { label: 'Add a category', hint: 'Create', icon: 'plus', run: () => this.router.navigate(['/admin/categories'], { queryParams: { new: 1 } }) },
-    { label: 'View pending orders', hint: 'Sales', icon: 'receipt', run: () => this.router.navigate(['/admin/orders'], { queryParams: { status: 0 } }) },
+    ...this.groups.flatMap(g => g.items.map(i => ({ label: `Go to ${i.label}`, hint: g.title, icon: i.icon, need: i.need, run: () => this.router.navigate([i.link]) }))),
+    { label: 'Add a product', hint: 'Create', icon: 'plus', need: 'products', run: () => this.router.navigate(['/admin/products'], { queryParams: { new: 1 } }) },
+    { label: 'Create a coupon', hint: 'Create', icon: 'plus', need: 'marketing', run: () => this.router.navigate(['/admin/coupons'], { queryParams: { new: 1 } }) },
+    { label: 'Add a category', hint: 'Create', icon: 'plus', need: 'products', run: () => this.router.navigate(['/admin/categories'], { queryParams: { new: 1 } }) },
+    { label: 'View pending orders', hint: 'Sales', icon: 'receipt', need: 'orders', run: () => this.router.navigate(['/admin/orders'], { queryParams: { status: 0 } }) },
     { label: 'Toggle dark mode', hint: 'Preferences', icon: 'moon', run: () => this.toggleTheme() },
     { label: 'Open the storefront', hint: 'Navigate', icon: 'store', run: () => window.open('/', '_blank') }
   ];
   filteredCommands = computed(() => {
     const q = this.paletteQuery().trim().toLowerCase();
-    const available = this.auth.isAdmin ? this.commands : this.commands.filter(c => !['Go to Dashboard', 'Go to Coupons', 'Go to Customers', 'Create a coupon'].includes(c.label));
+    const available = this.commands.filter(c => this.allowed(c.need));
     return q ? available.filter(c => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q)) : available;
   });
 
@@ -94,13 +110,30 @@ export class AdminComponent implements OnInit {
     this.router.events.pipe(filter(e => e instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.applyTitle(); this.mobileNav.set(false); this.userMenu.set(false);
     });
-    this.refreshPending();
+    this.refreshPending(); this.refreshQuestions(); this.refreshChats();
+    // Shoppers see "We're online now" while somebody has the Studio open.
+    this.live.setAvailable(true);
+    this.destroyRef.onDestroy(() => this.live.setAvailable(false));
+    this.live.on(['orders'], this.destroyRef, () => this.refreshPending());
+    this.live.on(['questions'], this.destroyRef, () => this.refreshQuestions());
+    this.live.on(['chat'], this.destroyRef, () => this.refreshChats());
+    this.live.newOrder$.pipe(filter(() => this.auth.can('orders')), takeUntilDestroyed(this.destroyRef)).subscribe(o => this.toast.show(`New order ${o.orderNumber}, ${moneyText(o.total, this.store.currency())}`, 'info', { label: 'Open', run: () => this.openOrder(o.id) }, 9000));
+    this.live.chatMessage$.pipe(filter(m => !m.fromStaff && this.auth.can('support') && !this.router.url.startsWith('/admin/messages')), takeUntilDestroyed(this.destroyRef))
+      .subscribe(m => this.toast.show(`${m.senderName}: ${m.text.length > 80 ? m.text.slice(0, 80) + '…' : m.text}`, 'info', { label: 'Reply', run: () => this.router.navigate(['/admin/messages'], { queryParams: { chat: m.conversationId } }) }, 9000));
+    this.events.questionsChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refreshQuestions());
     this.events.ordersChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refreshPending());
   }
 
+  private refreshChats() { if (this.auth.can('support')) this.chats.waitingCount().subscribe({ next: r => this.waitingChats.set(r.count), error: () => undefined }); }
+  /** The orders page reads ?open= when it starts, so leave it first when it is already showing. */
+  private async openOrder(id: string) { if (this.router.url.startsWith('/admin/orders')) await this.router.navigateByUrl('/', { skipLocationChange: true }); void this.router.navigate(['/admin/orders'], { queryParams: { open: id } }); }
+
   private refreshPending() {
+    if (!this.auth.can('orders')) return;
     this.orders.statusCounts().subscribe({ next: c => this.pendingOrders.set(c['Pending'] ?? 0), error: () => undefined });
   }
+
+  private refreshQuestions() { if (this.auth.can('support')) this.questions.waitingCount().subscribe({ next: r => this.waitingQuestions.set(r.count), error: () => undefined }); }
 
   private applyTitle() {
     let r = this.route;
@@ -110,7 +143,7 @@ export class AdminComponent implements OnInit {
     this.pageSubtitle.set(data['subtitleKey'] ? this.i18n.t(data['subtitleKey']) : data['subtitle'] ?? '');
     const url = this.router.url.split('?')[0];
     const group = this.groups.find(g => g.items.some(i => i.link === url));
-    this.crumbs.set(url === '/admin' ? [{ label: 'Studio' }] : [{ label: 'Studio', link: '/admin' }, ...(group ? [{ label: group.title }] : []), { label: this.pageTitle() }]);
+    this.crumbs.set(url === '/admin' ? [{ label: 'Studio' }] : [{ label: 'Studio', link: this.auth.staffHome }, ...(group ? [{ label: group.title }] : []), { label: this.pageTitle() }]);
     document.title = `${this.pageTitle()} · Studio`;
   }
 

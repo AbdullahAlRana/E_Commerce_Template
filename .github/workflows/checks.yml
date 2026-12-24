@@ -1,0 +1,71 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build
+      - run: dotnet test --no-build
+        env:
+          ECOMMERCE_TEST_DB: Host=localhost;Username=postgres
+
+  storefront:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test -- --watch=false
+      - run: npm run build
+
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [api, storefront]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the store
+        run: |
+          cp .env.example .env
+          sed -i 's|^SITE_URL=.*|SITE_URL=http://localhost|; s|^DB_PASSWORD=.*|DB_PASSWORD=onlyforthischeck|; s|^Jwt__Key=.*|Jwt__Key=only-for-this-check-only-for-this-check|; s|^Email__Smtp__Host=.*|Email__Smtp__Host=localhost|; s|^Email__Smtp__FromAddress=.*|Email__Smtp__FromAddress=store@example.test|' .env
+          docker compose up -d --build
+      - name: The store answers
+        run: |
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost/api/settings
+          curl --fail --silent --show-error --retry 10 --retry-delay 2 --retry-all-errors http://localhost/ | grep -q '<app-root'
+      - if: failure()
+        run: docker compose logs --tail 100

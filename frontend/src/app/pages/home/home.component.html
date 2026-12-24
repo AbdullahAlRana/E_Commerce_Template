@@ -6,7 +6,7 @@
     <div class="cta">
       @if (chosen(); as c) { <a class="btn" [routerLink]="c.id | categoryLink:c.name">{{ 'nav.shopCategory' | t:{ name: c.name } }}</a> }
       @else { <a class="btn" routerLink="/products">{{ 'nav.shopAll' | t }}</a> }
-      <p>@if (settings().freeShippingThreshold != null) { {{ 'home.freeOver' | t:{ amount: (settings().freeShippingThreshold | currency) ?? '' } }}<br> }{{ 'home.returns' | t:{ n: returnDays } }}</p>
+      <p>@if (settings().freeShippingThreshold != null && !settings().deliveryByArea) { {{ 'home.freeOver' | t:{ amount: (settings().freeShippingThreshold | currency) ?? '' } }}<br> }{{ 'home.returns' | t:{ n: returnDays } }}</p>
     </div>
     @if (categories().length) {
       <div class="picker">

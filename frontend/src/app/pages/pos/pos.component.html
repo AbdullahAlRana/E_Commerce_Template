@@ -1,5 +1,6 @@
 <div class="pos">
   <!-- ============ Top bar ============ -->
+  <h1 class="visually-hidden">{{ 'pos.title' | t }}</h1>
   <header class="topbar">
     <a class="brand" routerLink="/admin" [attr.aria-label]="'pos.backToStore' | t"><span class="logo"><s-icon name="store" [size]="20" /></span><span>{{ settings().storeName }}<small>{{ 'pos.title' | t }}</small></span></a>
 
@@ -80,7 +81,7 @@
                   <b class="name">{{ p.name }}</b>
                   <small class="meta">{{ p.sku }}@if (p.brandName) { · {{ p.brandName }} }</small>
                   <span class="row">
-                    <span class="price">{{ p.effectivePrice | currency:currencyCode() }}@if (p.discountPrice != null && p.discountPrice < p.price) { <s>{{ p.price | currency:currencyCode() }}</s> }</span>
+                    <span class="price">@if (p.priceVaries) { {{ 'home.from' | t }} }{{ p.effectivePrice | currency:currencyCode() }}@if (p.discountPrice != null && p.discountPrice < p.price) { <s>{{ p.price | currency:currencyCode() }}</s> }</span>
                     <span class="stock" [class.low]="p.stockQuantity > 0 && p.stockQuantity <= settings().lowStockThreshold" [class.none]="p.stockQuantity < 1">{{ p.stockQuantity > 0 ? ('pos.left' | t:{ n: p.stockQuantity }) : ('pos.soldOut' | t) }}</span>
                   </span>
                 </span>
@@ -123,30 +124,30 @@
       </button>
 
       <div class="lines">
-        @for (l of lines(); track l.productId) {
-          <article class="line" [class.flash]="lastAddedId() === l.productId">
+        @for (l of lines(); track l.id) {
+          <article class="line" [class.flash]="lastAddedId() === l.id">
             <div class="linfo">
               <b>{{ l.product.name }}</b>
               <small>{{ 'pos.each' | t:{ price: (l.unitPrice | currency:currencyCode()) ?? '' } }}</small>
               <div class="line-tools">
                 <div class="stepper">
-                  <button type="button" [attr.aria-label]="('pos.less' | t) + ' ' + l.product.name" (click)="setQuantity(l.productId, l.quantity - 1)">−</button>
-                  <input type="number" min="1" [max]="l.product.stockQuantity" [ngModel]="l.quantity" (change)="commitQuantity(l.productId, $any($event.target))" [attr.aria-label]="('pos.quantity' | t) + ' ' + l.product.name" />
-                  <button type="button" [attr.aria-label]="('pos.more' | t) + ' ' + l.product.name" [disabled]="l.quantity >= l.product.stockQuantity" (click)="setQuantity(l.productId, l.quantity + 1)">+</button>
+                  <button type="button" [attr.aria-label]="('pos.less' | t) + ' ' + l.product.name" (click)="setQuantity(l.id, l.quantity - 1)">−</button>
+                  <input type="number" min="1" [max]="l.product.stockQuantity" [ngModel]="l.quantity" (change)="commitQuantity(l.id, $any($event.target))" [attr.aria-label]="('pos.quantity' | t) + ' ' + l.product.name" />
+                  <button type="button" [attr.aria-label]="('pos.more' | t) + ' ' + l.product.name" [disabled]="l.quantity >= l.product.stockQuantity" (click)="setQuantity(l.id, l.quantity + 1)">+</button>
                 </div>
-                @if (maxDiscount() > 0) { <button type="button" class="link" [class.on]="l.discount" [attr.aria-expanded]="editing() === l.productId" (click)="editing.set(editing() === l.productId ? null : l.productId)"><s-icon name="tag" [size]="13" />{{ l.discount ? '−' + (l.discount | currency:currencyCode()) : ('pos.discount' | t) }}</button> }
+                @if (maxDiscount() > 0) { <button type="button" class="link" [class.on]="l.discount" [attr.aria-expanded]="editing() === l.id" (click)="editing.set(editing() === l.id ? null : l.id)"><s-icon name="tag" [size]="13" />{{ l.discount ? '−' + (l.discount | currency:currencyCode()) : ('pos.discount' | t) }}</button> }
               </div>
-              @if (editing() === l.productId) {
+              @if (editing() === l.id) {
                 <div class="discount">
-                  <div class="seg small"><button type="button" [class.on]="l.discountMode !== 'amount'" (click)="setLineDiscount(l.productId, 'percent', l.discountValue)">%</button><button type="button" [class.on]="l.discountMode === 'amount'" (click)="setLineDiscount(l.productId, 'amount', l.discountValue)">{{ currencyCode() }}</button></div>
-                  <input type="number" min="0" step="0.01" inputmode="decimal" [attr.aria-label]="'pos.discount' | t" [ngModel]="l.discountValue || null" (ngModelChange)="setLineDiscount(l.productId, l.discountMode ?? 'percent', $event)" (keydown.enter)="editing.set(null)" />
+                  <div class="seg small"><button type="button" [class.on]="l.discountMode !== 'amount'" (click)="setLineDiscount(l.id, 'percent', l.discountValue)">%</button><button type="button" [class.on]="l.discountMode === 'amount'" (click)="setLineDiscount(l.id, 'amount', l.discountValue)">{{ currencyCode() }}</button></div>
+                  <input type="number" min="0" step="0.01" inputmode="decimal" [attr.aria-label]="'pos.discount' | t" [ngModel]="l.discountValue || null" (ngModelChange)="setLineDiscount(l.id, l.discountMode ?? 'percent', $event)" (keydown.enter)="editing.set(null)" />
                   <button type="button" class="mini" (click)="editing.set(null)">{{ 'pos.done' | t }}</button>
                 </div>
               }
             </div>
             <div class="lright">
               <b>{{ l.lineTotal | currency:currencyCode() }}</b>@if (l.discount) { <s>{{ l.gross | currency:currencyCode() }}</s> }
-              <button type="button" class="x" [attr.aria-label]="('pos.remove' | t) + ' ' + l.product.name" (click)="remove(l.productId)"><s-icon name="close" [size]="14" /></button>
+              <button type="button" class="x" [attr.aria-label]="('pos.remove' | t) + ' ' + l.product.name" (click)="remove(l.id)"><s-icon name="close" [size]="14" /></button>
             </div>
           </article>
         } @empty {
@@ -270,6 +271,18 @@
         </dl>
       </div>
     }
+  }
+
+  @if (choosing(); as c) {
+    <div class="scrim" (click)="choosing.set(null)"></div>
+    <div class="modal" posDialog aria-labelledby="opt-title">
+      <header><h3 id="opt-title">{{ c.product.name }}</h3><button class="x" type="button" [attr.aria-label]="'pos.close' | t" (click)="choosing.set(null)"><s-icon name="close" [size]="16" /></button></header>
+      <div class="options">
+        @for (u of c.units; track u.id; let i = $index) {
+          <button type="button" [attr.data-autofocus]="i === 0 ? '' : null" [disabled]="u.stockQuantity < 1" (click)="choose(u)"><b>{{ c.product.variants![i].name }}</b><span>{{ u.effectivePrice | currency:currencyCode() }}</span><small>{{ u.stockQuantity > 0 ? ('pos.left' | t:{ n: u.stockQuantity }) : ('pos.soldOut' | t) }}</small></button>
+        }
+      </div>
+    </div>
   }
 
   @if (question(); as q) {

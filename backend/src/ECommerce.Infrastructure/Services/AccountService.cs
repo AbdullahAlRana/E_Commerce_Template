@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using ECommerce.Application.DTOs.Account;
 using ECommerce.Application.DTOs.Auth;
 using ECommerce.Application.Services.Interfaces;
+using ECommerce.Application.Common;
 using ECommerce.Domain.Enums;
 using ECommerce.Infrastructure.Identity;
 using ECommerce.Infrastructure.Persistence;
@@ -104,7 +105,14 @@ public class AccountService : IAccountService
             .Select(r => new { r.ProductId, r.Rating, r.Comment, r.CreatedAt }).ToListAsync(ct);
         var wishlist = await _db.WishlistItems.AsNoTracking().Where(i => i.Wishlist.UserId == userId)
             .Select(i => new { i.ProductId, ProductName = i.Product.Name, i.CreatedAt }).ToListAsync(ct);
-        return new { exportedAt = DateTime.UtcNow, profile, addresses, orders = orders.Items, reviews, wishlist };
+        var questions = await _db.ProductQuestions.AsNoTracking().Where(q => q.UserId == userId && !q.IsDeleted)
+            .Select(q => new { q.ProductId, q.Text, q.Answer, q.CreatedAt }).ToListAsync(ct);
+        var stockAlerts = await _db.StockAlerts.AsNoTracking().Where(a => a.UserId == userId)
+            .Select(a => new { a.ProductId, a.Email, a.CreatedAt, a.NotifiedAt }).ToListAsync(ct);
+        var chatMessages = await _db.ChatMessages.AsNoTracking().Where(m => m.Conversation.UserId == userId).OrderBy(m => m.CreatedAt)
+            .Select(m => new { from = m.FromStaff ? "store" : "you", m.Text, m.CreatedAt }).ToListAsync(ct);
+        var notifications = await _db.UserNotifications.AsNoTracking().Where(n => n.UserId == userId).OrderBy(n => n.CreatedAt).Select(n => new { n.Title, n.Body, n.CreatedAt }).ToListAsync(ct);
+        return new { exportedAt = DateTime.UtcNow, profile, addresses, orders = orders.Items, reviews, wishlist, questions, stockAlerts, chatMessages, notifications };
     }
 
     public async Task DeleteAsync(string userId, DeleteAccountRequest request, CancellationToken ct = default)
@@ -132,6 +140,19 @@ public class AccountService : IAccountService
             await _db.WishlistItems.Where(i => i.Wishlist.UserId == userId).ExecuteDeleteAsync(ct);
             await _db.CartItems.Where(i => i.Cart.UserId == userId).ExecuteDeleteAsync(ct);
             await _db.Reviews.Where(r => r.UserId == userId).ExecuteUpdateAsync(s => s.SetProperty(r => r.UserName, "Former customer"), ct);
+            await _db.ProductQuestions.Where(q => q.UserId == userId && q.Answer == null).ExecuteDeleteAsync(ct);
+            await _db.ProductQuestions.Where(q => q.UserId == userId).ExecuteUpdateAsync(s => s.SetProperty(q => q.UserName, "Former customer"), ct);
+            await _db.UserNotifications.Where(n => n.UserId == userId).ExecuteDeleteAsync(ct);
+            await _db.ChatConversations.Where(c => c.UserId == userId).ExecuteDeleteAsync(ct);
+            var normalizedEmail = (originalEmail ?? "").ToLowerInvariant();
+            await _db.StockAlerts.Where(a => a.UserId == userId || a.NormalizedEmail == normalizedEmail).ExecuteDeleteAsync(ct);
+            // The till looks people up by email and phone, so a deleted account must leave its points card behind without them.
+            await _db.LoyaltyMembers.Where(m => m.NormalizedEmail == user.NormalizedEmail).ExecuteUpdateAsync(s => s.SetProperty(m => m.Name, "Former customer").SetProperty(m => m.Email, (string?)null).SetProperty(m => m.NormalizedEmail, (string?)null)
+                .SetProperty(m => m.Phone, (string?)null).SetProperty(m => m.NormalizedPhone, (string?)null).SetProperty(m => m.Points, 0).SetProperty(m => m.IsDeleted, true), ct);
+            await _db.Orders.Where(o => o.UserId == userId).ExecuteUpdateAsync(s => s.SetProperty(o => o.GuestKey, (string?)null), ct);
+            await _users.SetTwoFactorEnabledAsync(user, false);
+            await _users.RemoveAuthenticationTokenAsync(user, TwoStepService.Store, TwoStepService.KeyName);
+            user.BagReminders = false; user.BagReminderToken = null; user.Permissions = null;
             var placeholder = $"deleted-{user.Id}@deleted.invalid";
             user.Email = placeholder; user.NormalizedEmail = placeholder.ToUpperInvariant();
             user.UserName = placeholder; user.NormalizedUserName = placeholder.ToUpperInvariant();
@@ -258,6 +279,7 @@ public class AccountService : IAccountService
             HasPassword = await _users.HasPasswordAsync(user),
             ExternalLogins = (await _users.GetLoginsAsync(user)).Select(l => l.ProviderDisplayName ?? l.LoginProvider).ToList(),
             LockedOut = await _users.IsLockedOutAsync(user),
+            TwoFactorEnabled = user.TwoFactorEnabled, BagReminders = user.BagReminders, Permissions = StaffPermissions.Of(await _users.GetRolesAsync(user), user.Permissions),
             Stats = stats
         };
     }

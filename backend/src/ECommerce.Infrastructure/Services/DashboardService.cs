@@ -12,15 +12,16 @@ public class DashboardService : IDashboardService
 
     public async Task<object> GetStatsAsync(CancellationToken ct = default)
     {
+        var usual = await _db.StoreSettings.Select(s => (int?)s.LowStockThreshold).FirstOrDefaultAsync(ct) ?? 5;
         var totalUsers = await _db.Users.CountAsync(ct);
         var totalProducts = await _db.Products.CountAsync(p => !p.IsDeleted, ct);
         var totalOrders = await _db.Orders.CountAsync(o => !o.IsDeleted, ct);
-        var totalRevenue = await _db.Orders.Where(o => !o.IsDeleted && o.Status != Domain.Enums.OrderStatus.Cancelled && o.Status != Domain.Enums.OrderStatus.Refunded).SumAsync(o => (decimal?)(o.Total - o.RefundedAmount), ct) ?? 0;
+        var totalRevenue = await _db.Orders.Where(o => !o.IsDeleted && o.Status != Domain.Enums.OrderStatus.Cancelled && o.Status != Domain.Enums.OrderStatus.Refunded && !(o.PaymentMethod == Domain.Enums.PaymentMethod.Online && o.PaymentStatus == Domain.Enums.PaymentStatus.Pending)).SumAsync(o => (decimal?)(o.Total - o.RefundedAmount), ct) ?? 0;
         var pendingOrders = await _db.Orders.CountAsync(o => !o.IsDeleted && o.Status == Domain.Enums.OrderStatus.Pending, ct);
-        var lowStock = await _db.Products.CountAsync(p => !p.IsDeleted && p.StockQuantity <= 5, ct);
+        var lowStock = await _db.Products.CountAsync(p => !p.IsDeleted && p.StockQuantity <= (p.LowStockThreshold ?? usual), ct);
         var recentOrders = await _db.Orders.Where(o => !o.IsDeleted).OrderByDescending(o => o.CreatedAt).Take(6)
             .Select(o => new { o.Id, o.OrderNumber, o.Total, o.Status, o.CreatedAt, ItemCount = o.Items.Sum(i => i.Quantity),
-                Customer = _db.Users.Where(u => u.Id == o.UserId).Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefault() })
+                Customer = _db.Users.Where(u => u.Id == o.UserId).Select(u => (u.FirstName + " " + u.LastName).Trim()).FirstOrDefault() ?? (o.GuestEmail != null ? o.ShippingAddress!.FullName : null) })
             .ToListAsync(ct);
         var topProducts = await _db.OrderItems
             .Where(i => !i.Order.IsDeleted && i.Order.Status != Domain.Enums.OrderStatus.Cancelled && i.Order.Status != Domain.Enums.OrderStatus.Refunded)
@@ -30,7 +31,7 @@ public class DashboardService : IDashboardService
         // Daily revenue/orders for the last 30 days, plus the 30 days before for a trend comparison.
         var today = DateTime.UtcNow.Date;
         var from = today.AddDays(-59);
-        var counted = _db.Orders.Where(o => !o.IsDeleted && o.Status != Domain.Enums.OrderStatus.Cancelled && o.Status != Domain.Enums.OrderStatus.Refunded);
+        var counted = _db.Orders.Where(o => !o.IsDeleted && o.Status != Domain.Enums.OrderStatus.Cancelled && o.Status != Domain.Enums.OrderStatus.Refunded && !(o.PaymentMethod == Domain.Enums.PaymentMethod.Online && o.PaymentStatus == Domain.Enums.PaymentStatus.Pending));
         var daily = await counted.Where(o => o.CreatedAt >= from)
             .GroupBy(o => o.CreatedAt.Date).Select(g => new { Day = g.Key, Revenue = g.Sum(o => o.Total - o.RefundedAmount), Orders = g.Count() }).ToListAsync(ct);
         var salesSeries = Enumerable.Range(0, 30).Select(i => today.AddDays(i - 29)).Select(d => new
@@ -45,7 +46,7 @@ public class DashboardService : IDashboardService
         var newCustomers = await _db.Users.CountAsync(u => u.CreatedAt >= today.AddDays(-29), ct);
         var statusBreakdown = await _db.Orders.Where(o => !o.IsDeleted).GroupBy(o => o.Status)
             .Select(g => new { status = g.Key, count = g.Count() }).ToListAsync(ct);
-        var lowStockProducts = await _db.Products.Where(p => !p.IsDeleted && p.StockQuantity <= 5).OrderBy(p => p.StockQuantity).Take(6)
+        var lowStockProducts = await _db.Products.Where(p => !p.IsDeleted && p.StockQuantity <= (p.LowStockThreshold ?? usual)).OrderBy(p => p.StockQuantity).Take(6)
             .Select(p => new { p.Id, p.Name, p.SKU, p.StockQuantity, ImageUrl = p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault() })
             .ToListAsync(ct);
         return new

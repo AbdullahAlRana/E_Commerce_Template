@@ -1,10 +1,6 @@
-import { inject } from '@angular/core';
-import { CanActivateFn, Router, Routes } from '@angular/router';
-import { AuthService } from '../../core/services/auth.service';
+import { Routes } from '@angular/router';
 import { authGuard } from '../../core/guards/auth.guard';
 import { AccountComponent } from './account.component';
-
-const adminOnly: CanActivateFn = () => inject(AuthService).isAdmin || inject(Router).createUrlTree(['/account']);
 
 /** Lazy-loaded customer Account area. */
 export const ACCOUNT_ROUTES: Routes = [
@@ -21,7 +17,7 @@ export const ACCOUNT_ROUTES: Routes = [
       { path: 'profile', title: 'Personal details · Everyday', data: { crumbs: [{ label: 'Personal details' }] }, loadComponent: () => import('./profile.component').then(m => m.AccountProfileComponent) },
       { path: 'security', title: 'Sign-in & security · Everyday', data: { crumbs: [{ label: 'Sign-in & security' }] }, loadComponent: () => import('./security.component').then(m => m.AccountSecurityComponent) },
       { path: 'privacy', title: 'Privacy & data · Everyday', data: { crumbs: [{ label: 'Privacy & data' }] }, loadComponent: () => import('./privacy.component').then(m => m.AccountPrivacyComponent) },
-      { path: 'admin', title: 'Admin tools · Everyday', data: { crumbs: [{ label: 'Admin tools' }] }, canActivate: [adminOnly], loadComponent: () => import('./admin-tools.component').then(m => m.AccountAdminToolsComponent) }
+      { path: 'admin', redirectTo: '/admin' }
     ]
   }
 ];

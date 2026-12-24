@@ -93,11 +93,11 @@
 .studio .kpi-grid.compact .kpi { padding: 14px 16px; }
 .studio .kpi-grid.compact .kpi-value { font-size: 23px; margin: 8px 0 2px; }
 @media (max-width: 900px) {
-  .studio .acct { grid-template-columns: 1fr; gap: var(--s-gap-panel); }
-  .studio .acct-side { position: static; }
+  .studio .acct { grid-template-columns: minmax(0, 1fr); gap: var(--s-gap-panel); }
+  .studio .acct-side { position: static; min-width: 0; }
   .studio .acct-nav { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
   .studio .acct-nav-title, .studio .acct-id { display: none; }
-  .studio .acct-nav a, .studio .acct-nav button { width: auto; flex: none; }
+  .studio .acct-nav a, .studio .acct-nav button { width: auto; height: 44px; flex: none; }
   .studio .acct-nav .nav-count, .studio .acct-nav .nav-dot { margin-left: 4px; }
 }
 @media (max-width: 560px) {
@@ -108,7 +108,7 @@
 
 /* Printable receipt: only the order itself. */
 @media print {
-  .announcement, .site-header, .site-footer, .bag-trigger, .acct-side, .no-print, app-breadcrumbs { display: none !important; }
+  .announcement, .site-header, .site-footer, app-chat-widget, .acct-side, .no-print, app-breadcrumbs { display: none !important; }
   .studio .acct { display: block; }
   .studio .card { box-shadow: none; break-inside: avoid; }
   .page-main { padding: 0 !important; }

@@ -1,0 +1,79 @@
+<div class="tabs" role="tablist" aria-label="Feedback">
+  @for (t of tabs; track t.value) { <button type="button" role="tab" class="tab" [class.active]="tab() === t.value" [attr.aria-selected]="tab() === t.value" (click)="go(t.value)">{{ t.label }}</button> }
+</div>
+
+<div class="card card-flush">
+  @if (tab() === 'reviews') {
+    <div class="toolbar">
+      <label class="search-field"><s-icon name="search" [size]="16" /><input type="search" placeholder="Search by product, name or text" [ngModel]="search()" (ngModelChange)="onSearch($event)" aria-label="Search reviews" /></label>
+      <select class="input" [ngModel]="rating()" (ngModelChange)="filterRating($event)" aria-label="Rating">
+        <option [ngValue]="null">All ratings</option>@for (n of [5, 4, 3, 2, 1]; track n) { <option [ngValue]="n">{{ n }} {{ n === 1 ? 'star' : 'stars' }}</option> }
+      </select>
+    </div>
+  }
+  <div class="table-wrap">
+    <table class="table">
+      @switch (tab()) {
+        @case ('reviews') {
+          <thead><tr><th>Review</th><th>Product</th><th>Customer</th><th>Date</th><th class="col-actions"></th></tr></thead>
+          <tbody>
+            @for (r of reviews(); track r.id) {
+              <tr>
+                <td style="max-width:420px;white-space:normal"><span style="color:#b07a1e" role="img" [attr.aria-label]="r.rating + ' out of 5 stars'">{{ stars(r.rating) }}</span><div style="overflow-wrap:anywhere">{{ r.comment || 'No comment' }}</div></td>
+                <td><a class="link" [routerLink]="['/products', r.productSlug]">{{ r.productName }}</a></td>
+                <td>{{ r.userName }}@if (r.verifiedPurchase) { <div class="sub">Verified purchase</div> }</td>
+                <td>{{ r.createdAt | date:'MMM d, y' }}</td>
+                <td class="col-actions">@if (auth.isAdmin) { <button type="button" class="icon-btn danger" [attr.aria-label]="'Delete review by ' + r.userName" (click)="removeReview(r)"><s-icon name="trash" [size]="16" /></button> }</td>
+              </tr>
+            } @empty { @if (!loading()) { <tr><td colspan="5"><div class="empty"><div class="empty-icon"><s-icon name="star" [size]="22" /></div><h3>No reviews {{ search() || rating() ? 'match' : 'yet' }}</h3><p>{{ search() || rating() ? 'Try a different search or rating.' : 'Customer reviews appear here as they come in.' }}</p></div></td></tr> } }
+          </tbody>
+        }
+        @case ('restock') {
+          <thead><tr><th>Product</th><th class="num">Shoppers waiting</th><th class="num">In stock</th><th>Last request</th><th class="col-actions"></th></tr></thead>
+          <tbody>
+            @for (d of demand(); track d.productId) {
+              <tr><td><strong>{{ d.productName }}</strong></td><td class="num">{{ d.waiting }}</td><td class="num">{{ d.stockQuantity }}</td><td>{{ d.lastRequestedAt | date:'MMM d, y' }}</td>
+                <td class="col-actions"><a class="btn btn-sm btn-ghost" routerLink="/admin/products" [queryParams]="{ edit: d.productId }">Update stock</a></td></tr>
+            } @empty { @if (!loading()) { <tr><td colspan="5"><div class="empty"><div class="empty-icon"><s-icon name="mail" [size]="22" /></div><h3>Nobody is waiting</h3><p>When a product sells out, shoppers can ask for an email when it’s back. They’re told automatically when you restock.</p></div></td></tr> } }
+          </tbody>
+        }
+        @default {
+          <thead><tr><th>Question</th><th>Product</th><th>Asked by</th><th>Date</th><th class="col-actions"></th></tr></thead>
+          <tbody>
+            @for (q of questions(); track q.id) {
+              <tr>
+                <td style="max-width:460px;white-space:normal;overflow-wrap:anywhere"><strong>{{ q.text }}</strong>@if (q.answer) { <div class="sub">{{ q.answer }}</div> }</td>
+                <td><a class="link" [routerLink]="['/products', q.productSlug]">{{ q.productName }}</a></td>
+                <td>{{ q.userName }}</td><td>{{ q.createdAt | date:'MMM d, y' }}</td>
+                <td class="col-actions"><button type="button" class="btn btn-sm" [class.btn-primary]="!q.answer" [class.btn-ghost]="q.answer" (click)="openQuestion(q)">{{ q.answer ? 'Edit' : 'Answer' }}</button></td>
+              </tr>
+            } @empty { @if (!loading()) { <tr><td colspan="5"><div class="empty"><div class="empty-icon"><s-icon name="check" [size]="22" /></div><h3>{{ tab() === 'answered' ? 'No answered questions yet' : 'All caught up' }}</h3><p>{{ tab() === 'answered' ? 'Answers you publish appear here and on the product page.' : 'New questions from product pages appear here.' }}</p></div></td></tr> } }
+          </tbody>
+        }
+      }
+      @if (loading() && !total()) { <tbody>@for (i of [1, 2, 3]; track i) { <tr><td colspan="5"><div class="skeleton sk-row"></div></td></tr> }</tbody> }
+    </table>
+  </div>
+  @if (tab() !== 'restock' && total()) { <studio-pagination [page]="page()" [pageSize]="pageSize()" [total]="total()" (pageChange)="page.set($event); load()" (pageSizeChange)="pageSize.set($event); page.set(1); load()" /> }
+</div>
+
+<studio-drawer [open]="!!open()" eyebrow="Question" [title]="open()?.productName ?? ''" (closed)="close()">
+  @if (open(); as q) {
+    <form class="form" (ngSubmit)="save()">
+      <section class="form-section">
+        <p style="margin:0;font-size:16px;font-weight:600;overflow-wrap:anywhere">{{ q.text }}</p>
+        <p class="sub">{{ q.userName }} · {{ q.createdAt | date:'MMM d, y' }}</p>
+        <div class="field">
+          <label for="fb-answer">Answer</label>
+          <textarea id="fb-answer" class="input" rows="6" name="answer" maxlength="2000" [ngModel]="answer()" (ngModelChange)="answer.set($event)"></textarea>
+          <span class="field-hint">Everyone sees this on the product page.{{ q.answer ? '' : ' The shopper also gets it by email.' }}</span>
+        </div>
+      </section>
+    </form>
+  }
+  <div drawer-footer class="drawer-actions">
+    @if (open(); as q) { <button type="button" class="btn btn-ghost" (click)="removeQuestion(q)"><s-icon name="trash" [size]="15" />Delete question</button> }
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving() || !answer().trim()">@if (saving()) { <span class="spinner"></span> }{{ open()?.answer ? 'Save answer' : 'Publish answer' }}</button>
+  </div>
+</studio-drawer>

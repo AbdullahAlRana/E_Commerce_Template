@@ -44,7 +44,7 @@ export class PosApi {
   recordSale(sale: PosSaleRecord, shiftId: string | null) {
     return firstValueFrom(this.http.post<SaleDetail>(`${this.base}/sales`, {
       transactionId: sale.transactionId,
-      items: sale.items.map(i => ({ productId: i.productId, quantity: i.quantity, expectedUnitPrice: i.unitPrice, discountAmount: i.discountAmount ?? 0 })),
+      items: sale.items.map(i => ({ productId: i.productId, variantId: i.variantId ?? null, quantity: i.quantity, expectedUnitPrice: i.unitPrice, discountAmount: i.discountAmount ?? 0 })),
       payments: paymentsOf(sale), discountAmount: sale.discountAmount, capturedTax: sale.tax,
       redeemPoints: sale.redeemPoints ?? 0, redeemAmount: sale.redeemAmount ?? 0,
       shiftId, cashierId: sale.cashierId ?? null, note: sale.note || null,

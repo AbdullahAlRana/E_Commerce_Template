@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AccountService } from '../../core/services/account.service';
 import { CartService } from '../../core/services/cart.service';
 import { Product } from '../../core/models';
@@ -40,7 +40,7 @@ import { AccountState } from './account-state';
               @if (p.categoryName) { <span class="sub">{{ p.categoryName }}</span> }
               <div class="wish-price">{{ p.effectivePrice | currency }}@if (p.discountPrice && p.discountPrice < p.price) { <span class="sub strike">{{ p.price | currency }}</span> }</div>
               <button type="button" class="btn btn-primary btn-sm" [disabled]="p.stockQuantity <= 0 || busy() === p.id" (click)="addToBag(p)">
-                <s-icon name="cart" [size]="15" />{{ p.stockQuantity <= 0 ? 'Out of stock' : 'Move to bag' }}</button>
+                <s-icon name="cart" [size]="15" />{{ p.stockQuantity <= 0 ? 'Out of stock' : p.variants?.length ? 'Choose an option' : 'Move to bag' }}</button>
             </div>
           </article>
         }
@@ -51,12 +51,13 @@ import { AccountState } from './account-state';
 export class AccountWishlistComponent implements OnInit {
   private api = inject(AccountService);
   private cart = inject(CartService);
+  private router = inject(Router);
   private toast = inject(ToastService);
   private state = inject(AccountState);
   items = signal<Product[]>([]);
   loading = signal(true);
   busy = signal<string | null>(null);
-  readonly fallback = 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=600&q=70';
+  readonly fallback = '/no-photo.svg';
 
   ngOnInit() {
     this.api.wishlistProducts().subscribe({
@@ -78,6 +79,7 @@ export class AccountWishlistComponent implements OnInit {
   }
 
   addToBag(p: Product) {
+    if (p.variants?.length) { void this.router.navigate(['/products', p.slug]); return; }
     this.busy.set(p.id);
     this.cart.add(p.id, 1).subscribe({
       next: () => { this.busy.set(null); this.remove(p, true); this.toast.success(`${p.name} moved to your bag.`); },
@@ -86,8 +88,8 @@ export class AccountWishlistComponent implements OnInit {
   }
 
   addAll() {
-    const available = this.items().filter(p => p.stockQuantity > 0);
-    if (!available.length) { this.toast.show('None of these are in stock right now.', 'error'); return; }
+    const available = this.items().filter(p => p.stockQuantity > 0 && !p.variants?.length);
+    if (!available.length) { this.toast.show('Open a product to choose its size or colour first.', 'error'); return; }
     this.busy.set('all');
     let done = 0, ok = 0;
     available.forEach(p => this.cart.add(p.id, 1).subscribe({

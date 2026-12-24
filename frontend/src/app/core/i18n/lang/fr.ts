@@ -17,7 +17,7 @@ const dict: Record<string, string> = {
   'home.new': 'Nouveautés',
   'home.prev': 'Précédent',
   'home.next': 'Suivant',
-  'home.add': 'Ajouter',
+  'home.add': 'Ajouter', 'home.choose': 'Choisir', 'home.from': 'Dès',
   'home.added': 'Ajouté',
   'home.addNamed': 'Ajouter {name} au panier',
   'home.failed': 'Impossible de charger les produits.',

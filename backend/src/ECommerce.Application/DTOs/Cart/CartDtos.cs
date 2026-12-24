@@ -4,7 +4,9 @@ public class CartItemDto
 {
     public Guid Id { get; set; }
     public Guid ProductId { get; set; }
+    public Guid? VariantId { get; set; }
     public string ProductName { get; set; } = string.Empty;
+    public string? VariantName { get; set; }
     public string ProductSlug { get; set; } = string.Empty;
     public string? ProductImage { get; set; }
     public decimal UnitPrice { get; set; }
@@ -24,6 +26,7 @@ public class CartDto
 public class AddToCartRequest
 {
     public Guid ProductId { get; set; }
+    public Guid? VariantId { get; set; }
     public int Quantity { get; set; } = 1;
 }
 
@@ -40,5 +43,6 @@ public class MergeCartRequest
 public class GuestCartItemRequest
 {
     public Guid ProductId { get; set; }
+    public Guid? VariantId { get; set; }
     public int Quantity { get; set; }
 }

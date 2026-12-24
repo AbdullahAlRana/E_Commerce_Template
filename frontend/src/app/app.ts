@@ -1,23 +1,32 @@
 import { TranslatePipe } from './core/i18n/t.pipe';
 import { I18nService } from './core/i18n/i18n.service';
 import { StoreSettingsService, moneyText } from './core/services/store-settings.service';
-import { Component, HostListener, LOCALE_ID, NgZone, computed, inject, signal } from '@angular/core';
-import { AsyncPipe, CurrencyPipe, DOCUMENT } from '@angular/common';
+import { Component, DestroyRef, HostListener, LOCALE_ID, NgZone, computed, inject, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from './core/services/auth.service';
 import { CartService } from './core/services/cart.service';
-import { CartItem, CategoryNode } from './core/models';
+import { CategoryNode } from './core/models';
 import { CategoryService } from './core/services/category.service';
 import { GlobalSearchComponent } from './shared/global-search.component';
 import { CategoryMenuComponent } from './shared/category-menu.component';
 import { CategoryHintComponent } from './shared/category-hint.component';
 import { SeoService } from './shared/seo.service';
+import { LiveService } from './core/services/live.service';
+import { IconComponent } from './pages/admin/ui/icon.component';
+import { NotificationBellComponent } from './shared/notification-bell.component';
+import { ChatWidgetComponent } from './shared/chat/chat-widget.component';
+import { BagDrawerComponent } from './shared/bag-drawer.component';
+import { HttpClient } from '@angular/common/http';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { StoreSettings } from './core/services/store-settings.service';
+import { environment } from '../environments/environment';
 import { SiteFooterComponent } from './shared/site-footer.component';
 
 @Component({
   selector: 'app-root',
-  imports: [AsyncPipe, CurrencyPipe, TranslatePipe, RouterOutlet, RouterLink, RouterLinkActive, GlobalSearchComponent, CategoryMenuComponent, CategoryHintComponent, SiteFooterComponent],
+  imports: [TranslatePipe, RouterOutlet, RouterLink, RouterLinkActive, GlobalSearchComponent, CategoryMenuComponent, CategoryHintComponent, SiteFooterComponent, IconComponent, NotificationBellComponent, ChatWidgetComponent, BagDrawerComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
@@ -28,18 +37,13 @@ export class App {
   /** "Complimentary delivery on orders over …", from the store's delivery settings; empty when free delivery is off. */
   freeShippingText() {
     const s = this.store.settings();
-    if (s.freeShippingThreshold == null) return '';
+    if (s.freeShippingThreshold == null || s.deliveryByArea) return '';
     const amount = moneyText(s.freeShippingThreshold, s.currency, this.localeId);
     return this.i18n.t('promo.freeShipping', { amount });
   }
 
   year = new Date().getFullYear();
   cartOpen = false;
-  cartLoading = false;
-  cartError = '';
-  private previousBodyOverflow = '';
-  private returnFocusTarget: HTMLElement | null = null;
-  get cart$() { return this.cartService.cart$; }
 
   /** Staff workspaces have their own full-screen shells, so storefront chrome is hidden there. */
   isStudio = false;
@@ -125,91 +129,32 @@ export class App {
     if (this.catOpen() && !target.closest('.cat-wrap, .cat-peek, app-category-menu')) this.closeCategories();
   }
 
+  private bag = toSignal(inject(CartService).cart$, { initialValue: null });
+  readonly bagCount = computed(() => this.bag()?.totalItems ?? 0);
+
   constructor(public auth: AuthService, private cartService: CartService, router: Router, categoryService: CategoryService) {
+    const live = inject(LiveService), http = inject(HttpClient), destroy = inject(DestroyRef);
+    live.on(['settings'], destroy, () => http.get<StoreSettings>(`${environment.apiUrl}/settings`).subscribe({ next: s => this.store.apply(s), error: () => undefined }));
+    live.on(['catalog'], destroy, () => categoryService.tree().subscribe({ next: t => this.categories = t, error: () => undefined }));
     this.cartService.load().subscribe({ error: () => undefined });
     categoryService.tree().subscribe({ next: t => { this.categories = t; this.inviteToCategories(); }, error: () => undefined });
     const start = inject(DOCUMENT).location.pathname;
+    this.checkout = start === '/checkout';
     this.isStudio = start.startsWith('/admin') || start.startsWith('/pos');
     inject(SeoService); // clears the previous page's search data on every navigation
-    router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(e => { const url = (e as NavigationEnd).urlAfterRedirects; this.isStudio = url.startsWith('/admin') || url.startsWith('/pos'); this.profileOpen = false; this.closeCategories(); this.inviteToCategories(); });
-  }
-
-  openCart() {
-    if (this.cartOpen) return;
-    this.cartOpen = true;
-    this.cartError = '';
-    this.returnFocusTarget = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    this.previousBodyOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    this.cartLoading = true;
-    this.cartService.load().subscribe({
-      next: () => this.cartLoading = false,
-      error: () => { this.cartLoading = false; this.cartError = 'Your bag could not be refreshed. Try again in a moment.'; }
-    });
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.bag-drawer .drawer-close')?.focus());
-  }
-
-  closeCart() {
-    this.cartOpen = false;
-    document.body.style.overflow = this.previousBodyOverflow;
-    requestAnimationFrame(() => this.returnFocusTarget?.focus());
-    this.returnFocusTarget = null;
-  }
-
-  refreshCart() {
-    this.cartError = '';
-    this.cartLoading = true;
-    this.cartService.load().subscribe({
-      next: () => this.cartLoading = false,
-      error: () => { this.cartLoading = false; this.cartError = 'Your bag could not be refreshed. Try again in a moment.'; }
+    let page = start;
+    router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(e => {
+      const url = (e as NavigationEnd).urlAfterRedirects, path = url.split(/[?#]/)[0];
+      // Another page starts at the top. Filters and tabs keep their place, and Back is left to the browser.
+      if (typeof window !== 'undefined' && path !== page && !url.includes('#') && router.lastSuccessfulNavigation()?.trigger === 'imperative') window.scrollTo({ top: 0, behavior: 'instant' });
+      page = path; this.checkout = path === '/checkout';
+      this.isStudio = url.startsWith('/admin') || url.startsWith('/pos'); this.profileOpen = false; this.closeCategories(); this.inviteToCategories();
     });
   }
 
-  onEscape(event: Event) {
-    if (this.catHint()) this.endInvite();
-    if (this.cartOpen && event instanceof KeyboardEvent && event.key === 'Escape') {
-      event.preventDefault();
-      this.closeCart();
-    }
-  }
+  /** The chat button moves to the other side there, away from the total. */
+  checkout = false;
+  openCart() { this.cartOpen = true; }
 
-  trapFocus(event: KeyboardEvent) {
-    if (event.key !== 'Tab') return;
-    const drawer = event.currentTarget as HTMLElement;
-    const focusable = drawer.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
-    if (!focusable.length) return;
-    const first = focusable.item(0);
-    const last = focusable.item(focusable.length - 1);
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
-  changeQuantity(item: CartItem, change: number) {
-    const quantity = item.quantity + change;
-    if (quantity < 1) {
-      this.removeItem(item.id);
-      return;
-    }
-    if (quantity > item.stockQuantity) {
-      this.cartError = `Only ${item.stockQuantity} available right now.`;
-      return;
-    }
-    this.cartError = '';
-    this.cartService.update(item.id, quantity).subscribe({ error: () => this.cartError = 'We could not update that quantity. Please try again.' });
-  }
-
-  removeItem(itemId: string) {
-    this.cartError = '';
-    this.cartService.remove(itemId).subscribe({ error: () => this.cartError = 'We could not remove that item. Please try again.' });
-  }
-
-  clearCart() {
-    this.cartError = '';
-    this.cartService.clear().subscribe({ error: () => this.cartError = 'We could not clear your bag. Please try again.' });
-  }
+  onEscape() { if (this.catHint()) this.endInvite(); }
 }

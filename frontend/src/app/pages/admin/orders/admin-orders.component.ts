@@ -1,7 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { LiveService } from '../../../core/services/live.service';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, DestroyRef } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { saveFile, today } from '../../../shared/save-file';
+import { StudioService } from '../../../core/services/studio.service';
 import { OrderService } from '../../../core/services/order.service';
 import { DeliveryPartnerService } from '../../../core/services/delivery-partner.service';
 import { DeliveryPartner, Order, ReturnRequest } from '../../../core/models';
@@ -9,6 +12,7 @@ import { IconComponent } from '../ui/icon.component';
 import { DrawerComponent } from '../ui/drawer.component';
 import { PaginationComponent } from '../ui/pagination.component';
 import { ConfirmService, ToastService } from '../ui/feedback';
+import { OnlinePaymentsComponent } from './online-payments.component';
 import { ORDER_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, debounce, initials, orderStatus, paymentStatus, returnStatus } from '../ui/labels';
 import { StudioEvents } from '../studio-events';
 import { AuthService } from '../../../core/services/auth.service';
@@ -29,7 +33,7 @@ interface PickupDraft { partnerId: string; manName: string; manPhone: string; }
 @Component({
   selector: 'app-admin-orders',
   standalone: true,
-  imports: [CurrencyPipe, DatePipe, FormsModule, IconComponent, DrawerComponent, PaginationComponent],
+  imports: [CurrencyPipe, DatePipe, FormsModule, IconComponent, DrawerComponent, PaginationComponent, OnlinePaymentsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-orders.component.html'
 })
@@ -40,7 +44,7 @@ export class AdminOrdersComponent implements OnInit {
   private events = inject(StudioEvents);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
-  private auth = inject(AuthService);
+  readonly auth = inject(AuthService);
   private partnersSvc = inject(DeliveryPartnerService);
 
   items = signal<Order[]>([]);
@@ -84,10 +88,12 @@ export class AdminOrdersComponent implements OnInit {
   });
   private searchLater = debounce(() => { this.page.set(1); this.load(); }, 300);
 
+  constructor() { inject(LiveService).on(['orders', 'returns'], inject(DestroyRef), () => { this.load(); this.loadCounts(); }); }
   ngOnInit() {
     const q = this.route.snapshot.queryParamMap;
     if (q.get('status') !== null) this.status.set(+q.get('status')!);
     this.load(); this.loadCounts();
+    this.studio.courier().subscribe({ next: c => this.courier.set(c.name), error: () => undefined });
     this.partnersSvc.getAll({ pageSize: 100 }).subscribe({ next: r => this.partners.set(r.items.filter(p => p.isActive)), error: () => undefined });
     const id = q.get('open');
     if (id) this.svc.get(id).subscribe({ next: o => this.show(o), error: () => this.toast.show('That order could not be found.', 'error') });
@@ -100,6 +106,14 @@ export class AdminOrdersComponent implements OnInit {
       next: r => { this.items.set(r.items); this.total.set(r.totalCount); this.loading.set(false); },
       error: err => { this.loading.set(false); this.toast.error(err, 'Orders could not be loaded.'); }
     });
+  }
+  private studio = inject(StudioService);
+  courier = signal<string | null>(null);
+  async book(o: Order) {
+    const name = this.courier()!;
+    if (!await this.confirm.ask({ title: `Send ${o.orderNumber} to ${name}?`, message: `${name} gets the customer’s name, phone number and address, and comes to pick up the parcel.`, confirmLabel: 'Send' })) return;
+    this.savingDelivery.set(true);
+    this.studio.sendToCourier(o.id).subscribe({ next: n => { this.savingDelivery.set(false); this.show({ ...o, ...n }); this.load(); this.toast.success(`${name} has the parcel. Tracking number: ${n.trackingNumber}.`); }, error: e => { this.savingDelivery.set(false); this.toast.error(e, `${name} could not take the parcel.`); } });
   }
   loadCounts() { this.svc.statusCounts().subscribe({ next: c => this.counts.set(c), error: () => undefined }); }
   setTab(v: number | null) { this.status.set(v); this.page.set(1); this.load(); }
@@ -178,7 +192,7 @@ export class AdminOrdersComponent implements OnInit {
 
   /** One-click advance along the normal flow, e.g. Pending → Confirmed. */
   nextStep = computed(() => {
-    const o = this.open(); if (!o) return null;
+    const o = this.open(); if (!o || o.payBy) return null;
     const i = FLOW.indexOf(o.status);
     return i >= 0 && i < FLOW.length - 1 ? orderStatus(FLOW[i + 1]) : null;
   });
@@ -197,7 +211,8 @@ export class AdminOrdersComponent implements OnInit {
       if (!ok) return;
     }
     this.saving.set(true);
-    this.svc.updateStatus(o.id, { status, paymentStatus: this.draftPayment() }).subscribe({
+    // An online payment follows the gateway, so it's never sent from here.
+    this.svc.updateStatus(o.id, o.paymentMethod === 7 ? { status } : { status, paymentStatus: this.draftPayment() }).subscribe({
       next: updated => {
         const merged = { ...o, ...updated, customerName: o.customerName, customerEmail: o.customerEmail };
         this.open.set(merged); this.draftStatus.set(merged.status); this.draftPayment.set(merged.paymentStatus);
@@ -210,5 +225,14 @@ export class AdminOrdersComponent implements OnInit {
   }
 
   itemCount(o: Order) { return o.items?.reduce((a, i) => a + i.quantity, 0) ?? 0; }
+  exporting = signal(false);
+  /** Exports what the list shows: the chosen status and search, on all pages. */
+  exportCsv() {
+    this.exporting.set(true);
+    this.svc.exportCsv(this.status(), this.search()).subscribe({
+      next: file => { this.exporting.set(false); saveFile(file, `orders-${today()}.csv`); },
+      error: () => { this.exporting.set(false); this.toast.show('The orders could not be exported.', 'error'); }
+    });
+  }
   copy(text: string) { navigator.clipboard?.writeText(text).then(() => this.toast.success('Copied to clipboard.')); }
 }

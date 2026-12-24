@@ -34,6 +34,7 @@ public class ReturnItem : BaseEntity
     public Guid OrderItemId { get; set; }
     public OrderItem OrderItem { get; set; } = null!;
     public Guid ProductId { get; set; }
+    public Guid? VariantId { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }
