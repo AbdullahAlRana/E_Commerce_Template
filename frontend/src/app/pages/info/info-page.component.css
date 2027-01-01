@@ -26,3 +26,4 @@
   .side-title { display: none; }
   .side a { border: 1px solid var(--line); background: #fff; font-size: 12.5px; }
 }
+.intro + .admin-note { margin-top: 16px; }

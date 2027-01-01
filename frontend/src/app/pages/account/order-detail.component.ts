@@ -121,7 +121,7 @@ const RETURN_DAYS = 30;
         </div>
       </div>
 
-      <section class="card section-card no-print" style="margin-top:var(--s-gap)">
+      <section class="card section-card no-print">
         <div class="order-head">
           <h2 style="margin:0">Returns</h2>
           @if (canReturn() && !showReturnForm()) { <button type="button" class="btn btn-sm btn-primary" (click)="openReturnForm()">Return items</button> }

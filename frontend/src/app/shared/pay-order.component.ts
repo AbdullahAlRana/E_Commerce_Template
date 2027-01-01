@@ -13,7 +13,7 @@ import { IconComponent } from '../pages/admin/ui/icon.component';
     @if (order().payBy; as by) {
       <section class="card section-card pay" [class.over]="over()">
         <div class="text" role="status">
-          @if (checking()) { <h2><span class="spinner"></span> Checking your payment…</h2><p>This usually takes a few seconds.</p> }
+          @if (checking()) { <h2><span class="spinner dark"></span> Checking your payment…</h2><p>This usually takes a few seconds.</p> }
           @else if (over()) { <h2>The time to pay has passed</h2><p>This order will be cancelled shortly and you won’t be charged. You can order the items again.</p> }
           @else {
             <h2>{{ heading() }}</h2>

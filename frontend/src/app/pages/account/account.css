@@ -2,8 +2,8 @@
    embedded inside the storefront page: no app grid, transparent background. */
 .studio.studio-embedded { display: block; min-height: 0; background: transparent; --s-bg: #fbfaf7; }
 .studio .acct { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 28px; align-items: start; }
-/* Routed account pages share the Studio's page rhythm. */
-.studio .acct-main > :not(router-outlet) { display: flex; flex-direction: column; gap: var(--s-gap); min-width: 0; }
+/* Account pages, and the same order page opened by a guest, share the Studio's page rhythm. */
+.studio .acct-main > :not(router-outlet), .studio-embedded > app-account-order-detail { display: flex; flex-direction: column; gap: var(--s-gap); min-width: 0; }
 .studio .acct-side { position: sticky; top: 104px; display: flex; flex-direction: column; gap: var(--s-gap-panel); }
 .studio .acct-id { display: flex; align-items: center; gap: 12px; padding: 16px; }
 .studio .acct-id .avatar { width: 48px; height: 48px; font-size: 16px; }

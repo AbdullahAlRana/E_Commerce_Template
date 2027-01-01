@@ -473,6 +473,7 @@
 .studio .address { font-style: normal; line-height: 1.6; color: var(--s-text-2); font-size: 13.5px; }
 .studio .address strong { color: var(--s-text); }
 .studio .note { padding: 10px 12px; border-radius: 8px; background: var(--s-surface-2); color: var(--s-text-2); white-space: pre-wrap; }
+.studio .line-items + .note { margin-top: var(--s-gap-list); }
 
 /* --- menus, palette, modal, toasts ---------------------------------------------------- */
 .studio .menu-anchor { position: relative; display: inline-block; }
