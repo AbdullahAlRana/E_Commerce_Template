@@ -1,0 +1,3 @@
+{
+  "/uploads": { "target": "http://localhost:5062" }
+}

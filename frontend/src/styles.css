@@ -51,3 +51,6 @@ a,button,label,select,summary,input,[role=button]{touch-action:manipulation}
 @media print{.app-shell{padding-bottom:0}}
 
 .wordmark{direction:ltr}
+
+/* A product on a white background is shown whole, not cropped to its frame (PhotoDirective). */
+img.cutout { object-fit: contain !important; background: #fff; }

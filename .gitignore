@@ -11,3 +11,6 @@
 # Settings and backups of a server
 .env
 /backups/
+
+# Photos uploaded to a store
+/backend/src/ECommerce.API/wwwroot/uploads/

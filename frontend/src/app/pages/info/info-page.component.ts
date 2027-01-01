@@ -67,7 +67,7 @@ export class InfoPageComponent {
   fill(text: string): string { return fillInfo(text, this.store.settings(), this.locale); }
   readonly contact = this.store.contact;
   readonly helpLinks = ['shipping', 'returns', 'faq', 'accessibility'].map(k => ({ path: 'help/' + k, label: INFO_PAGES['help/' + k].title }));
-  readonly legalLinks = ['privacy', 'terms', 'cookies'].map(k => ({ path: 'legal/' + k, label: INFO_PAGES['legal/' + k].title }));
+  readonly legalLinks = ['privacy', 'terms', 'cookies', 'credits'].map(k => ({ path: 'legal/' + k, label: INFO_PAGES['legal/' + k].title }));
   key = toSignal(this.route.url.pipe(map(() => `${this.route.snapshot.data['section']}/${this.route.snapshot.paramMap.get('page')}`)), { initialValue: '' });
   page = computed(() => {
     const p = INFO_PAGES[this.key()];

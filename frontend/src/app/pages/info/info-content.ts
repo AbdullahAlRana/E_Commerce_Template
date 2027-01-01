@@ -78,6 +78,12 @@ export const INFO_PAGES: Record<string, InfoPage> = {
       { heading: 'Preferences', body: ['Recently viewed products and recent searches, kept only in your browser to make browsing easier. You can clear them from the product page or the search box.'] },
       { heading: 'Analytics and advertising', body: ['We keep a random visitor ID in your browser’s local storage to count product page visits and show how many people are viewing a product. It changes every day and isn’t linked to your name or account.', 'We don’t use third-party advertising cookies.'] }
     ]
+  },
+  'legal/credits': {
+    eyebrow: 'Legal', title: 'Photo credits', intro: 'Some of the product photos and descriptions in this store come from an open collection.',
+    sections: [
+      { heading: 'Amazon Berkeley Objects', body: ['Photos and product details from the Amazon Berkeley Objects (ABO) Dataset, © Amazon.com, used under the Creative Commons Attribution 4.0 International licence (creativecommons.org/licenses/by/4.0). The collection is at amazon-berkeley-objects.s3.amazonaws.com.', 'We resized the photos, and shortened and edited the names and descriptions. Amazon doesn’t endorse this store.'] }
+    ]
   }
 };
 
