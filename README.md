@@ -158,7 +158,22 @@ cp .env.example .env    # fill it in
 docker compose up -d --build
 ```
 
-Database changes are applied when the API starts. Back up the `database` and `photos` volumes, and take a backup before updating.
+Database changes are applied when the API starts, so make a backup before updating: `docker compose exec backup sh /backup.sh once`.
+
+#### Backups
+
+The `backup` service copies the database and the photos to `./backups` when it starts and then once a day, and keeps `BACKUP_KEEP_DAYS` days of database copies. `docker compose ps` shows it as unhealthy when the newest copy is more than a day old. Photos kept in a bucket aren't included.
+
+- The copies are on the same server. Point `BACKUP_FOLDER` at another disk, or copy the folder elsewhere every day, so that losing the server doesn't lose them too. They hold customers' details: keep them private.
+- To put a copy back, replacing everything in the database:
+
+```bash
+docker compose stop api web
+docker compose run --rm restore database-20270101-020000.dump   # without a name it lists the copies
+docker compose up -d
+```
+
+Try this once before you open, so you know it works.
 
 To keep photos off the server, or to run more than one, set `Photos__Provider=S3` and the `Photos__S3__*` values in `.env.example`. Amazon S3, Cloudflare R2 and similar services work. Photos already uploaded are not moved.
 
@@ -181,7 +196,7 @@ POS rollout order: back up the database, apply migrations (`dotnet ef migrations
 
 The API intentionally stops at startup when a production JWT signing key is missing or too short. Production settings do not contain a database password, JWT signing key, or default administrator password. Configure HTTPS, a production database, backups, and a same-origin API proxy in the hosting environment.
 
-### Search engines
+### Search engines and AI assistants
 
 Each product, category and information page has its own title, description, canonical address and structured data. Categories live at `/category/<name>-<id>`. Old `/products?category=…` links and the old addresses of renamed products redirect permanently. Bag, checkout, account, Studio, POS and search-result pages stay out of search.
 
@@ -190,13 +205,18 @@ Each product, category and information page has its own title, description, cano
 | `/robots.txt` | Tells crawlers what to skip and where the sitemap is |
 | `/sitemap.xml` | Every active product, category and information page (refreshed every 10 minutes) |
 | `/google-products.xml` | Product feed for Google Merchant Center |
+| `/llms.txt` | The store in short for AI assistants: categories, delivery, returns, questions, contact details |
+| `/products.md` | Every product with price, stock, options and description as plain text, for AI assistants |
 
 After going live:
 
 1. Add the site in [Google Search Console](https://search.google.com/search-console). Verify it by DNS, or put the HTML-tag code in `googleSiteVerification` in `site.config.ts`. Submit `sitemap.xml`.
 2. In [Google Merchant Center](https://merchants.google.com), add `https://YOUR_SITE/google-products.xml` as a scheduled feed. Set up shipping, tax and returns there.
 3. Check a product address with Google's [Rich Results Test](https://search.google.com/test/rich-results).
-4. Replace the placeholder contact details in `site.config.ts`, and write a unique description for every product and category. Enter manufacturers' barcodes: valid ones are sent to Google as GTINs.
+4. Enter your contact details in Studio → Settings, and write a unique description for every product and category. Enter manufacturers' barcodes: valid ones are sent to Google as GTINs.
+5. Add the site in [Bing Webmaster Tools](https://www.bing.com/webmasters) and submit `sitemap.xml` there too. Bing's results also feed Copilot and other assistants.
+
+`robots.txt` lets AI crawlers read the public pages. To keep one out, add a `User-agent` block for it in `frontend/src/server.ts`.
 
 Ranking is Google's decision. It depends on content, competition, links from other sites and time.
 

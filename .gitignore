@@ -8,5 +8,6 @@
 *.user
 *.suo
 
-# Settings of a server
+# Settings and backups of a server
 .env
+/backups/

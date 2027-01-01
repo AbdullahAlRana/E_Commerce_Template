@@ -10,6 +10,44 @@
       </div>
     </section>
 
+    <!-- Contact -->
+    <section class="card s-card">
+      <header class="s-head"><span class="s-ic"><s-icon name="mail" [size]="18" /></span><div><h3>How customers reach you</h3><p>Shown in the footer, on the contact and help pages, and to search engines. Anything left empty isn’t shown.</p></div></header>
+      <div class="field-row">
+        <div class="field">
+          <label for="st-mail">Support email</label>
+          <input id="st-mail" class="input" type="email" name="supportEmail" maxlength="256" [ngModel]="form().supportEmail" (ngModelChange)="patch({ supportEmail: $event })" />
+        </div>
+        <div class="field">
+          <label for="st-phone">Support phone</label>
+          <input id="st-phone" class="input" type="tel" name="supportPhone" maxlength="40" [ngModel]="form().supportPhone" (ngModelChange)="patch({ supportPhone: $event })" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="st-hours">Opening hours</label>
+          <input id="st-hours" class="input" type="text" name="supportHours" maxlength="80" placeholder="Sat–Thu, 10am–8pm" [ngModel]="form().supportHours" (ngModelChange)="patch({ supportHours: $event })" />
+        </div>
+        <div class="field">
+          <label for="st-legal">Registered business name</label>
+          <input id="st-legal" class="input" type="text" name="legalName" maxlength="120" [ngModel]="form().legalName" (ngModelChange)="patch({ legalName: $event })" />
+          <span class="field-hint">Used in the terms and the copyright line. Empty means the store name.</span>
+        </div>
+      </div>
+      <div class="field">
+        <label for="st-addr">Address</label>
+        <input id="st-addr" class="input" type="text" name="address" maxlength="300" [ngModel]="form().address" (ngModelChange)="patch({ address: $event })" />
+      </div>
+      <div class="field-row">
+        @for (s of socials; track s.key) {
+          <div class="field">
+            <label [for]="'st-' + s.key">{{ s.label }}</label>
+            <input [id]="'st-' + s.key" class="input" type="url" [name]="s.key" maxlength="300" placeholder="https://" [ngModel]="form()[s.key]" (ngModelChange)="setLink(s.key, $event)" />
+          </div>
+        }
+      </div>
+    </section>
+
     <!-- Language & currency -->
     <section class="card s-card">
       <header class="s-head"><span class="s-ic"><s-icon name="link" [size]="18" /></span><div><h3>{{ 'settings.regional' | t }}</h3></div></header>

@@ -32,5 +32,16 @@ public sealed class StoreSettings
     /// <summary>Staff must set up two-step sign-in before they can use the Studio.</summary>
     public bool RequireStaffTwoStep { get; set; }
     public string? ReceiptFooter { get; set; } = "Thank you for shopping with us!";
+    // How shoppers reach the store. Empty ones aren't shown.
+    /// <summary>The registered business name, when it differs from the store name.</summary>
+    public string? LegalName { get; set; }
+    public string? SupportEmail { get; set; }
+    public string? SupportPhone { get; set; }
+    public string? SupportHours { get; set; }
+    public string? Address { get; set; }
+    public string? Instagram { get; set; }
+    public string? Facebook { get; set; }
+    public string? Pinterest { get; set; }
+    public string? TikTok { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

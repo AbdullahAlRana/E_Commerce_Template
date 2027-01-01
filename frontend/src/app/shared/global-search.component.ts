@@ -44,6 +44,8 @@ export class GlobalSearchComponent implements OnInit {
   total = signal(0);
   active = signal(-1);
   recent = signal<string[]>(this.readRecent());
+  /** What the suggestions are for, when nothing matches what was typed. */
+  shownFor = signal('');
   private search$ = new Subject<string>();
 
   trimmed = computed(() => this.query().trim());
@@ -73,13 +75,13 @@ export class GlobalSearchComponent implements OnInit {
   ngOnInit() {
     this.search$.pipe(
       map(q => q.trim()), debounceTime(220), distinctUntilChanged(),
-      tap(q => { this.active.set(-1); if (q.length < 2) { this.results.set([]); this.total.set(0); this.loading.set(false); } }),
+      tap(q => { this.active.set(-1); if (q.length < 2) { this.results.set([]); this.shownFor.set(''); this.total.set(0); this.loading.set(false); } }),
       filter(q => q.length >= 2),
       tap(() => { this.loading.set(true); this.failed.set(false); }),
       // switchMap drops responses for queries the user has already typed past.
-      switchMap(q => this.products.getAll({ search: q, pageSize: 6 }).pipe(catchError(() => { this.failed.set(true); return of({ items: [] as Product[], totalCount: 0 }); }))),
+      switchMap(q => this.products.getAll({ search: q, pageSize: 6 }).pipe(catchError(() => { this.failed.set(true); return of({ items: [] as Product[], totalCount: 0, shownFor: '' }); }))),
       takeUntilDestroyed(this.destroyRef)
-    ).subscribe(r => { this.results.set(r.items); this.total.set(r.totalCount); this.loading.set(false); });
+    ).subscribe(r => { this.results.set(r.items); this.shownFor.set(r.shownFor ?? ''); this.total.set(r.totalCount); this.loading.set(false); });
 
     this.router.events.pipe(filter(e => e instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.close());
   }
@@ -125,10 +127,11 @@ export class GlobalSearchComponent implements OnInit {
 
   /** Splits text around the query so matches can be highlighted without innerHTML. */
   parts(text: string) {
-    const q = this.trimmed();
-    if (!q) return [{ t: text, m: false }];
-    const i = text.toLowerCase().indexOf(q.toLowerCase());
-    return i < 0 ? [{ t: text, m: false }] : [{ t: text.slice(0, i), m: false }, { t: text.slice(i, i + q.length), m: true }, { t: text.slice(i + q.length), m: false }];
+    // Each word on its own ("car vacuum" marks both), or the words shown instead of what was typed.
+    const words = (this.shownFor() || this.trimmed()).toLowerCase().split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length);
+    if (!words.length) return [{ t: text, m: false }];
+    const find = new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+    return text.split(find).filter(Boolean).map(t => ({ t, m: words.includes(t.toLowerCase()) }));
   }
 
   removeRecent(text: string, e: Event) { e.stopPropagation(); this.saveRecent(this.recent().filter(r => r !== text)); }

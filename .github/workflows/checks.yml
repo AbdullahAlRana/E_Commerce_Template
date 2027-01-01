@@ -67,5 +67,19 @@ jobs:
         run: |
           curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost/api/settings
           curl --fail --silent --show-error --retry 10 --retry-delay 2 --retry-all-errors http://localhost/ | grep -q '<app-root'
+      - name: Pages say what browsers may run
+        run: curl --fail --silent --show-error --head http://localhost/ | grep -i "^content-security-policy:.*frame-ancestors 'none'"
+      - name: A backup is made and can be put back
+        run: |
+          query() { docker compose exec -T db psql -U store -d ecommerce -tAc "$1"; }
+          docker compose exec -T backup sh /backup.sh once
+          file=$(sudo ls backups | grep '^database-.*dump$' | tail -1)
+          docker compose stop api
+          query 'UPDATE "StoreSettings" SET "StoreName" = $$Changed after the backup$$; CREATE TABLE leftover (id int);'
+          docker compose run --rm restore "$file"
+          test "$(query 'SELECT count(*) FROM "StoreSettings" WHERE "StoreName" <> $$Changed after the backup$$')" = 1
+          test -z "$(query "SELECT to_regclass('leftover')")"
+          docker compose start api
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost/api/settings
       - if: failure()
         run: docker compose logs --tail 100

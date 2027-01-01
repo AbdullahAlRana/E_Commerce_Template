@@ -81,6 +81,15 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, Microsoft.AspNet
             e.Property(s => s.Language).HasMaxLength(10);
             e.Property(s => s.TaxLabel).HasMaxLength(24);
             e.Property(s => s.ReceiptFooter).HasMaxLength(240);
+            e.Property(s => s.LegalName).HasMaxLength(120);
+            e.Property(s => s.SupportEmail).HasMaxLength(256);
+            e.Property(s => s.SupportPhone).HasMaxLength(40);
+            e.Property(s => s.SupportHours).HasMaxLength(80);
+            e.Property(s => s.Address).HasMaxLength(300);
+            e.Property(s => s.Instagram).HasMaxLength(300);
+            e.Property(s => s.Facebook).HasMaxLength(300);
+            e.Property(s => s.Pinterest).HasMaxLength(300);
+            e.Property(s => s.TikTok).HasMaxLength(300);
             e.HasData(new StoreSettings { Id = 1, UpdatedAt = new DateTime(2026, 12, 11, 0, 0, 0, DateTimeKind.Utc) });
         });
         builder.Entity<LoyaltyMember>(e =>

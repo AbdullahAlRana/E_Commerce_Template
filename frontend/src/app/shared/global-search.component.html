@@ -49,6 +49,7 @@
           }
         }
         <div class="gs-head"><span>Products</span>@if (total() > results().length) { <span class="gs-muted">{{ results().length }} of {{ total() }}</span> }</div>
+        @if (shownFor() && results().length) { <p class="gs-hint" role="status">Nothing matches “{{ trimmed() }}”. Showing {{ shownFor() }} instead.</p> }
         @if (loading() && !results().length) {
           @for (i of [1,2,3]; track i) { <div class="gs-skel"><i></i><span></span></div> }
         } @else {

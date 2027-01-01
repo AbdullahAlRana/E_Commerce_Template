@@ -3,12 +3,11 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
-import { CURRENCIES, StoreSettingsService, moneyText } from '../../core/services/store-settings.service';
-import { SITE } from '../../core/site.config';
+import { StoreSettingsService } from '../../core/services/store-settings.service';
 import { BreadcrumbsComponent } from '../../shared/breadcrumbs.component';
 import { SeoService } from '../../shared/seo.service';
 import { NotFoundComponent } from '../not-found/not-found.component';
-import { INFO_PAGES } from './info-content';
+import { INFO_PAGES, fillInfo } from './info-content';
 
 /** Help and legal pages (/help/:page, /legal/:page) with a sidebar of related pages. */
 @Component({
@@ -41,13 +40,15 @@ import { INFO_PAGES } from './info-content';
           @if (p.faq) {
             <div class="faq">
               @for (f of p.faq; track f.q; let i = $index) {
-                <details [open]="i === 0"><summary>{{ f.q }}</summary><p>{{ f.a }}</p></details>
+                <details [open]="i === 0"><summary>{{ f.q }}</summary><p>{{ fill(f.a) }}</p></details>
               }
             </div>
           }
           <div class="still">
             <strong>Still need help?</strong>
-            <span>Email <a [href]="'mailto:' + site.supportEmail">{{ site.supportEmail }}</a> or call {{ site.supportPhone }} ({{ site.supportHours }}).</span>
+            <span>@if (contact().email) { Email <a [href]="'mailto:' + contact().email">{{ contact().email }}</a>. }
+              @if (contact().phone) { Call <a [href]="contact().tel">{{ contact().phone }}</a>@if (contact().hours) { ({{ contact().hours }}) }. }
+              <a routerLink="/contact">All ways to reach us</a></span>
           </div>
         </article>
       </div>
@@ -62,26 +63,18 @@ export class InfoPageComponent {
   private locale = inject(LOCALE_ID);
   auth = inject(AuthService);
 
-  private money = (v: number) => moneyText(v, this.store.settings().currency, this.locale);
-
-  /** Fills delivery/currency tokens in the copy from Studio → Settings (see info-content.ts). */
-  fill(text: string): string {
-    const s = this.store.settings();
-    const currencyName = CURRENCIES.find(c => c.code === s.currency.toUpperCase())?.name ?? s.currency;
-    const freeDeliveryNote = s.freeShippingThreshold != null && !s.deliveryByArea ? ` Delivery is free on orders over ${this.money(s.freeShippingThreshold)}.` : '';
-    const deliveryCosts = s.deliveryByArea ? 'What delivery costs depends on your area. Enter your address at checkout to see the price and the expected date before you order.'
-      : s.freeShippingThreshold != null
-      ? `Orders over ${this.money(s.freeShippingThreshold)} ship free. Otherwise, standard delivery is a flat ${this.money(s.shippingFlatRate)}.`
-      : `Standard delivery is a flat ${this.money(s.shippingFlatRate)} on every order.`;
-    return text.replace('{freeDeliveryNote}', freeDeliveryNote).replace('{deliveryCosts}', deliveryCosts).replace('{currencyName}', currencyName);
-  }
-  readonly site = SITE;
+  /** Fills delivery, currency and contact details in the copy from Studio → Settings (see info-content.ts). */
+  fill(text: string): string { return fillInfo(text, this.store.settings(), this.locale); }
+  readonly contact = this.store.contact;
   readonly helpLinks = ['shipping', 'returns', 'faq', 'accessibility'].map(k => ({ path: 'help/' + k, label: INFO_PAGES['help/' + k].title }));
   readonly legalLinks = ['privacy', 'terms', 'cookies'].map(k => ({ path: 'legal/' + k, label: INFO_PAGES['legal/' + k].title }));
   key = toSignal(this.route.url.pipe(map(() => `${this.route.snapshot.data['section']}/${this.route.snapshot.paramMap.get('page')}`)), { initialValue: '' });
   page = computed(() => {
     const p = INFO_PAGES[this.key()];
-    if (p) this.seo.set({ title: p.title, description: this.fill(p.intro) });
+    if (p) {
+      this.seo.set({ title: p.title, description: this.fill(p.intro) });
+      this.seo.structured('ld-faq', p.faq ? { '@type': 'FAQPage', mainEntity: p.faq.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: this.fill(f.a) } })) } : null);
+    }
     return p ?? null;
   });
 }

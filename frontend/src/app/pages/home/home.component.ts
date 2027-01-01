@@ -27,7 +27,8 @@ interface Scene { key: string; image?: string; title: string; product?: Product;
 export class HomeComponent {
   private ps = inject(ProductService);
   private live = inject(LiveService);
-  readonly settings = inject(StoreSettingsService).settings;
+  private store = inject(StoreSettingsService);
+  readonly settings = this.store.settings;
   readonly recent = inject(RecentlyViewedService).items;
   readonly returnDays = SITE.returnDays;
 
@@ -78,7 +79,9 @@ export class HomeComponent {
     const url = this.seo.absolute('/');
     this.seo.structured('ld-site', { '@graph': [
       { '@type': 'WebSite', '@id': url + '#site', url, name: s.storeName, publisher: { '@id': url + '#store' } },
-      { '@type': 'OnlineStore', '@id': url + '#store', url, name: s.storeName, description: SITE.tagline, sameAs: Object.values(SITE.social).filter(Boolean) }
+      { '@type': 'OnlineStore', '@id': url + '#store', url, name: s.storeName, description: SITE.tagline, sameAs: this.store.contact().social.map(x => x.url), 
+        ...(s.legalName && { legalName: s.legalName }), ...(s.address && { address: s.address }), ...(s.supportEmail && { email: s.supportEmail }), ...(s.supportPhone && { telephone: s.supportPhone }),
+        ...((s.supportEmail || s.supportPhone) && { contactPoint: { '@type': 'ContactPoint', contactType: 'customer service', email: s.supportEmail || undefined, telephone: s.supportPhone || undefined, url: this.seo.absolute('/contact') } }) }
     ] });
     this.load();
     inject(CategoryService).tree().subscribe({ next: t => this.categories.set(t.filter(c => c.totalProductCount > 0)), error: () => undefined });

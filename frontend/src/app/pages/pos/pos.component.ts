@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { Unit, less, unitsOf } from './pos-units';
+import { Unit, less, matches, unitsOf } from './pos-units';
 import { Product, PagedResult } from '../../core/models';
 import { environment } from '../../../environments/environment';
 import { PosLocalStore, PosMembershipRecord, PosPaymentLine, PosSaleRecord } from './pos-local-store';
@@ -131,7 +131,7 @@ export class PosComponent implements OnInit, OnDestroy {
     const q = this.search().trim().toLowerCase();
     const cat = this.category();
     const list = this.products().filter(p => (cat === 'all' || this.categoryOf(p) === cat) && (!this.inStockOnly() || p.stockQuantity > 0)
-      && (!q || [p.name, p.sku, p.barcode, p.brandName, p.categoryName, ...(p.variants ?? []).flatMap(v => [v.name, v.sku, v.barcode])].some(v => v?.toLowerCase().includes(q))));
+      && (!q || matches(q, [p.name, p.sku, p.barcode, p.brandName, p.categoryName, ...(p.variants ?? []).flatMap(v => [v.name, v.sku, v.barcode])])));
     switch (this.sort()) {
       case 'price-asc': return list.sort((a, b) => a.effectivePrice - b.effectivePrice);
       case 'price-desc': return list.sort((a, b) => b.effectivePrice - a.effectivePrice);

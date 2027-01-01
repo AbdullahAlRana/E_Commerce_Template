@@ -11,7 +11,8 @@ public interface IBrandRepository : IRepository<Brand> { }
 
 public interface IProductRepository : IRepository<Product>
 {
-    Task<(IReadOnlyList<Product> Items, int Total)> SearchAsync(string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, int page, int pageSize, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default);
+    /// <summary>ShownFor: the words the results are for, when nothing matched what was typed.</summary>
+    Task<(IReadOnlyList<Product> Items, int Total, string? ShownFor)> SearchAsync(string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, int page, int pageSize, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default);
 }
 
 public interface ICartRepository : IRepository<Cart>

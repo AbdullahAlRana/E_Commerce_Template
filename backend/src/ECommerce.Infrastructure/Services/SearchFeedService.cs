@@ -82,6 +82,49 @@ public sealed partial class SearchFeedService(AppDbContext db, ICategoryService 
             new XElement("channel", new XElement("title", Clean(store.StoreName)), new XElement("link", root), new XElement("description", Clean(store.StoreName) + " products"), items)));
     }
 
+    public async Task<string> MarkdownProductsAsync(string siteUrl, CancellationToken ct = default)
+    {
+        var root = siteUrl.TrimEnd('/');
+        var store = await settings.GetAsync(ct);
+        var products = await db.Products.AsNoTracking().Where(p => p.IsActive && !p.IsDeleted)
+            .OrderBy(p => p.Name).ThenBy(p => p.Id).Take(MaxProducts)
+            .Select(p => new
+            {
+                p.Name, p.Slug, p.Description, p.Price, p.DiscountPrice, p.StockQuantity, p.CategoryId, p.AverageRating, p.ReviewCount, p.Option1Name, p.Option2Name, Brand = p.Brand == null ? null : p.Brand.Name,
+                Options = p.Variants.Where(v => !v.IsDeleted).OrderBy(v => v.SortOrder).Select(v => new { v.Option1, v.Option2, v.PriceExtra }).ToList()
+            }).ToListAsync(ct);
+        var byCategory = products.ToLookup(p => p.CategoryId);
+        string Money(decimal v) => v.ToString("0.00", CultureInfo.InvariantCulture) + " " + store.Currency;
+        static string Line(string s) => Spaces().Replace(Clean(s), " ").Replace('[', '(').Replace(']', ')');
+
+        var text = new StringBuilder($"# {Line(store.StoreName)}: all products\n\n> {products.Count} products. Prices are in {store.Currency}. Prices and stock change during the day: the product page is always right.\n");
+        void Write(IEnumerable<ECommerce.Application.DTOs.Categories.CategoryTreeNode> nodes, string prefix)
+        {
+            foreach (var c in nodes)
+            {
+                if (byCategory[c.Id].Any()) text.Append($"\n## {prefix}{Line(c.Name)}\n\n");
+                foreach (var p in byCategory[c.Id])
+                {
+                    var onSale = p.DiscountPrice is > 0 && p.DiscountPrice < p.Price; var price = onSale ? p.DiscountPrice!.Value : p.Price;
+                    var extras = p.Options.Select(o => o.PriceExtra).DefaultIfEmpty(0).ToList();
+                    text.Append($"- [{Line(p.Name)}]({root}/products/{p.Slug}): {(extras.Min() != extras.Max() ? "from " : "")}{Money(price + extras.Min())}");
+                    if (onSale) text.Append($" (usually {Money(p.Price + extras.Min())})");
+                    text.Append(p.StockQuantity > 0 ? ", in stock." : ", sold out.");
+                    if (p.Brand != null) text.Append($" Brand: {Line(p.Brand)}.");
+                    if (p.Option1Name != null && p.Options.Count > 0) text.Append($" {Line(p.Option1Name)}: {string.Join(", ", p.Options.Select(o => Line(o.Option1)).Distinct())}.");
+                    if (p.Option2Name != null && p.Options.Count > 0) text.Append($" {Line(p.Option2Name)}: {string.Join(", ", p.Options.Select(o => Line(o.Option2 ?? "")).Where(o => o.Length > 0).Distinct())}.");
+                    if (p.ReviewCount > 0) text.Append($" Rated {p.AverageRating.ToString("0.0", CultureInfo.InvariantCulture)} out of 5 by {p.ReviewCount}.");
+                    var about = Line(PlainText(p.Description));
+                    if (about.Length > 0) text.Append(' ').Append(about.Length > 400 ? Clip(about, 400) + "…" : about);
+                    text.Append('\n');
+                }
+                Write(c.Children, prefix + Line(c.Name) + " > ");
+            }
+        }
+        Write(await categories.GetTreeAsync(false, ct), "");
+        return text.ToString();
+    }
+
     /// <summary>"/category/home-living-19e41ee3". The storefront builds the same address in category-link.ts; the id part keeps it working after a rename.</summary>
     public static string CategoryPath(Guid id, string name)
     {

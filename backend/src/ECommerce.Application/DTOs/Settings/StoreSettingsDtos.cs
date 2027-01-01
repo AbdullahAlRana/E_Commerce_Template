@@ -22,6 +22,15 @@ public sealed class StoreSettingsDto
     public bool BagReminderSms { get; set; }
     public bool RequireStaffTwoStep { get; set; }
     public string? ReceiptFooter { get; set; }
+    public string? LegalName { get; set; }
+    public string? SupportEmail { get; set; }
+    public string? SupportPhone { get; set; }
+    public string? SupportHours { get; set; }
+    public string? Address { get; set; }
+    public string? Instagram { get; set; }
+    public string? Facebook { get; set; }
+    public string? Pinterest { get; set; }
+    public string? TikTok { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
 
@@ -44,4 +53,13 @@ public sealed class UpdateStoreSettingsRequest
     public bool BagReminderSms { get; set; }
     public bool RequireStaffTwoStep { get; set; }
     [StringLength(240)] public string? ReceiptFooter { get; set; }
+    [StringLength(120)] public string? LegalName { get; set; }
+    [StringLength(256), RegularExpression(@"^\s*([^\s@]+@[^\s@]+\.[^\s@]+)?\s*$", ErrorMessage = "Enter a valid support email address.")] public string? SupportEmail { get; set; }
+    [StringLength(40), RegularExpression(@"^[0-9+() .\-]*$", ErrorMessage = "A phone number can have digits, spaces, +, - and brackets.")] public string? SupportPhone { get; set; }
+    [StringLength(80)] public string? SupportHours { get; set; }
+    [StringLength(300)] public string? Address { get; set; }
+    [StringLength(300), RegularExpression(@"^\s*(https://\S+)?\s*$", ErrorMessage = "Social links must start with https://")] public string? Instagram { get; set; }
+    [StringLength(300), RegularExpression(@"^\s*(https://\S+)?\s*$", ErrorMessage = "Social links must start with https://")] public string? Facebook { get; set; }
+    [StringLength(300), RegularExpression(@"^\s*(https://\S+)?\s*$", ErrorMessage = "Social links must start with https://")] public string? Pinterest { get; set; }
+    [StringLength(300), RegularExpression(@"^\s*(https://\S+)?\s*$", ErrorMessage = "Social links must start with https://")] public string? TikTok { get; set; }
 }

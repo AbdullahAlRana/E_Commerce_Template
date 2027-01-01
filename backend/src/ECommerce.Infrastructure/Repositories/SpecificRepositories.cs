@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using ECommerce.Application.Abstractions.Repositories;
 using ECommerce.Domain.Entities;
 using ECommerce.Infrastructure.Persistence;
@@ -21,21 +22,17 @@ public partial class ProductRepository : GenericRepository<Product>, IProductRep
 {
     public ProductRepository(AppDbContext db) : base(db) { }
 
-    public async Task<(IReadOnlyList<Product> Items, int Total)> SearchAsync(string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, int page, int pageSize, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default)
+    public async Task<(IReadOnlyList<Product> Items, int Total, string? ShownFor)> SearchAsync(string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, int page, int pageSize, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default)
     {
         var q = _db.Products.Include(p => p.Category).Include(p => p.Brand).Include(p => p.Images).Include(p => p.Variants.Where(v => !v.IsDeleted)).AsSplitQuery().Where(p => !p.IsDeleted);
         if (!includeInactive) q = q.Where(p => p.IsActive);
         else if (active.HasValue) q = q.Where(p => p.IsActive == active.Value);
+        // What a search finds doesn't depend on the filters, so narrowing by price never brings up other kinds of products.
+        string? shownFor = null, mainWord = null;
+        if (!string.IsNullOrWhiteSpace(search)) (q, shownFor, mainWord) = await ProductSearch.FindAsync(q, search, ct);
         if (stock == "out") q = q.Where(p => p.StockQuantity <= 0);
         else if (stock == "low") q = q.Where(p => p.StockQuantity > 0 && p.StockQuantity <= (p.LowStockThreshold ?? _db.StoreSettings.Select(s => s.LowStockThreshold).FirstOrDefault()));
         else if (stock is "available" or "in") q = q.Where(p => p.StockQuantity > 0);
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.ToLower();
-            // Match the product itself and also its category and brand, so "kitchen" finds kitchen products.
-            q = q.Where(p => p.Name.ToLower().Contains(s) || (p.Description != null && p.Description.ToLower().Contains(s)) || p.SKU.ToLower().Contains(s) || p.Barcode == search || p.Variants.Any(v => !v.IsDeleted && (v.Barcode == search || v.SKU.ToLower().Contains(s)))
-                || p.Category.Name.ToLower().Contains(s) || (p.Brand != null && p.Brand.Name.ToLower().Contains(s)));
-        }
         if (categoryId.HasValue)
         {
             var ids = await CategoryWithDescendantsAsync(categoryId.Value, ct);
@@ -57,11 +54,13 @@ public partial class ProductRepository : GenericRepository<Product>, IProductRep
             "stock_desc" => q.OrderByDescending(p => p.StockQuantity),
             "oldest" => q.OrderBy(p => p.CreatedAt),
             "newest" => q.OrderByDescending(p => p.CreatedAt),
+            // The best match for a search: what is called that, then what can be bought now.
+            _ when mainWord != null => q.OrderByDescending(p => Regex.IsMatch(p.Name, mainWord, RegexOptions.IgnoreCase)).ThenByDescending(p => p.StockQuantity > 0).ThenByDescending(p => p.CreatedAt),
             _ => q.OrderByDescending(p => p.CreatedAt)
         };
         // A fixed order among equals, or the same product could show on two pages.
         var items = await ((IOrderedQueryable<Product>)q).ThenBy(p => p.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-        return (items, total);
+        return (items, total, shownFor);
     }
 }
 

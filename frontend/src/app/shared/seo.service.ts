@@ -96,7 +96,7 @@ export class SeoService {
     this.canonicalLink()?.remove();
     this.meta.removeTag("property='og:image'");
     this.meta.removeTag("property='og:url'");
-    ['ld-product', 'ld-breadcrumbs', 'ld-site'].forEach(id => this.structured(id, null));
+    ['ld-product', 'ld-breadcrumbs', 'ld-site', 'ld-faq', 'ld-list'].forEach(id => this.structured(id, null));
   }
   private robots(hide: boolean) { this.meta.updateTag({ name: 'robots', content: hide ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1' }); }
   private canonicalLink() { return this.doc.querySelector<HTMLLinkElement>('link[rel="canonical"]'); }

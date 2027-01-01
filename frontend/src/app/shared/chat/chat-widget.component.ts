@@ -5,7 +5,7 @@ import { NavigationStart, Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { ChatMessage, ChatService } from '../../core/services/chat.service';
 import { NotificationService } from '../../core/services/notification.service';
-import { SITE } from '../../core/site.config';
+import { StoreSettingsService } from '../../core/services/store-settings.service';
 import { IconComponent } from '../../pages/admin/ui/icon.component';
 import { ChatThreadComponent } from './chat-thread.component';
 
@@ -25,8 +25,9 @@ export class ChatWidgetComponent {
   readonly notes = inject(NotificationService);
   readonly auth = inject(AuthService);
   private router = inject(Router);
+  private store = inject(StoreSettingsService);
   readonly starters = STARTERS;
-  readonly hours = SITE.supportHours;
+  readonly hours = computed(() => this.store.contact().hours);
   text = signal('');
   name = signal('');
   email = signal('');

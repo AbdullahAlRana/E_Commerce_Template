@@ -43,6 +43,9 @@ public sealed class StoreSettingsService : IStoreSettingsService
         row.LowStockThreshold = r.LowStockThreshold;
         row.BagReminderHours = r.BagReminderHours; row.BagReminderSms = r.BagReminderSms; row.RequireStaffTwoStep = r.RequireStaffTwoStep;
         row.ReceiptFooter = string.IsNullOrWhiteSpace(r.ReceiptFooter) ? null : r.ReceiptFooter.Trim();
+        static string? Text(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+        row.LegalName = Text(r.LegalName); row.SupportEmail = Text(r.SupportEmail); row.SupportPhone = Text(r.SupportPhone); row.SupportHours = Text(r.SupportHours); row.Address = Text(r.Address);
+        row.Instagram = Text(r.Instagram); row.Facebook = Text(r.Facebook); row.Pinterest = Text(r.Pinterest); row.TikTok = Text(r.TikTok);
         row.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
         var dto = await MapAsync(row, ct);
@@ -56,6 +59,8 @@ public sealed class StoreSettingsService : IStoreSettingsService
         StoreName = s.StoreName, Currency = s.Currency, Language = s.Language, TaxRate = s.TaxRate, TaxLabel = s.TaxLabel,
         ShippingFlatRate = s.ShippingFlatRate, FreeShippingThreshold = s.FreeShippingThreshold, LoyaltySpendPerPoint = s.LoyaltySpendPerPoint,
         LoyaltyPointValue = s.LoyaltyPointValue, PosMaxCashierDiscountPercent = s.PosMaxCashierDiscountPercent, PosCashierCanRefund = s.PosCashierCanRefund,
-        LowStockThreshold = s.LowStockThreshold, BagReminderHours = s.BagReminderHours, BagReminderSms = s.BagReminderSms, RequireStaffTwoStep = s.RequireStaffTwoStep, ReceiptFooter = s.ReceiptFooter, UpdatedAt = s.UpdatedAt
+        LowStockThreshold = s.LowStockThreshold, BagReminderHours = s.BagReminderHours, BagReminderSms = s.BagReminderSms, RequireStaffTwoStep = s.RequireStaffTwoStep, ReceiptFooter = s.ReceiptFooter,
+        LegalName = s.LegalName, SupportEmail = s.SupportEmail, SupportPhone = s.SupportPhone, SupportHours = s.SupportHours, Address = s.Address, Instagram = s.Instagram, Facebook = s.Facebook, Pinterest = s.Pinterest, TikTok = s.TikTok,
+        UpdatedAt = s.UpdatedAt
     };
 }

@@ -23,6 +23,16 @@ export interface StoreSettings {
   bagReminderSms: boolean;
   requireStaffTwoStep: boolean;
   receiptFooter: string | null;
+  // How shoppers reach the store. Empty ones aren't shown.
+  legalName: string | null;
+  supportEmail: string | null;
+  supportPhone: string | null;
+  supportHours: string | null;
+  address: string | null;
+  instagram: string | null;
+  facebook: string | null;
+  pinterest: string | null;
+  tikTok: string | null;
   updatedAt?: string;
 }
 
@@ -31,7 +41,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   shippingFlatRate: 10, freeShippingThreshold: 100, loyaltySpendPerPoint: 100,
   loyaltyPointValue: 0, posMaxCashierDiscountPercent: 0, posCashierCanRefund: false, lowStockThreshold: 5,
   receiptFooter: 'Thank you for shopping with us!',
-  bagReminderHours: 0, bagReminderSms: false, requireStaffTwoStep: false
+  bagReminderHours: 0, bagReminderSms: false, requireStaffTwoStep: false,
+  legalName: null, supportEmail: null, supportPhone: null, supportHours: null, address: null, instagram: null, facebook: null, pinterest: null, tikTok: null
 };
 
 const CACHE_KEY = 'store.settings';
@@ -66,6 +77,8 @@ export class StoreSettingsService {
   readonly settings = signal<StoreSettings>(inject(INITIAL_STORE_SETTINGS, { optional: true }) ?? readCache() ?? DEFAULT_STORE_SETTINGS);
   readonly currency = computed(() => this.settings().currency);
   readonly currencySymbol = computed(() => currencySymbol(this.settings().currency));
+  /** How to reach the store, ready to show. Anything not filled in under Studio → Settings is empty. */
+  readonly contact = computed(() => contactOf(this.settings()));
 
   /** What delivery costs where no delivery area says otherwise. */
   shippingFor(subtotal: number) {
@@ -88,6 +101,15 @@ export class StoreSettingsService {
 }
 
 /** Money for running text: "$100" for whole amounts, "$49.50" otherwise, so the amount shown is never rounded. */
+/** How to reach the store, ready to show. Anything the store hasn't filled in is empty. */
+export function contactOf(s: StoreSettings) {
+  const phone = s.supportPhone ?? '';
+  return {
+    name: s.legalName || s.storeName, email: s.supportEmail ?? '', phone, tel: 'tel:' + phone.replace(/[^\d+]/g, ''), hours: s.supportHours ?? '', address: s.address ?? '',
+    social: ([['instagram', s.instagram], ['facebook', s.facebook], ['pinterest', s.pinterest], ['tiktok', s.tikTok]] as const).flatMap(([name, url]) => url ? [{ name, url }] : [])
+  };
+}
+
 export function moneyText(value: number, currency: string, locale?: string) {
   try {
     return new Intl.NumberFormat(locale, { style: 'currency', currency, ...(Number.isInteger(value) ? { maximumFractionDigits: 0 } : {}) }).format(value);

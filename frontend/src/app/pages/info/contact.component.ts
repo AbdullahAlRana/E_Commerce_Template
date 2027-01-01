@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { SITE } from '../../core/site.config';
+import { StoreSettingsService } from '../../core/services/store-settings.service';
 import { BreadcrumbsComponent } from '../../shared/breadcrumbs.component';
 import { ChatService } from '../../core/services/chat.service';
 import { IconComponent } from '../admin/ui/icon.component';
@@ -17,12 +17,12 @@ import { SeoService } from '../../shared/seo.service';
       <p>Questions about an order, a product or your account? Real people read every message, usually replying within one business day.</p></section>
     <div class="ways">
       <button type="button" class="way" (click)="chat.show()"><s-icon name="chat" [size]="20" /><strong>Chat</strong><small>{{ chat.live.staffAvailable() ? 'We’re online now' : 'Leave us a message' }}</small><em>The quickest way to reach us.</em></button>
-      <a class="way" [href]="'mailto:' + site.supportEmail"><s-icon name="mail" [size]="20" /><strong>Email</strong><small>{{ site.supportEmail }}</small><em>Best for order questions — include your order number.</em></a>
-      <a class="way" [href]="tel"><s-icon name="clock" [size]="20" /><strong>Phone</strong><small>{{ site.supportPhone }}</small><em>{{ site.supportHours }}</em></a>
+      @if (contact().email) { <a class="way" [href]="'mailto:' + contact().email"><s-icon name="mail" [size]="20" /><strong>Email</strong><small>{{ contact().email }}</small><em>Best for order questions — include your order number.</em></a> }
+      @if (contact().phone) { <a class="way" [href]="contact().tel"><s-icon name="clock" [size]="20" /><strong>Phone</strong><small>{{ contact().phone }}</small>@if (contact().hours) { <em>{{ contact().hours }}</em> }</a> }
       <a class="way" routerLink="/track-order"><s-icon name="truck" [size]="20" /><strong>Track an order</strong><small>With your order number and email</small><em>See where your parcel is right now.</em></a>
     </div>
     <div class="links"><a routerLink="/help/shipping">Delivery</a><a routerLink="/help/returns">Returns &amp; refunds</a><a routerLink="/help/faq">FAQs</a></div>
-    <p class="addr">{{ site.legalName }} · {{ site.address }}</p>
+    <p class="addr">{{ contact().name }}@if (contact().address) { · {{ contact().address }} }</p>
   `,
   styles: [`
     .head { max-width: 620px; } .head h1 { margin: 8px 0 10px; } .head p { color: #4a524b; font-size: 16px; line-height: 1.7; }
@@ -37,8 +37,10 @@ import { SeoService } from '../../shared/seo.service';
   `]
 })
 export class ContactComponent {
-  readonly site = SITE;
+  readonly contact = inject(StoreSettingsService).contact;
   readonly chat = inject(ChatService);
-  readonly tel = 'tel:' + SITE.supportPhone.replace(/[^\d+]/g, '');
-  constructor() { inject(SeoService).set({ title: 'Contact us', description: `Get help with orders, delivery and returns. Email ${SITE.supportEmail} or call ${SITE.supportPhone}.` }); }
+  constructor() {
+    const { email, phone } = this.contact(), ways = ['Chat with us', email && `email ${email}`, phone && `call ${phone}`].filter(Boolean);
+    inject(SeoService).set({ title: 'Contact us', description: `Get help with orders, delivery and returns. ${ways.join(', ').replace(/, (?=[^,]*$)/, ' or ')}.` });
+  }
 }

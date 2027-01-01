@@ -11,6 +11,8 @@ import { LANGUAGES } from '../../../core/i18n/languages';
 import { ToastService } from '../ui/feedback';
 import { IconComponent } from '../ui/icon.component';
 
+const CONTACT_FIELDS = ['legalName', 'supportEmail', 'supportPhone', 'supportHours', 'address', 'instagram', 'facebook', 'pinterest', 'tikTok'] as const;
+
 @Component({
   selector: 'app-admin-settings', standalone: true,
   imports: [FormsModule, DatePipe, TranslatePipe, IconComponent],
@@ -41,7 +43,8 @@ export class AdminSettingsComponent implements OnInit {
       || a.freeShippingThreshold !== b.freeShippingThreshold || a.loyaltySpendPerPoint !== b.loyaltySpendPerPoint
       || a.loyaltyPointValue !== b.loyaltyPointValue || a.posMaxCashierDiscountPercent !== b.posMaxCashierDiscountPercent || a.posCashierCanRefund !== b.posCashierCanRefund
       || a.lowStockThreshold !== b.lowStockThreshold || a.receiptFooter !== b.receiptFooter
-      || a.bagReminderHours !== b.bagReminderHours || a.bagReminderSms !== b.bagReminderSms || a.requireStaffTwoStep !== b.requireStaffTwoStep;
+      || a.bagReminderHours !== b.bagReminderHours || a.bagReminderSms !== b.bagReminderSms || a.requireStaffTwoStep !== b.requireStaffTwoStep
+      || CONTACT_FIELDS.some(k => a[k] !== b[k]);
   });
   taxPercent = computed(() => Math.round(this.form().taxRate * 10000) / 100);
   symbol = computed(() => currencySymbol(this.form().currency, this.locale));
@@ -64,7 +67,9 @@ export class AdminSettingsComponent implements OnInit {
   }
 
   patch(p: Partial<StoreSettings>) { this.form.update(f => ({ ...f, ...p })); }
+  setLink(key: 'instagram' | 'facebook' | 'pinterest' | 'tikTok', url: string) { this.patch({ [key]: url }); }
   setTaxPercent(v: number) { this.patch({ taxRate: Math.min(100, Math.max(0, Number(v) || 0)) / 100 }); }
+  readonly socials = [{ key: 'instagram', label: 'Instagram' }, { key: 'facebook', label: 'Facebook' }, { key: 'pinterest', label: 'Pinterest' }, { key: 'tikTok', label: 'TikTok' }] as const;
   readonly reminderHours = [0, 1, 2, 4, 8, 24, 48];
   toggleFreeShipping() {
     const on = !this.freeShippingOn(); this.freeShippingOn.set(on);
@@ -76,7 +81,8 @@ export class AdminSettingsComponent implements OnInit {
   reset() { this.form.set({ ...this.original() }); this.freeShippingOn.set(this.original().freeShippingThreshold != null); }
 
   private normalize(s: StoreSettings): StoreSettings {
-    return { ...s, currency: s.currency.toUpperCase(), receiptFooter: s.receiptFooter?.trim() || null, updatedAt: undefined };
+    return { ...s, currency: s.currency.toUpperCase(), receiptFooter: s.receiptFooter?.trim() || null, updatedAt: undefined,
+      ...Object.fromEntries(CONTACT_FIELDS.map(k => [k, s[k]?.trim() || null])) };
   }
   private payload(): StoreSettings {
     const f = this.form();
@@ -91,6 +97,10 @@ export class AdminSettingsComponent implements OnInit {
       && p.shippingFlatRate >= 0 && (p.freeShippingThreshold == null || p.freeShippingThreshold >= 0)
       && p.loyaltySpendPerPoint > 0 && p.loyaltyPointValue >= 0 && p.posMaxCashierDiscountPercent >= 0 && p.posMaxCashierDiscountPercent <= 100 && Number.isInteger(p.lowStockThreshold) && p.lowStockThreshold >= 0;
     if (!valid) { this.toast.error(null, this.i18n.t('settings.invalid')); return; }
+    const wrong = p.supportEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.supportEmail) ? 'Enter a valid support email address.'
+      : p.supportPhone && !/^[0-9+() .\-]*$/.test(p.supportPhone) ? 'A phone number can have digits, spaces, +, - and brackets.'
+      : this.socials.some(x => p[x.key] && !/^https:\/\/\S+$/.test(p[x.key]!)) ? 'Social links must start with https://' : '';
+    if (wrong) { this.toast.error(null, wrong); return; }
     this.saving.set(true);
     const before = this.original();
     try {

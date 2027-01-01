@@ -16,3 +16,9 @@ export function less(p: Product, taken: Map<string, number>): Product {
   const variants = p.variants.map(v => taken.has(v.id) ? { ...v, stockQuantity: Math.max(0, v.stockQuantity - taken.get(v.id)!) } : v);
   return { ...p, variants, stockQuantity: variants.reduce((n, v) => n + v.stockQuantity, 0) };
 }
+/** Every word typed is somewhere in the product's texts, in any order; hyphens and plurals don't matter ("t shirts" finds "T-Shirt"). */
+export function matches(typed: string, texts: (string | null | undefined)[]): boolean {
+  const flat = (s: string) => s.toLowerCase().replace(/[-'’]/g, '');
+  const all = flat(texts.filter(Boolean).join(' ')), words = flat(typed).split(/\s+/).filter(Boolean);
+  return !!words.length && words.every(w => all.includes(w) || (w.length > 3 && w.endsWith('s') && all.includes(w.slice(0, -1))));
+}

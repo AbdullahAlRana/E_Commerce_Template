@@ -62,6 +62,18 @@ public sealed class SearchFeedTests(PosDatabase data) : IClassFixture<PosDatabas
         Assert.Equal(("20.00 EUR", "15.00 EUR", "out_of_stock", "Soft & warm Wool", "4006381333931", Site + "/uploads/b.jpg"), (V("price"), V("sale_price"), V("availability"), V("description"), V("gtin"), V("image_link")));
     }
 
+    [Fact]
+    public async Task Assistants_get_every_product_on_one_plain_line()
+    {
+        var p = await data.ProductAsync(20m, 0); var hidden = await data.ProductAsync();
+        await EditAsync(hidden.Id, x => x.IsActive = false);
+        await EditAsync(p.Id, x => { x.Name = "Mug [blue]"; x.DiscountPrice = 15m; x.Description = "<p>Soft &amp; warm</p>\n<p>## Wool</p>"; });
+        await using var db = data.NewContext();
+        var text = await Feed(db).MarkdownProductsAsync(Site + "/");
+        Assert.Contains($"\n- [Mug (blue)]({Site}/products/{p.Slug}): 15.00 EUR (usually 20.00 EUR), sold out. Soft & warm ## Wool\n", text);
+        Assert.DoesNotContain(hidden.Slug, text);
+    }
+
     [Theory]
     [InlineData("4006381333931", true)]   // EAN-13
     [InlineData("036000291452", true)]    // UPC-A

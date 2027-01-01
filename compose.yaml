@@ -34,6 +34,44 @@ services:
     volumes: [photos:/app/wwwroot/uploads]
     networks: [store]
 
+  # Copies the database and photos to ./backups once a day. See "Backups" in README.md.
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    command: [sh, /backup.sh]
+    environment: &database
+      PGHOST: db
+      PGDATABASE: ecommerce
+      PGUSER: store
+      PGPASSWORD: ${DB_PASSWORD}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ${BACKUP_FOLDER:-./backups}:/backups
+      - photos:/photos:ro
+    healthcheck:
+      # Unhealthy when the newest copy is more than a day old.
+      test: [CMD-SHELL, "find /backups -maxdepth 1 -name 'database-*.dump' -mmin -1560 | grep -q ."]
+      interval: 5m
+      start_period: 10m
+    networks: [store]
+
+  # Only runs when asked: docker compose run --rm restore <file>
+  restore:
+    image: postgres:18-alpine
+    profiles: [restore]
+    depends_on:
+      db: { condition: service_healthy }
+    entrypoint: [sh, /restore.sh]
+    environment: *database
+    volumes:
+      - ./deploy/restore.sh:/restore.sh:ro
+      - ${BACKUP_FOLDER:-./backups}:/backups:ro
+      - photos:/photos
+    networks: [store]
+
   web:
     build: frontend
     restart: unless-stopped

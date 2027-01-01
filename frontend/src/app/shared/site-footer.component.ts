@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
@@ -36,8 +36,8 @@ export class SiteFooterComponent {
   readonly settings = inject(StoreSettingsService).settings;
   readonly storeLanguage = LANGUAGES.find(l => l.code === inject(StoreSettingsService).settings().language)?.native ?? 'English';
   readonly year = new Date().getFullYear();
-  readonly tel = 'tel:' + SITE.supportPhone.replace(/[^\d+]/g, '');
-  readonly socials = Object.entries(SITE.social).filter(([, url]) => !!url).map(([name, url]) => ({ name, url, path: SOCIAL_ICONS[name] }));
+  readonly contact = inject(StoreSettingsService).contact;
+  readonly socials = computed(() => this.contact().social.map(s => ({ ...s, path: SOCIAL_ICONS[s.name] })));
 
   email = '';
   consent = false;

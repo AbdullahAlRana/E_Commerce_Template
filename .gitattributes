@@ -1,0 +1,2 @@
+# Scripts that run inside Linux containers.
+*.sh text eol=lf

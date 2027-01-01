@@ -2068,6 +2068,10 @@ namespace ECommerce.Infrastructure.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<int>("BagReminderHours")
                         .HasColumnType("integer");
 
@@ -2079,14 +2083,26 @@ namespace ECommerce.Infrastructure.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
 
+                    b.Property<string>("Facebook")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<decimal?>("FreeShippingThreshold")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Instagram")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<string>("Language")
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
+
+                    b.Property<string>("LegalName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<int>("LowStockThreshold")
                         .HasColumnType("integer");
@@ -2098,6 +2114,10 @@ namespace ECommerce.Infrastructure.Migrations
                     b.Property<decimal>("LoyaltySpendPerPoint")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Pinterest")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<bool>("PosCashierCanRefund")
                         .HasColumnType("boolean");
@@ -2122,6 +2142,18 @@ namespace ECommerce.Infrastructure.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<string>("SupportEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("SupportHours")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("SupportPhone")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<string>("TaxLabel")
                         .IsRequired()
                         .HasMaxLength(24)
@@ -2130,6 +2162,10 @@ namespace ECommerce.Infrastructure.Migrations
                     b.Property<decimal>("TaxRate")
                         .HasPrecision(6, 4)
                         .HasColumnType("numeric(6,4)");
+
+                    b.Property<string>("TikTok")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

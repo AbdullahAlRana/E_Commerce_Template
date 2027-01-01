@@ -83,7 +83,7 @@ const SORTS = [
         </div>
         <label class="sort">Sort
           <select class="field" [ngModel]="sort()" (ngModelChange)="apply({ sort: $event || null })" aria-label="Sort products">
-            @for (s of sorts; track s.value) { <option [value]="s.value">{{ s.label }}</option> }
+            @for (s of sorts; track s.value) { <option [value]="s.value">{{ !s.value && search() ? 'Best match' : s.label }}</option> }
           </select>
         </label>
       </div>
@@ -93,6 +93,7 @@ const SORTS = [
       } @else if (error()) {
         <div class="empty-state"><p>{{ error() }}</p><button class="button-secondary" (click)="retry()">Try again</button></div>
       } @else if (result()?.items?.length) {
+        @if (result()!.shownFor; as other) { <p class="instead" role="status">Nothing matches “{{ search() }}”. Showing <strong>{{ other }}</strong> instead.</p> }
         <div class="product-grid">
           @for (p of items(); track p.id) {
             <a [routerLink]="['/products', p.slug]" class="product-card">
@@ -133,7 +134,7 @@ const SORTS = [
     .check-row{display:flex;align-items:center;gap:8px;margin-top:18px;font-size:13px;cursor:pointer}.check-row input{accent-color:var(--brand);width:16px;height:16px}
     .clear-button{width:100%;margin-top:14px}
     .results-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}.chips{flex:1;display:flex;flex-wrap:wrap;gap:6px}.chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:1px solid var(--line);border-radius:15px;background:#fff;font-size:12px;color:var(--ink)}.chip:hover{border-color:var(--danger);color:var(--danger)}
-    .sort{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}.sort .field{min-height:36px;width:auto;padding:6px 10px}
+    .instead{margin:0 0 18px;padding:12px 16px;border-radius:12px;background:var(--accent);font-size:14px}.sort{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}.sort .field{min-height:36px;width:auto;padding:6px 10px}
     .filter-toggle{display:none;min-height:36px}.dot{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:4px;border-radius:9px;background:var(--brand);color:#fff;font-size:10px}
     .sale-badge{background:#b5523f !important;color:#fff !important}.muted-badge{background:#e9e8e2 !important;color:#666b63 !important}
     .card-skeleton div{aspect-ratio:1/1.08;border-radius:7px;background:linear-gradient(90deg,#eeede8 25%,#f6f5f1 50%,#eeede8 75%);background-size:200% 100%;animation:sh 1.3s infinite}.card-skeleton span{display:block;height:12px;margin-top:12px;border-radius:6px;background:#eeede8;width:70%}.card-skeleton span.short{width:35%}@keyframes sh{to{background-position:-200% 0}}
@@ -309,6 +310,11 @@ export class ProductsComponent implements OnInit {
       image: c?.imageUrl ?? r?.items[0]?.primaryImageUrl,
       path: params.size ? `${base}?${params}` : base,
       noindex: !!this.search() || r?.items.length === 0
+    });
+    // Tells search engines and AI assistants which products this page lists.
+    this.seo.structured('ld-list', this.search() || !r?.items.length ? null : {
+      '@type': 'CollectionPage', name, url: this.seo.absolute(params.size ? `${base}?${params}` : base), description: c?.description || undefined,
+      mainEntity: { '@type': 'ItemList', numberOfItems: r.totalCount, itemListElement: r.items.map((p, i) => ({ '@type': 'ListItem', position: (this.page() - 1) * this.pageSize + i + 1, name: p.name, url: this.seo.absolute(`/products/${p.slug}`) })) }
     });
   }
 }

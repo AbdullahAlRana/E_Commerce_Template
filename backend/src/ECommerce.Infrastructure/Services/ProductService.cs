@@ -51,8 +51,8 @@ public class ProductService : IProductService
 
     public async Task<PagedResult<ProductDto>> GetAllAsync(int page, int pageSize, string? search, Guid? categoryId, Guid? brandId, decimal? minPrice, decimal? maxPrice, bool? featured, string? sort, bool includeInactive = false, bool? active = null, string? stock = null, CancellationToken ct = default)
     {
-        var (items, total) = await _repo.SearchAsync(search, categoryId, brandId, minPrice, maxPrice, featured, page, pageSize, sort, includeInactive, active, stock, ct);
-        return new PagedResult<ProductDto> { Items = items.Select(p => Map(p, includeInactive)).ToList(), Page = page, PageSize = pageSize, TotalCount = total };
+        var (items, total, shownFor) = await _repo.SearchAsync(search, categoryId, brandId, minPrice, maxPrice, featured, page, pageSize, sort, includeInactive, active, stock, ct);
+        return new PagedResult<ProductDto> { Items = items.Select(p => Map(p, includeInactive)).ToList(), Page = page, PageSize = pageSize, TotalCount = total, ShownFor = shownFor };
     }
 
     public Task<ProductDto?> GetByIdAsync(Guid id, bool includeInactive = false, CancellationToken ct = default)

@@ -304,4 +304,20 @@ public sealed class StudioApiTests(StoreApi store) : IClassFixture<StoreApi>
         Assert.Equal(2, e.Num("count")); Assert.DoesNotContain("ana@", e.ToString()); Assert.DoesNotContain("abc", e.Text("url"));
         await admin.PostAsync($"/api/system/errors/{e.Num("id")}/resolve", null).ReadAsync(204);
     }
+
+    [Fact]
+    public async Task Contact_details_are_public_and_checked_and_can_be_emptied()
+    {
+        var (admin, _) = await store.PersonAsync("Admin");
+        var settings = JsonSerializer.Deserialize<Dictionary<string, object?>>((await admin.GetAsync("/api/settings").ReadAsync()).ToString())!;
+        foreach (var (field, wrong) in new[] { ("supportEmail", "not an address"), ("supportPhone", "call me"), ("instagram", "javascript:alert(1)"), ("facebook", "http://example.test") })
+            await admin.PutAsJsonAsync("/api/settings", new Dictionary<string, object?>(settings) { [field] = wrong }).ReadAsync(400);
+
+        await admin.PutAsJsonAsync("/api/settings", new Dictionary<string, object?>(settings) { ["supportEmail"] = " help@shop.test ", ["supportPhone"] = "+880 1711-111111", ["instagram"] = "https://instagram.com/shop" }).ReadAsync();
+        var seen = await store.CreateClient().GetAsync("/api/settings").ReadAsync();
+        Assert.Equal(("help@shop.test", "+880 1711-111111", "https://instagram.com/shop"), (seen.Text("supportEmail"), seen.Text("supportPhone"), seen.Text("instagram")));
+
+        await admin.PutAsJsonAsync("/api/settings", new Dictionary<string, object?>(settings) { ["supportEmail"] = "  " }).ReadAsync();
+        Assert.Equal("", (await admin.GetAsync("/api/settings").ReadAsync()).Text("supportEmail"));
+    }
 }
